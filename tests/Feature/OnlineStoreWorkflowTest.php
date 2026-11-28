@@ -68,6 +68,10 @@ class OnlineStoreWorkflowTest extends TestCase
             $this->assertStringContainsString('market@example.test', $footer[0]);
             $this->assertStringContainsString('Powered by SmartProbook', $footer[0]);
             $this->assertStringContainsString(asset('assets/pwa/icon-192.png'), $footer[0]);
+            if ($routeName === 'storefront.products') {
+                $this->assertStringContainsString('href="#store-cart"', $footer[0]);
+                $this->assertStringContainsString('href="#store-cart-order"', $footer[0]);
+            }
         }
     }
 
