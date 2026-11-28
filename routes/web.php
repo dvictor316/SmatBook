@@ -87,10 +87,12 @@ Route::get('/projects/payplus', [LandingController::class, 'projectPayplus'])->n
 Route::get('/pricing', [SubscriptionController::class, 'plans'])->name('pricing');
 Route::get('/membership-plans', [SubscriptionController::class, 'plans'])->name('membership-plans');
 Route::get('/shop/{slug}', [\App\Http\Controllers\OnlineStoreController::class, 'catalogue'])->name('storefront.catalogue');
+Route::get('/shop/{slug}/media/{product}/{file}', [\App\Http\Controllers\OnlineStoreController::class, 'productMedia'])->whereNumber('product')->where('file', '[A-Za-z0-9]+\.[a-z0-9]+')->name('storefront.media');
 Route::get('/shop/{slug}/products', [\App\Http\Controllers\OnlineStoreController::class, 'productGallery'])->name('storefront.products');
 Route::get('/shop/{slug}/about', [\App\Http\Controllers\OnlineStoreController::class, 'about'])->name('storefront.about');
 Route::post('/shop/{slug}/orders', [\App\Http\Controllers\OnlineStoreController::class, 'placeOrder'])->middleware('throttle:10,1')->name('storefront.orders.store');
 Route::get('/store', [\App\Http\Controllers\OnlineStoreController::class, 'catalogue'])->name('storefront.custom-domain');
+Route::get('/store/media/{product}/{file}', [\App\Http\Controllers\OnlineStoreController::class, 'customDomainMedia'])->whereNumber('product')->where('file', '[A-Za-z0-9]+\.[a-z0-9]+')->name('storefront.custom-domain.media');
 Route::get('/store/products', [\App\Http\Controllers\OnlineStoreController::class, 'productGallery'])->name('storefront.custom-domain.products');
 Route::get('/store/about', [\App\Http\Controllers\OnlineStoreController::class, 'about'])->name('storefront.custom-domain.about');
 Route::post('/store/orders', [\App\Http\Controllers\OnlineStoreController::class, 'placeOrder'])->middleware('throttle:10,1')->name('storefront.custom-domain.orders.store');
@@ -922,6 +924,9 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
 
     Route::middleware('plan.access:professional,enterprise')->group(function () {
         Route::get('/online-store', [\App\Http\Controllers\OnlineStoreController::class, 'settings'])->name('online-store.settings');
+        Route::get('/online-store/media', [\App\Http\Controllers\StorefrontMediaController::class, 'index'])->middleware('permission:inventory.products.edit')->name('online-store.media');
+        Route::put('/online-store/media/{product}', [\App\Http\Controllers\StorefrontMediaController::class, 'update'])->whereNumber('product')->middleware('permission:inventory.products.edit')->name('online-store.media.update');
+        Route::get('/online-store/media/{product}/{file}', [\App\Http\Controllers\StorefrontMediaController::class, 'preview'])->whereNumber('product')->where('file', '[A-Za-z0-9]+\.[a-z0-9]+')->middleware('permission:inventory.products.edit')->name('online-store.media.preview');
         Route::put('/online-store', [\App\Http\Controllers\OnlineStoreController::class, 'updateSettings'])->name('online-store.settings.update');
         Route::patch('/online-store/orders/{onlineStoreOrder}', [\App\Http\Controllers\OnlineStoreController::class, 'updateOrder'])->name('online-store.orders.update');
     });

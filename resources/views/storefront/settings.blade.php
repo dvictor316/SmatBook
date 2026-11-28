@@ -47,6 +47,9 @@
                     <button class="btn btn-primary w-100" type="submit"><i class="fas fa-floppy-disk me-1"></i> Save Store</button>
                     @if($setting->exists && $setting->is_enabled)<a class="btn btn-outline-primary w-100 mt-2" href="{{ route('storefront.catalogue', $setting->slug) }}" target="_blank"><i class="fas fa-arrow-up-right-from-square me-1"></i> Open Store</a>@endif
                 </form>
+                @if(auth()->user()->isSuperAdmin() || (auth()->user()->permissions_override === null && auth()->user()->hasRole('administrator')) || auth()->user()->hasPermissionTo('inventory.products.edit'))
+                    <a class="btn btn-outline-primary w-100 mt-3" href="{{ route('online-store.media') }}">Manage product photos and videos</a>
+                @endif
             </section>
         </div>
         <div class="col-xl-8">

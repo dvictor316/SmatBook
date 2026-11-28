@@ -74,6 +74,7 @@ class Product extends Model
     ];
 
     protected $casts = [
+        'storefront_photos' => 'array',
         'stock' => 'float',
         'stock_quantity' => 'float',
         'units_per_carton' => 'float',
@@ -428,6 +429,46 @@ class Product extends Model
                 $product->stock_quantity = $product->stock;
             }
         });
+    }
+
+    public static function storefrontMediaPath(int $productId, string $file): string
+    {
+        return 'storefront-media/'.$productId.'/'.$file;
+    }
+
+    public function storefrontCoverUrl(StorefrontSetting $store): string
+    {
+        return $this->image_url ?: (isset($this->storefront_photos[0])
+            ? $this->storefrontMediaUrl($store, $this->storefront_photos[0])
+            : '');
+    }
+
+    public function storefrontMediaUrl(StorefrontSetting $store, string $file): string
+    {
+        $parameters = ['product' => $this->id, 'file' => $file];
+
+        return request()->routeIs('storefront.custom-domain*')
+            ? route('storefront.custom-domain.media', $parameters)
+            : route('storefront.media', ['slug' => $store->slug] + $parameters);
+    }
+
+    public function storefrontMediaResponse(string $file): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    {
+        abort_unless(in_array($file, $this->storefront_photos ?? [], true) || $file === $this->storefront_video, 404);
+        $path = static::storefrontMediaPath((int) $this->id, $file);
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($path), 404);
+
+        $type = match (pathinfo($file, PATHINFO_EXTENSION)) {
+            'mp4' => 'video/mp4',
+            'webm' => 'video/webm',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            default => abort(404),
+        };
+
+        return response()->file($disk->path($path), ['Content-Type' => $type, 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function getImageUrlAttribute(): string

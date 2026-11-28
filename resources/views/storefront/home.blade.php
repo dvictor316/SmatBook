@@ -105,6 +105,7 @@
     $galleryUrl = $customDomain ? route('storefront.custom-domain.products') : route('storefront.products', $store->slug);
     $aboutUrl = $customDomain ? route('storefront.custom-domain.about') : route('storefront.about', $store->slug);
     $featuredProduct = $products->first();
+    $featuredCover = $featuredProduct?->storefrontCoverUrl($store);
     $twoGridProducts = $products->slice(1, 4);
     $editorialProducts = $products->slice(5, 2);
     $finalProducts = $products->slice(7, 3);
@@ -131,7 +132,7 @@
 @include('storefront.partials.mobile-menu-script')
 
 <header class="hero">
-    @if($featuredProduct?->image_url)<img class="hero-background-image" src="{{ $featuredProduct->image_url }}" alt="" aria-hidden="true" fetchpriority="low">@endif
+    @if($featuredCover)<img class="hero-background-image" src="{{ $featuredCover }}" alt="" aria-hidden="true" fetchpriority="low">@endif
     <div class="hero-inner{{ $featuredProduct ? '' : ' hero-inner--empty' }}">
         <div class="reveal">
             <p class="eyebrow">Welcome to our store</p>
@@ -145,8 +146,8 @@
         @if($featuredProduct)
             @php($featuredStock = (float) ($featuredProduct->storefront_available_stock ?? max((float) ($featuredProduct->stock ?? 0), (float) ($featuredProduct->stock_quantity ?? 0))))
             <article class="hero-product reveal">
-                @if($featuredProduct->image_url)
-                    <img src="{{ $featuredProduct->image_url }}" alt="{{ $featuredProduct->name }}" fetchpriority="high">
+                @if($featuredCover)
+                    <img src="{{ $featuredCover }}" alt="{{ $featuredProduct->name }}" fetchpriority="high">
                 @else
                     <div class="hero-product-placeholder" aria-hidden="true">✦</div>
                 @endif
@@ -188,36 +189,14 @@
         <div class="product-motion-copy reveal">
             <p class="eyebrow">Featured in motion</p>
             <h2 id="product-motion-title">A closer look at {{ $featuredProduct->name }}</h2>
-            <p>Explore our featured product in a smooth, animated 3D-style display.</p>
             <p class="product-motion-price">{{ \App\Support\GeoCurrency::format((float) $featuredProduct->price, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</p>
             <p class="product-stock">{{ $featuredProduct->formatStockQuantity($featuredStock) }} in stock</p>
             <div class="product-motion-actions">
-                <a class="button button-gold" href="{{ $galleryUrl }}?q={{ urlencode($featuredProduct->name) }}">Explore this product</a>
+                <a class="button button-gold" href="{{ $galleryUrl }}?product={{ $featuredProduct->id }}">Explore this product</a>
                 <a class="button button-navy" href="{{ $galleryUrl }}">Browse all products</a>
             </div>
         </div>
-        <div class="product-motion-stage">
-            <span class="product-motion-label">360-degree product preview</span>
-            <button class="product-motion-toggle" type="button" aria-controls="featured-product-preview" aria-pressed="false">
-                Pause preview
-            </button>
-            <div class="product-motion-card" id="featured-product-preview" role="img" aria-label="360-degree animated preview of {{ $featuredProduct->name }}">
-                <div class="product-motion-face product-motion-face--front">
-                    @if($featuredProduct->image_url)
-                        <img src="{{ $featuredProduct->image_url }}" alt="" loading="lazy">
-                    @else
-                        <span class="product-motion-placeholder" aria-hidden="true">✦</span>
-                    @endif
-                </div>
-                <div class="product-motion-face product-motion-face--back" aria-hidden="true">
-                    @if($featuredProduct->image_url)
-                        <img src="{{ $featuredProduct->image_url }}" alt="" loading="lazy">
-                    @else
-                        <span class="product-motion-placeholder">✦</span>
-                    @endif
-                </div>
-            </div>
-        </div>
+        @include('storefront.partials.product-media', ['product' => $featuredProduct, 'preview' => true])
     </section>
 @endif
 
@@ -238,9 +217,9 @@
                                 @foreach($page as $product)
                                     @php($carouselStock = (float) ($product->storefront_available_stock ?? max((float) ($product->stock ?? 0), (float) ($product->stock_quantity ?? 0))))
                                     <article class="carousel-product-card">
-                                        <a class="carousel-product-image" href="{{ $galleryUrl }}?q={{ urlencode($product->name) }}" tabindex="0">
-                                            @if($product->image_url)
-                                                <img src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">
+                                        <a class="carousel-product-image" href="{{ $galleryUrl }}?product={{ $product->id }}" tabindex="0">
+                                            @if($cover = $product->storefrontCoverUrl($store))
+                                                <img src="{{ $cover }}" alt="{{ $product->name }}" loading="lazy">
                                             @else
                                                 <span class="placeholder" aria-hidden="true">✦</span>
                                             @endif
@@ -249,7 +228,7 @@
                                             <h3>{{ trim($product->name . ($product->variantLabel() !== '' ? ' · ' . $product->variantLabel() : '')) }}</h3>
                                             <p class="price">{{ \App\Support\GeoCurrency::format((float) $product->price, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</p>
                                             <p class="product-stock">{{ $product->formatStockQuantity($carouselStock) }} in stock</p>
-                                            <a class="small-button" href="{{ $galleryUrl }}?q={{ urlencode($product->name) }}">View product</a>
+                                            <a class="small-button" href="{{ $galleryUrl }}?product={{ $product->id }}">View product</a>
                                         </div>
                                     </article>
                                 @endforeach
@@ -277,9 +256,9 @@
                     @foreach($animatedProducts as $product)
                         @php($animatedStock = (float) ($product->storefront_available_stock ?? max((float) ($product->stock ?? 0), (float) ($product->stock_quantity ?? 0))))
                         <article class="animated-product-card">
-                            <a class="animated-product-image" href="{{ $galleryUrl }}?q={{ urlencode($product->name) }}" aria-label="View {{ $product->name }}">
-                                @if($product->image_url)
-                                    <img src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">
+                            <a class="animated-product-image" href="{{ $galleryUrl }}?product={{ $product->id }}" aria-label="View {{ $product->name }}">
+                                @if($cover = $product->storefrontCoverUrl($store))
+                                    <img src="{{ $cover }}" alt="{{ $product->name }}" loading="lazy">
                                 @else
                                     <span class="placeholder" aria-hidden="true">✦</span>
                                 @endif
@@ -289,7 +268,7 @@
                                 <h3>{{ trim($product->name . ($product->variantLabel() !== '' ? ' · ' . $product->variantLabel() : '')) }}</h3>
                                 <p class="price">{{ \App\Support\GeoCurrency::format((float) $product->price, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</p>
                                 <p class="product-stock">{{ $product->formatStockQuantity($animatedStock) }} in stock</p>
-                                <a class="small-button" href="{{ $galleryUrl }}?q={{ urlencode($product->name) }}">Explore product</a>
+                                <a class="small-button" href="{{ $galleryUrl }}?product={{ $product->id }}">Explore product</a>
                             </div>
                         </article>
                     @endforeach
@@ -305,14 +284,14 @@
                         @php($productStock = (float) ($product->storefront_available_stock ?? max((float) ($product->stock ?? 0), (float) ($product->stock_quantity ?? 0))))
                         <article class="tile reveal">
                             <div class="tile-media">
-                                @if($product->image_url)<img src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">@else<div class="placeholder" aria-hidden="true">✦</div>@endif
+                                @if($cover = $product->storefrontCoverUrl($store))<img src="{{ $cover }}" alt="{{ $product->name }}" loading="lazy">@else<div class="placeholder" aria-hidden="true">✦</div>@endif
                             </div>
                             <div class="tile-body">
                                 <h3>{{ trim($product->name . ($product->variantLabel() !== '' ? ' · ' . $product->variantLabel() : '')) }}</h3><p class="sku">{{ $product->sku }}</p>
                                 @if(filled($product->description))<p class="description">{{ \Illuminate\Support\Str::limit(strip_tags($product->description), 130) }}</p>@endif
                                 <p class="price">{{ \App\Support\GeoCurrency::format((float) $product->price, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</p>
                                 <p class="product-stock">{{ $product->formatStockQuantity($productStock) }} in stock</p>
-                                <a class="small-button" href="{{ $galleryUrl }}?q={{ urlencode($product->name) }}">See product</a>
+                                <a class="small-button" href="{{ $galleryUrl }}?product={{ $product->id }}">See product</a>
                             </div>
                         </article>
                     @endforeach
@@ -328,14 +307,14 @@
                         @php($productStock = (float) ($product->storefront_available_stock ?? max((float) ($product->stock ?? 0), (float) ($product->stock_quantity ?? 0))))
                         <article class="editorial reveal">
                             <div class="editorial-media">
-                                @if($product->image_url)<img src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">@else<div class="placeholder" aria-hidden="true">✦</div>@endif
+                                @if($cover = $product->storefrontCoverUrl($store))<img src="{{ $cover }}" alt="{{ $product->name }}" loading="lazy">@else<div class="placeholder" aria-hidden="true">✦</div>@endif
                             </div>
                             <div class="editorial-body">
                                 <p class="eyebrow">From our collection</p><h3>{{ trim($product->name . ($product->variantLabel() !== '' ? ' · ' . $product->variantLabel() : '')) }}</h3><p class="sku">{{ $product->sku }}</p>
                                 <p class="description">{{ filled($product->description) ? \Illuminate\Support\Str::limit(strip_tags($product->description), 220) : 'Explore product details, current availability, and ordering options in our gallery.' }}</p>
                                 <p class="price">{{ \App\Support\GeoCurrency::format((float) $product->price, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</p>
                                 <p class="product-stock">{{ $product->formatStockQuantity($productStock) }} in stock</p>
-                                <a class="small-button" href="{{ $galleryUrl }}?q={{ urlencode($product->name) }}">View details</a>
+                                <a class="small-button" href="{{ $galleryUrl }}?product={{ $product->id }}">View details</a>
                             </div>
                         </article>
                     @endforeach
@@ -351,14 +330,14 @@
                         @php($productStock = (float) ($product->storefront_available_stock ?? max((float) ($product->stock ?? 0), (float) ($product->stock_quantity ?? 0))))
                         <article class="small-card reveal">
                             <div class="small-media">
-                                @if($product->image_url)<img src="{{ $product->image_url }}" alt="{{ $product->name }}" loading="lazy">@else<div class="placeholder" aria-hidden="true">✦</div>@endif
+                                @if($cover = $product->storefrontCoverUrl($store))<img src="{{ $cover }}" alt="{{ $product->name }}" loading="lazy">@else<div class="placeholder" aria-hidden="true">✦</div>@endif
                             </div>
                             <div class="small-card-body">
                                 <h3>{{ trim($product->name . ($product->variantLabel() !== '' ? ' · ' . $product->variantLabel() : '')) }}</h3><p class="sku">{{ $product->sku }}</p>
                                 @if(filled($product->description))<p class="description">{{ \Illuminate\Support\Str::limit(strip_tags($product->description), 100) }}</p>@endif
                                 <p class="price">{{ \App\Support\GeoCurrency::format((float) $product->price, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</p>
                                 <p class="product-stock">{{ $product->formatStockQuantity($productStock) }} in stock</p>
-                                <a class="small-button" href="{{ $galleryUrl }}?q={{ urlencode($product->name) }}">See product</a>
+                                <a class="small-button" href="{{ $galleryUrl }}?product={{ $product->id }}">See product</a>
                             </div>
                         </article>
                     @endforeach
@@ -375,43 +354,8 @@
 </main>
 
 @include('storefront.partials.footer')
+<script src="{{ asset('js/storefront-media.js') }}?v={{ filemtime(public_path('js/storefront-media.js')) }}"></script>
 <script>
-    (function () {
-        const preview = document.getElementById('featured-product-preview');
-        const toggle = document.querySelector('.product-motion-toggle');
-        if (!preview || !toggle) return;
-
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-        let paused = false;
-
-        function updatePreview() {
-            const motionDisabled = reducedMotion.matches;
-            toggle.hidden = motionDisabled;
-            preview.style.animation = motionDisabled ? 'none' : '';
-            preview.style.animationPlayState = motionDisabled || paused ? 'paused' : 'running';
-            toggle.setAttribute('aria-pressed', String(paused));
-            toggle.textContent = paused ? 'Play preview' : 'Pause preview';
-        }
-
-        toggle.addEventListener('click', function () {
-            paused = !paused;
-            updatePreview();
-        });
-
-        document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) updatePreview();
-            else preview.style.animationPlayState = 'paused';
-        });
-
-        if (typeof reducedMotion.addEventListener === 'function') {
-            reducedMotion.addEventListener('change', updatePreview);
-        } else if (typeof reducedMotion.addListener === 'function') {
-            reducedMotion.addListener(updatePreview);
-        }
-
-        updatePreview();
-    })();
-
     (function () {
         const carousel = document.querySelector('[data-product-carousel]');
         const track = carousel?.querySelector('[data-carousel-track]');

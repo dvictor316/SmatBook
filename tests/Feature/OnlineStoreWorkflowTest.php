@@ -10,6 +10,7 @@ use App\Http\Middleware\RequireActiveBranch;
 use App\Http\Middleware\SubscriptionActive;
 use App\Models\Company;
 use App\Models\OnlineStoreOrder;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StorefrontSetting;
 use App\Models\Transaction;
@@ -17,9 +18,13 @@ use App\Models\User;
 use App\Notifications\OnlineStoreOrderPlaced;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 class OnlineStoreWorkflowTest extends TestCase
@@ -626,6 +631,90 @@ class OnlineStoreWorkflowTest extends TestCase
             ->assertSee('Product Gallery');
     }
 
+    public function test_storefront_detail_serves_only_the_selected_business_product_and_its_gallery(): void
+    {
+        Storage::fake('local');
+        [$owner, $company] = $this->workspace('Media Shop');
+        [$otherOwner, $other] = $this->workspace('Other Media Shop');
+        $category = $this->category($owner->id, $company->id, 'Shoes');
+        $product = $this->product($owner->id, $company->id, $category, 'Ridge Boots', 'RIDGE-9', 0, 20000);
+        $variant = $this->product($owner->id, $company->id, $category, 'Ridge Boots', 'RIDGE-10', 3, 21000);
+        $foreign = $this->product($otherOwner->id, $other->id, $this->category($otherOwner->id, $other->id, 'Other'), 'Foreign boots', 'OTHER-1', 1, 900);
+        DB::table('products')->whereIn('id', [$product, $variant])->update(['variant_group_id' => '0756cb9b-f17a-40c4-8884-31dc226f6747']);
+        DB::table('products')->where('id', $product)->update(['fashion_size' => '9', 'fashion_color' => 'Rust']);
+        DB::table('products')->where('id', $variant)->update(['fashion_size' => '10', 'fashion_color' => 'Black']);
+        $store = StorefrontSetting::create([
+            'company_id' => $company->id, 'slug' => 'media-shop', 'store_name' => 'Media Shop',
+            'custom_domain' => 'shop.media-detail.test', 'is_enabled' => true,
+        ]);
+
+        $editor = fn ($id) => route('online-store.media.update', $id);
+        $this->actingAs($owner)->withSession(['current_tenant_id' => $company->id]);
+        $this->get(route('online-store.settings'))->assertOk()->assertSee('Manage product photos and videos');
+        $this->get(route('online-store.media', ['product' => $product]))->assertOk()->assertSee('Save gallery');
+        $this->post($editor($foreign), ['_method' => 'PUT', 'photos' => [UploadedFile::fake()->image('foreign.png')]])->assertNotFound();
+        $this->post($editor($product), ['_method' => 'PUT', 'photos' => [UploadedFile::fake()->image('view.png')]])
+            ->assertSessionHasNoErrors()->assertRedirect(route('online-store.media', ['product' => $product]));
+
+        $file = Product::withoutGlobalScopes()->findOrFail($product)->storefront_photos[0];
+        $photo = route('storefront.media', [$store->slug, $product, $file]);
+        $detail = route('storefront.products', [$store->slug, 'product' => $product, 'page' => 9]);
+        $this->get($detail)->assertOk()->assertSee('store-product-detail', false)->assertSee($photo, false)
+            ->assertSee('data-variant-value="Rust"', false)->assertSee('data-variant-value="10"', false)
+            ->assertSee('data-product-price="21000"', false)->assertSee('0 pcs in stock')->assertDontSee('Foreign boots');
+        $this->get(route('storefront.products', [$store->slug, 'product' => $foreign]))->assertNotFound();
+        $this->get($photo)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get('http://shop.media-detail.test/store/products?product='.$product)
+            ->assertOk()->assertSee('http://shop.media-detail.test/store/media/'.$product.'/'.$file, false);
+        $this->get(route('storefront.media', [$store->slug, $foreign, $file]))->assertNotFound();
+
+        $this->post($editor($product), ['_method' => 'PUT', 'remove_photos' => [$file]])->assertSessionHasNoErrors();
+        Storage::disk('local')->assertMissing(Product::storefrontMediaPath($product, $file));
+        $this->get($photo)->assertNotFound();
+    }
+
+    public function test_storefront_accepts_a_short_video_and_rejects_a_longer_clip(): void
+    {
+        $finder = new ExecutableFinder;
+        if (!($ffmpeg = $finder->find('ffmpeg')) || !$finder->find('ffprobe')) {
+            $this->markTestSkipped('FFmpeg and ffprobe are required for real upload validation.');
+        }
+
+        Storage::fake('local');
+        [$owner, $company] = $this->workspace('Video Shop');
+        $product = $this->product($owner->id, $company->id, $this->category($owner->id, $company->id, 'Video'),
+            'Video Product', 'VIDEO-1', 10, 20000);
+        $store = StorefrontSetting::create([
+            'company_id' => $company->id, 'slug' => 'video-shop', 'store_name' => 'Video Shop', 'is_enabled' => true,
+        ]);
+        $this->actingAs($owner)->withSession(['current_tenant_id' => $company->id]);
+        $path = tempnam(sys_get_temp_dir(), 'spb-video-');
+        try {
+            foreach ([1, 31] as $seconds) {
+                (new Process([$ffmpeg, '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=32x32:r=2',
+                    '-t', (string) $seconds, '-c:v', 'libx264', '-f', 'mp4', $path]))->mustRun();
+                $response = $this->post(route('online-store.media.update', $product), [
+                    '_method' => 'PUT', 'video' => new UploadedFile($path, 'clip.mp4', null, null, true),
+                ]);
+                if ($seconds === 1) {
+                    $response->assertSessionHasNoErrors();
+                    $file = Product::withoutGlobalScopes()->findOrFail($product)->storefront_video;
+                } else {
+                    $response->assertSessionHasErrors('video');
+                }
+            }
+        } finally {
+            unlink($path);
+        }
+
+        $video = route('storefront.media', [$store->slug, $product, $file]);
+        $this->get(route('storefront.products', [$store->slug, 'product' => $product]))
+            ->assertOk()->assertSee('<video controls playsinline preload="none"', false)->assertSee($video, false);
+        $this->get($video, ['Range' => 'bytes=0-11'])->assertStatus(206)->assertHeader('Content-Type', 'video/mp4');
+        $store->update(['is_enabled' => false]);
+        $this->get($video)->assertNotFound();
+    }
+
     public function test_store_homepage_has_four_product_slides_and_two_product_showcase(): void
     {
         [$user, $company] = $this->workspace('Gallery Store');
@@ -662,11 +751,9 @@ class OnlineStoreWorkflowTest extends TestCase
             ->assertSee('Product Gallery')
             ->assertSee(asset('css/storefront-theme.css'), false)
             ->assertSee('Featured in motion')
-            ->assertSee('product-motion-stage', false)
-            ->assertSee('360-degree product preview')
-            ->assertSee('Pause preview')
-            ->assertSee('product-motion-face--back', false)
-            ->assertSee('product-motion-placeholder', false)
+            ->assertSee('data-media-preview', false)
+            ->assertSee('Product photo unavailable')
+            ->assertSee('?product=', false)
             ->assertSee('Shop the collection')
             ->assertSee('data-page-count="3"', false)
             ->assertSee('data-products-per-page="4"', false)

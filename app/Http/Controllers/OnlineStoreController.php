@@ -239,6 +239,24 @@ class OnlineStoreController extends Controller
         return view('storefront.home', compact('store', 'company', 'products', 'categories'));
     }
 
+    public function productMedia(Request $request, string $slug, int $product, string $file)
+    {
+        return $this->publicMedia($request, $slug, $product, $file);
+    }
+
+    public function customDomainMedia(Request $request, int $product, string $file)
+    {
+        return $this->publicMedia($request, null, $product, $file);
+    }
+
+    private function publicMedia(Request $request, ?string $slug, int $product, string $file)
+    {
+        $store = $this->resolvePublicStore($request, $slug);
+
+        return Product::withoutGlobalScopes()->where('company_id', $store->company_id)
+            ->where('status', 'active')->findOrFail($product)->storefrontMediaResponse($file);
+    }
+
     public function productGallery(Request $request, ?string $slug = null): View
     {
         $store = $this->resolvePublicStore($request, $slug);
@@ -247,12 +265,14 @@ class OnlineStoreController extends Controller
         $stockBranch = $this->storeStockBranch($store);
         $validated = $request->validate([
             'category_id' => 'nullable|integer|min:1',
+            'product' => 'nullable|integer|min:1',
         ]);
         $categories = $this->storeCategories($store, $stockBranch);
-        $selectedCategoryId = isset($validated['category_id']) ? (int) $validated['category_id'] : null;
+        $detailId = $validated['product'] ?? null;
+        $selectedCategoryId = ! $detailId && isset($validated['category_id']) ? (int) $validated['category_id'] : null;
         $selectedCategory = $categories->first(fn ($category) => (int) $category->id === $selectedCategoryId);
         abort_if($selectedCategoryId !== null && !$selectedCategory, 404);
-        $search = trim((string) $request->query('q'));
+        $search = $detailId ? '' : trim((string) $request->query('q'));
         $productQuery = Product::withoutGlobalScopes()
             ->where('company_id', $store->company_id)
             ->where('status', 'active');
@@ -273,7 +293,9 @@ class OnlineStoreController extends Controller
             }
         };
         $applyCatalogFilters($productQuery, 'products');
-        if (Schema::hasColumn('products', 'variant_group_id')) {
+        if ($detailId) {
+            $productQuery->whereKey($detailId);
+        } elseif (Schema::hasColumn('products', 'variant_group_id')) {
             $productQuery->where(function ($query) use ($applyCatalogFilters, $store, $stockBranch) {
                 $query->whereNull('products.variant_group_id')
                     ->orWhereNotExists(function ($newerVariant) use ($applyCatalogFilters, $store, $stockBranch) {
@@ -297,7 +319,8 @@ class OnlineStoreController extends Controller
         $products = $productQuery
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->paginate(12)->withQueryString();
+            ->paginate(12, ['*'], 'page', $detailId ? 1 : null)->withQueryString();
+        abort_if($detailId && $products->isEmpty(), 404);
         $variantGroupIds = $products->getCollection()
             ->pluck('variant_group_id')
             ->filter()
@@ -319,11 +342,11 @@ class OnlineStoreController extends Controller
         }
         $this->attachStoreStock($variantProducts->concat($products->getCollection()), $store, $stockBranch);
         $variantsByGroup = $variantProducts->groupBy('variant_group_id');
-        $products->getCollection()->transform(function (Product $product) use ($variantsByGroup, $search) {
+        $products->getCollection()->transform(function (Product $product) use ($variantsByGroup, $search, $detailId) {
             $variants = filled($product->variant_group_id)
                 ? $variantsByGroup->get($product->variant_group_id, collect())
                 : collect([$product]);
-            if ($search === '' && (float) $product->storefront_available_stock <= 0) {
+            if (!$detailId && $search === '' && (float) $product->storefront_available_stock <= 0) {
                 $product = $variants->first(fn (Product $variant) => (float) $variant->storefront_available_stock > 0) ?? $product;
             }
             $product->setAttribute('storefront_variants', $variants);
@@ -331,7 +354,7 @@ class OnlineStoreController extends Controller
             return $product;
         });
 
-        $bannerProduct = Product::withoutGlobalScopes()
+        $bannerProduct = $detailId ? null : Product::withoutGlobalScopes()
             ->where('company_id', $store->company_id)
             ->where('status', 'active')
             ->whereNotNull('image')
@@ -352,7 +375,8 @@ class OnlineStoreController extends Controller
             'search',
             'orderContact',
             'orderToken',
-            'bannerProduct'
+            'bannerProduct',
+            'detailId'
         ));
     }
 
