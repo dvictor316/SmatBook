@@ -86,7 +86,26 @@
         .catalogue-page-ellipsis{padding:0 3px;color:#697994;font-weight:800}
         .catalogue-page-status{color:#52627a;font-size:.76rem;font-weight:800;text-align:center}
         .catalogue-page-link:focus-visible,.catalogue-page-number:focus-visible{outline:3px solid var(--theme-accent,var(--gold));outline-offset:3px}
-        #store-cart{margin-top:clamp(30px,5vw,64px);scroll-margin-top:8rem}
+        .store-cart-backdrop {
+            position: relative;
+            isolation: isolate;
+            margin-top: clamp(30px, 5vw, 64px);
+            padding: clamp(12px, 2vw, 26px);
+            border: 1px solid var(--theme-line, #dbe4f0);
+            border-radius: 22px;
+            background: linear-gradient(145deg, #fff, var(--theme-paper, #f3f6fd) 54%, var(--theme-wash, #e4edf9));
+        }
+        .store-cart-backdrop::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+            border-radius: inherit;
+            background: url("{{ asset('assets/img/logos.png') }}") no-repeat right -34px bottom -35px / clamp(225px, 30%, 440px) auto;
+            opacity: .19;
+            pointer-events: none;
+        }
+        #store-cart{scroll-margin-top:8rem}
         .store-cart-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,320px);align-items:start;gap:clamp(14px,2.4vw,28px)}
         .store-cart-panel,.store-cart-summary{background:#fff;border:1px solid var(--theme-line,#dbe4f0);border-radius:16px;padding:clamp(16px,2.5vw,28px)}
         .store-cart-panel h2,.store-cart-summary h3{color:var(--theme-deep,var(--navy));font-size:clamp(1.25rem,2.4vw,1.8rem);margin:0}
@@ -227,6 +246,10 @@
         .store-cart-order-submit:hover:not(:disabled) { background: var(--theme-deep, var(--navy)); }
         .store-cart-order-submit:disabled { opacity: .55; cursor: not-allowed; }
         @media(max-width:850px){.store-cart-layout{grid-template-columns:minmax(0,1fr)}.store-cart-summary{position:static}}
+        @media(max-width:1080px) {
+            .store-cart-backdrop { padding-bottom: 70px; }
+            .store-cart-backdrop::before { background-size: 200px auto; background-position: right -10px bottom -27px; }
+        }
         @media(max-width:560px) {
             .store-cart-row{grid-template-columns:70px minmax(0,1fr)}
             .store-cart-photo{grid-row:1/3}
@@ -480,7 +503,7 @@
             @endif
         </nav>
     @endif
-        <form method="POST" action="{{ $orderAction }}" id="store-order-form" novalidate>
+        <form class="store-cart-backdrop" method="POST" action="{{ $orderAction }}" id="store-order-form" novalidate>
             @csrf
             <input type="hidden" name="order_token" value="{{ $orderToken }}">
             <section id="store-cart" tabindex="-1" aria-labelledby="store-cart-title">
