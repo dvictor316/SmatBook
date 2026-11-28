@@ -87,17 +87,41 @@
         .catalogue-page-status{color:#52627a;font-size:.76rem;font-weight:800;text-align:center}
         .catalogue-page-link:focus-visible,.catalogue-page-number:focus-visible{outline:3px solid var(--theme-accent,var(--gold));outline-offset:3px}
         .checkout{max-width:1060px;margin:42px auto 0;padding:0;overflow:hidden;border:1px solid var(--theme-line,#dbe4f0);border-radius:20px;background:#fff;box-shadow:0 24px 70px rgba(10,30,66,.13);animation:storefront-rise .65s .12s both}
-        .checkout-heading{padding:clamp(30px,5vw,54px) 24px 30px;text-align:center;background:radial-gradient(ellipse at 50% 0,var(--theme-wash,rgba(20,99,214,.12)),transparent 68%),linear-gradient(180deg,#fff,#fbfcff);border-bottom:1px solid #e8edf5}
         .checkout-kicker{display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px;padding:7px 13px;border:1px solid var(--theme-line,#dbe4f0);border-radius:999px;background:#fff;color:var(--theme-primary,var(--blue));font-size:.7rem;font-weight:850;letter-spacing:.14em;text-transform:uppercase}
-        .checkout-heading h2{margin:0;color:var(--navy);font-family:Georgia,"Times New Roman",serif;font-size:clamp(2rem,4vw,2.7rem);font-weight:500;line-height:1.1}
-        .checkout-heading p{max-width:600px;margin:12px auto 0;color:#65748b;font-size:1rem;line-height:1.65}
+        #store-cart{margin-top:clamp(30px,5vw,64px);scroll-margin-top:8rem}
+        .store-cart-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,320px);align-items:start;gap:clamp(14px,2.4vw,28px)}
+        .store-cart-panel,.store-cart-summary{background:#fff;border:1px solid var(--theme-line,#dbe4f0);border-radius:16px;padding:clamp(16px,2.5vw,28px)}
+        .store-cart-panel h2,.store-cart-summary h3{color:var(--theme-deep,var(--navy));font-size:clamp(1.25rem,2.4vw,1.8rem);margin:0}
+        .store-cart-summary{position:sticky;top:6rem}
+        .store-cart-summary h3{font-size:1.15rem}
+        .store-cart-summary dl{margin:1rem 0}
+        .store-cart-summary dl div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding-block:.65rem;border-bottom:1px solid #edf0f5}
+        .store-cart-summary dt{font-weight:500}
+        .store-cart-summary dd{flex-shrink:0;max-width:100%;margin:0;font-weight:750;text-align:end;overflow-wrap:anywhere}
+        .store-cart-summary button{width:100%;min-height:44px;background:var(--theme-primary,var(--blue));color:#fff;border:0;border-radius:9px;font-weight:750;padding:.65rem .8rem}
+        .store-cart-summary button:disabled{opacity:.55;cursor:not-allowed}
+        .store-cart-summary button:hover:not(:disabled){background:var(--theme-deep,var(--navy))}
+        .store-cart-row{display:grid;grid-template-columns:clamp(70px,10vw,120px) minmax(0,1fr) auto;align-items:start;gap:clamp(12px,2vw,22px);padding:20px 0;border-bottom:1px solid #edf0f5}
+        .store-cart-row:last-child{border-bottom:0;padding-bottom:0}
+        .store-cart-photo{display:grid;place-items:center;aspect-ratio:1;background:var(--theme-paper,#f4f7fb);border-radius:10px;overflow:hidden;color:var(--theme-primary,var(--blue));font-size:1.45rem}
+        .store-cart-photo img{width:100%;height:100%;object-fit:contain;padding:5px}
+        .store-cart-photo [hidden]{display:none}
+        .store-cart-name{margin:0;color:var(--theme-deep,var(--navy));font-size:1.02rem;font-weight:750;overflow-wrap:anywhere}
+        .store-cart-unit-price{margin:.32rem 0 .7rem;color:#59677b;font-size:.86rem}
+        .store-cart-line-price{color:var(--theme-deep,var(--navy));text-align:end;overflow-wrap:anywhere;font-weight:750}
+        .store-cart-controls{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+        .store-cart-stepper{display:inline-flex;border:1px solid var(--theme-line,#ccd7e6);border-radius:9px;overflow:hidden}
+        .store-cart-stepper button,.store-cart-stepper input{width:42px;min-height:42px;border:0;background:#fff;color:var(--theme-deep,var(--navy));text-align:center}
+        .store-cart-stepper input{width:58px;border-inline:1px solid var(--theme-line,#ccd7e6);appearance:textfield}
+        .store-cart-stepper input::-webkit-inner-spin-button,.store-cart-stepper input::-webkit-outer-spin-button{appearance:none;margin:0}
+        .store-cart-stepper button:hover:not(:disabled){background:var(--theme-paper,#f4f7fb)}
+        .store-cart-stepper button:disabled{opacity:.4}
+        .store-cart-stepper :focus-visible{outline:2px solid var(--theme-primary,var(--blue));outline-offset:-2px}
+        .store-cart-remove{min-height:42px;padding:0 .25rem;border:0;background:none;color:var(--theme-primary,var(--blue));text-decoration:underline;text-underline-offset:.18em}
+        .store-cart-order{margin-top:24px;scroll-margin-top:8rem}
+        @media(max-width:850px){.store-cart-layout{grid-template-columns:minmax(0,1fr)}.store-cart-summary{position:static}}
+        @media(max-width:560px){.store-cart-row{grid-template-columns:70px minmax(0,1fr)}.store-cart-photo{grid-row:1/3}.store-cart-line-price{grid-column:2;text-align:start}.store-cart-order{scroll-margin-top:10rem}#store-cart{scroll-margin-top:10rem}}
         .checkout-content{padding:clamp(20px,4vw,40px);background:var(--theme-primary,#5b21b6);background:linear-gradient(120deg,var(--theme-primary,#5b21b6) 0%,color-mix(in srgb,var(--theme-primary,#5b21b6) 88%,#fff) 100%)}
-        .checkout-cart-box{margin-bottom:34px;padding:clamp(16px,3vw,26px);border:1px solid rgba(255,255,255,.28);border-radius:15px;background:rgba(255,255,255,.14)}
-        .checkout-cart-box .table-responsive{margin:0}
-        .checkout-cart-box .table{margin:0;color:#f5f6fb}
-        .checkout-cart-box .table thead th{padding:13px 12px;border-bottom-color:rgba(255,255,255,.22);color:#d5d9e8;font-size:.74rem;letter-spacing:.08em;text-transform:uppercase}
-        .checkout-cart-box .table td,.checkout-cart-box .table tfoot th{padding:14px 12px;border-color:rgba(255,255,255,.16);color:#f5f6fb}
-        .checkout-cart-box #cart-empty{padding:18px 20px!important;border:1px dashed #cbd6e5;border-radius:11px;background:#fff;color:#65748b!important;text-align:center}
         .checkout-details-heading{margin:0 0 22px;text-align:center}
         .checkout-details-heading .checkout-kicker{margin-bottom:10px}
         .checkout-details-heading h3{margin:0;color:#fff;font-family:Georgia,"Times New Roman",serif;font-size:clamp(1.65rem,3vw,2.1rem);font-weight:500}
@@ -118,7 +142,7 @@
         .btn-order:disabled{opacity:.62;cursor:not-allowed;box-shadow:none}
         .btn-order:hover{background:var(--theme-deep,var(--navy));border-color:var(--theme-deep,var(--navy));color:#fff}
         @media(max-width:760px){.checkout-actions{grid-template-columns:1fr}.checkout-buttons{justify-content:stretch}.checkout-buttons .btn,.checkout-buttons .btn-order{flex:1}}
-        @media(max-width:576px){.checkout{margin-top:30px;border-radius:15px}.checkout-heading{padding:30px 18px 24px}.checkout-content{padding:18px 14px}.checkout-fields{grid-template-columns:1fr;gap:15px}.checkout-field--wide{grid-column:auto}.checkout-cart-box{margin-bottom:26px;padding:12px;border-radius:12px}.checkout-cart-box .table-responsive{font-size:.84rem}.checkout-actions{gap:16px}.checkout-buttons{flex-direction:column}.checkout-buttons .btn,.checkout-buttons .btn-order{width:100%}}
+        @media(max-width:576px){.checkout{margin-top:30px;border-radius:15px}.checkout-content{padding:18px 14px}.checkout-fields{grid-template-columns:1fr;gap:15px}.checkout-field--wide{grid-column:auto}.checkout-actions{gap:16px}.checkout-buttons{flex-direction:column}.checkout-buttons .btn,.checkout-buttons .btn-order{width:100%}}
         .store-footer{background:var(--navy);color:#d9e5f8;padding:32px 24px}
         .store-footer-inner{align-items:center}
         .store-footer-inner strong{color:#fff}
@@ -210,9 +234,9 @@
                 $hasSize = $variants->contains(fn ($variant) => filled($variant->fashion_size));
                 $hasColor = $variants->contains(fn ($variant) => filled($variant->fashion_color));
                 $availableSizes = $variants->pluck('fashion_size')->filter()->unique()->values();
-                $coverUrl = $showProductDetail ? '' : $product->storefrontCoverUrl($store);
+                $coverUrl = $product->storefrontCoverUrl($store);
             @endphp
-            <article class="product{{ $showProductDetail ? ' product--detail' : '' }}" style="animation-delay: {{ min($loop->index * 35, 385) }}ms" data-product-id="{{ $product->id }}" data-product-name="{{ $displayName }}" data-product-sku="{{ $product->sku }}" data-product-price="{{ (float) $product->price }}" data-product-max="{{ $available }}" data-product-step="{{ $quantityStep }}" data-product-stock-label="{{ $product->formatStockQuantity($available) }} in stock" data-product-brand="{{ $product->brand }}" data-product-size="{{ $product->fashion_size }}" data-product-color="{{ $product->fashion_color }}">
+            <article class="product{{ $showProductDetail ? ' product--detail' : '' }}" style="animation-delay: {{ min($loop->index * 35, 385) }}ms" data-product-id="{{ $product->id }}" data-product-name="{{ $displayName }}" data-product-sku="{{ $product->sku }}" data-product-price="{{ (float) $product->price }}" data-product-max="{{ $available }}" data-product-step="{{ $quantityStep }}" data-product-stock-label="{{ $product->formatStockQuantity($available) }} in stock" data-product-brand="{{ $product->brand }}" data-product-size="{{ $product->fashion_size }}" data-product-color="{{ $product->fashion_color }}" data-cart-image="{{ $coverUrl }}">
                 @if($showProductDetail)
                     @include('storefront.partials.product-media')
                 @else
@@ -244,6 +268,7 @@
                                                 filled($variant->fashion_size) ? 'Size ' . $variant->fashion_size : null,
                                                 $variant->fashion_color,
                                             ])->filter()->implode(' · ');
+                                            $variantCover = $variant->storefrontCoverUrl($store);
                                             $variantStep = in_array(strtolower($variant->stockUnitSymbol()), ['kg','g','litre','liter','l','m']) ? 0.01 : 1;
                                         @endphp
                                         <option
@@ -257,7 +282,8 @@
                                             data-product-brand="{{ $variant->brand }}"
                                             data-product-size="{{ $variant->fashion_size }}"
                                             data-product-color="{{ $variant->fashion_color }}"
-                                            @if($showProductDetail) data-product-image="{{ $variant->storefrontCoverUrl($store) }}" @endif
+                                            data-cart-image="{{ $variantCover }}"
+                                            @if($showProductDetail) data-product-image="{{ $variantCover }}" @endif
                                             @selected((int) $variant->id === (int) $product->id)
                                         >{{ $variantOptionLabel ?: 'Standard option' }} — {{ $variant->formatStockQuantity($variantStock) }} in stock</option>
                                     @endforeach
@@ -357,19 +383,47 @@
         <form method="POST" action="{{ $orderAction }}" id="store-order-form" novalidate>
             @csrf
             <input type="hidden" name="order_token" value="{{ $orderToken }}">
-            <section class="checkout" id="store-cart">
-                <header class="checkout-heading">
-                    <span class="checkout-kicker">Simple, secure ordering</span>
-                    <h2>Your Cart</h2>
-                    <p>Review your items, add your contact details, and send your order in one simple step.</p>
-                </header>
-                <div class="checkout-content">
-                    <div class="checkout-cart-box">
-                        <div id="cart-empty" class="text-muted py-2">Your cart is empty. Add products from the collection above.</div>
+            <section id="store-cart" aria-labelledby="store-cart-title">
+                <div class="store-cart-layout">
+                    <div class="store-cart-panel">
+                        <h2 id="store-cart-title">Your Cart</h2>
+                        <p id="cart-empty" class="text-muted mt-3 mb-0">Your cart is empty. Add products from the collection above.</p>
                         <p id="cart-storage-warning" role="status" hidden></p>
-                        <div class="table-responsive"><table class="table align-middle" id="cart-table" hidden><thead><tr><th>Product</th><th>Unit price</th><th style="width:130px">Quantity</th><th>Subtotal</th><th></th></tr></thead><tbody id="cart-items"></tbody><tfoot><tr><th colspan="3" class="text-end">Estimated total</th><th id="cart-total"></th><th></th></tr></tfoot></table></div>
+                        <ul id="cart-items" class="list-unstyled mb-0"></ul>
+                        <template id="cart-item-template">
+                            <li class="store-cart-row">
+                                <span class="store-cart-photo" aria-hidden="true">
+                                    <i class="fas fa-box-open"></i><img loading="lazy" alt="" hidden>
+                                </span>
+                                <div>
+                                    <h3 class="store-cart-name"></h3>
+                                    <p class="store-cart-unit-price"></p>
+                                    <div class="store-cart-controls">
+                                        <div class="store-cart-stepper" role="group" aria-label="Quantity">
+                                            <button type="button" data-quantity-change="-1" data-cart-control="decrease">−</button>
+                                            <input type="number" inputmode="decimal" class="cart-quantity" data-cart-control="quantity">
+                                            <button type="button" data-quantity-change="1" data-cart-control="increase">+</button>
+                                        </div>
+                                        <button type="button" class="store-cart-remove" data-cart-control="remove">Remove</button>
+                                    </div>
+                                </div>
+                                <strong class="store-cart-line-price"></strong>
+                            </li>
+                        </template>
                     </div>
-                    <div id="cart-hidden-items"></div>
+                    <aside class="store-cart-summary" aria-labelledby="store-cart-summary-title">
+                        <h3 id="store-cart-summary-title">Order summary</h3>
+                        <dl aria-live="polite" aria-atomic="true">
+                            <div><dt>Products</dt><dd id="cart-product-count">0</dd></div>
+                            <div><dt>Estimated subtotal</dt><dd id="cart-total">{{ \App\Support\GeoCurrency::format(0, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</dd></div>
+                        </dl>
+                        <button type="button" id="cart-continue" disabled>Continue to order details</button>
+                    </aside>
+                </div>
+            </section>
+            <div id="cart-hidden-items"></div>
+            <section class="checkout store-cart-order" id="store-cart-order" aria-label="Order details">
+                <div class="checkout-content">
                     <div class="checkout-details-heading">
                         <span class="checkout-kicker">Almost there</span>
                         <h3>Order Details</h3>
@@ -389,7 +443,7 @@
                             <p id="order-feedback" role="status" aria-live="polite"></p>
                         </div>
                         <div class="checkout-buttons">
-                            <button class="btn-order" id="place-store-order" type="submit"><i class="fas fa-paper-plane me-2"></i>Place Order &amp; Reserve Stock</button>
+                            <button class="btn-order" id="place-store-order" type="submit" disabled><i class="fas fa-paper-plane me-2"></i>Place Order &amp; Reserve Stock</button>
                         </div>
                     </div>
                 </div>
@@ -404,20 +458,32 @@
         const cart = new Map();
         const rows = document.getElementById('cart-items');
         const hiddenItems = document.getElementById('cart-hidden-items');
-        const table = document.getElementById('cart-table');
+        const itemTemplate = document.getElementById('cart-item-template');
+        const continueButton = document.getElementById('cart-continue');
+        const orderDetails = document.getElementById('store-cart-order');
         const empty = document.getElementById('cart-empty');
         const submit = document.getElementById('place-store-order');
         const orderForm = document.getElementById('store-order-form');
         const orderFeedback = document.getElementById('order-feedback');
         const currency = @json($company->currency_code ?: 'NGN');
         const storageWarning = document.getElementById('cart-storage-warning');
+        const phone = orderForm.querySelector('[name="customer_phone"]');
+        let submitting = false;
+
+        continueButton.addEventListener('click', () => {
+            orderDetails.scrollIntoView({ block: 'start' });
+            phone.focus({ preventScroll: true });
+        });
         function warnStorage(error) {
             console.warn('Store cart could not access browser storage.', error);
             storageWarning.textContent = 'Your cart works on this page, but cannot be saved on this device. It may be lost if you leave or refresh.';
             storageWarning.hidden = false;
         }
         orderForm?.addEventListener('submit', (event) => {
-            const phone = orderForm.querySelector('[name="customer_phone"]');
+            if (submitting) {
+                event.preventDefault();
+                return;
+            }
             if (cart.size === 0) {
                 event.preventDefault();
                 orderFeedback.textContent = 'Add at least one available product to your cart before placing an order.';
@@ -430,6 +496,7 @@
                 phone.focus();
                 return;
             }
+            submitting = true;
             orderFeedback.textContent = 'Submitting your order…';
             submit.disabled = true;
             submit.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Submitting order...';
@@ -447,7 +514,8 @@
                 brand: element.dataset.productBrand || '',
                 size: element.dataset.productSize || '',
                 color: element.dataset.productColor || '',
-                image: element.dataset.productImage || ''
+                image: element.dataset.productImage || '',
+                thumbnail: element.dataset.cartImage || ''
             };
         }
         document.querySelectorAll('[data-product-id]').forEach((article) => {
@@ -577,47 +645,90 @@
         }
 
         function renderCart() {
+            const focusedControl = document.activeElement?.dataset.cartControl;
+            const focusedItem = document.activeElement?.closest('[data-cart-item]');
+            const focusedIndex = [...rows.children].indexOf(focusedItem);
             rows.replaceChildren();
             hiddenItems.replaceChildren();
             let total = 0;
             let count = 0;
+
             cart.forEach((item, id) => {
                 const lineTotal = item.price * item.quantity;
                 total += lineTotal;
                 count += item.quantity;
-                const row = document.createElement('tr');
-                row.innerHTML = '<td><strong></strong><div class="small text-muted"></div></td><td></td><td><input type="number" class="form-control form-control-sm cart-quantity" min="1" step="1"></td><td></td><td><button type="button" class="btn btn-sm btn-outline-danger remove-cart-item" aria-label="Remove item"><i class="fas fa-trash"></i></button></td>';
-                row.querySelector('strong').textContent = item.name;
-                row.querySelector('.small').textContent = item.sku || '';
-                row.children[1].textContent = formatMoney(item.price);
-                const quantityInput = row.querySelector('.cart-quantity');
-                quantityInput.setAttribute('aria-label', `Quantity for ${item.name}`);
-                quantityInput.min = item.step;
-                quantityInput.step = item.step;
-                quantityInput.max = item.max;
-                quantityInput.value = item.quantity;
-                row.children[3].textContent = formatMoney(lineTotal);
-                quantityInput.addEventListener('change', () => {
-                    const quantity = Math.min(item.max, Math.max(item.step, Number(quantityInput.value) || item.step));
-                    item.quantity = quantity;
-                    cart.set(id, item);
+
+                const row = itemTemplate.content.firstElementChild.cloneNode(true);
+                row.dataset.cartItem = id;
+                row.querySelector('.store-cart-name').textContent = item.name;
+                row.querySelector('.store-cart-unit-price').textContent = `${formatMoney(item.price)} each`;
+                row.querySelector('.store-cart-line-price').textContent = formatMoney(lineTotal);
+                const photo = row.querySelector('img');
+                const placeholder = row.querySelector('.store-cart-photo i');
+                const thumbnail = item.thumbnail || item.image;
+                if (thumbnail) {
+                    photo.addEventListener('error', () => {
+                        photo.hidden = true;
+                        placeholder.hidden = false;
+                    }, { once: true });
+                    photo.src = thumbnail;
+                    photo.hidden = false;
+                    placeholder.hidden = true;
+                }
+
+                const quantity = row.querySelector('.cart-quantity');
+                const minimum = Math.min(item.step, item.max);
+                quantity.setAttribute('aria-label', `Quantity for ${item.name}`);
+                quantity.min = minimum;
+                quantity.step = item.step;
+                quantity.max = item.max;
+                quantity.value = item.quantity;
+
+                const changeQuantity = (value) => {
+                    item.quantity = Math.min(item.max, Math.max(minimum, Number(value.toFixed(6))));
                     persistAndRender();
+                };
+                quantity.addEventListener('change', () => changeQuantity(Number(quantity.value) || minimum));
+                row.querySelectorAll('[data-quantity-change]').forEach((button) => {
+                    const direction = Number(button.dataset.quantityChange);
+                    button.disabled = direction < 0 ? item.quantity <= minimum : item.quantity >= item.max;
+                    button.setAttribute('aria-label', `${direction < 0 ? 'Decrease' : 'Increase'} quantity for ${item.name}`);
+                    button.addEventListener('click', () => changeQuantity(item.quantity + item.step * direction));
                 });
-                row.querySelector('.remove-cart-item').addEventListener('click', () => {
+
+                const remove = row.querySelector('.store-cart-remove');
+                remove.setAttribute('aria-label', `Remove ${item.name}`);
+                remove.addEventListener('click', () => {
                     cart.delete(id);
                     persistAndRender();
                 });
                 rows.append(row);
+
                 const hidden = document.createElement('input');
                 hidden.type = 'hidden';
                 hidden.name = `items[${id}]`;
                 hidden.value = String(item.quantity);
                 hiddenItems.append(hidden);
             });
-            table.hidden = cart.size === 0;
+
             empty.hidden = cart.size > 0;
+            continueButton.disabled = cart.size === 0;
+            submit.disabled = submitting || cart.size === 0;
+            document.getElementById('cart-product-count').textContent = String(cart.size);
             document.getElementById('cart-total').textContent = formatMoney(total);
-            document.getElementById('cart-count').textContent = String(count);
+            document.getElementById('cart-count').textContent = String(Number(count.toFixed(6)));
+
+            if (focusedControl && focusedItem) {
+                const current = [...rows.children].find((row) => row.dataset.cartItem === focusedItem.dataset.cartItem);
+                const control = current?.querySelector(`[data-cart-control="${focusedControl}"]:enabled`)
+                    || current?.querySelector('.cart-quantity')
+                    || rows.children[Math.min(focusedIndex, rows.children.length - 1)]?.querySelector('.store-cart-remove');
+                if (control) control.focus({ preventScroll: true });
+                else {
+                    empty.tabIndex = -1;
+                    empty.focus({ preventScroll: true });
+                }
+            }
         }
 
         function persistAndRender() {
@@ -635,8 +746,7 @@
                 const item = products.get(article.dataset.productId);
                 const quantity = Math.max(item.step, Number(article.querySelector('.product-quantity').value) || item.step);
                 const existing = cart.get(item.id);
-                item.quantity = Math.min(item.max, (existing?.quantity || 0) + quantity);
-                cart.set(item.id, item);
+                cart.set(item.id, { ...item, quantity: Math.min(item.max, Number(((existing?.quantity || 0) + quantity).toFixed(6))) });
                 persistAndRender();
                 document.getElementById('store-cart').scrollIntoView({ behavior: 'smooth', block: 'start' });
             });
