@@ -127,6 +127,7 @@
                 <a class="nav-about" href="{{ $aboutUrl }}">About Us</a>
             </div>
         </div>
+        @include('storefront.partials.cart-link')
     </div>
 </nav>
 @include('storefront.partials.mobile-menu-script')

@@ -159,6 +159,49 @@ body[data-store-theme] .store-nav {
     display: contents;
 }
 
+.store-cart-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    gap: .4rem;
+    min-height: 44px;
+    padding: .45rem .65rem;
+    border: 1px solid var(--theme-line, #dbe4f0);
+    border-radius: 8px;
+    color: var(--theme-deep, #062354);
+    background: #fff;
+    text-decoration: none;
+    white-space: nowrap;
+    font-weight: 700;
+    font-size: .86rem;
+}
+
+.store-cart-link:hover {
+    border-color: var(--theme-primary, #1463d6);
+    color: var(--theme-primary, #1463d6);
+}
+
+.store-cart-link:focus-visible {
+    outline: 2px solid var(--theme-primary, #1463d6);
+    outline-offset: 2px;
+}
+
+.store-cart-badge:not([hidden]) {
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    padding-inline: .25rem;
+    border-radius: 6px;
+    background: var(--theme-accent, #d7a928);
+    color: var(--theme-deep, #062354);
+    font-size: .74rem;
+}
+
+@media (max-width: 767px) {
+    html.store-nav-enhanced .store-nav .store-cart-link { order: 2; }
+}
+
 #store-cart {
     scroll-margin-top: 160px;
 }

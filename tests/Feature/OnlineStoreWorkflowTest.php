@@ -820,6 +820,7 @@ class OnlineStoreWorkflowTest extends TestCase
     public function test_store_navigation_and_empty_cart_are_available_on_each_public_page(): void
     {
         [, $company] = $this->workspace('Mobile Store');
+        $company->update(['currency_code' => '₦']);
         StorefrontSetting::create([
             'company_id' => $company->id,
             'slug' => 'mobile-store',
@@ -828,8 +829,12 @@ class OnlineStoreWorkflowTest extends TestCase
         ]);
 
         foreach (['storefront.catalogue', 'storefront.products', 'storefront.about'] as $route) {
+            $cartLink = $route === 'storefront.products'
+                ? '#store-cart'
+                : route('storefront.products', 'mobile-store').'#store-cart';
             $this->get(route($route, 'mobile-store'))
                 ->assertOk()
+                ->assertSee('class="store-cart-link" href="'.$cartLink.'"', false)
                 ->assertSee('aria-controls="store-navigation"', false)
                 ->assertSee('id="store-navigation"', false)
                 ->assertSee('js/storefront-navigation.js')
@@ -847,6 +852,7 @@ class OnlineStoreWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('href="#store-cart"', false)
             ->assertSee('id="store-cart"', false)
+            ->assertSee('const currency = "NGN";', false)
             ->assertSee('Your cart is empty.')
             ->assertSee('id="place-store-order" type="submit" disabled', false);
     }

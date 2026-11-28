@@ -75,6 +75,7 @@
                 <a class="active" href="{{ request()->fullUrl() }}" aria-current="page">About Us</a>
             </div>
         </div>
+        @include('storefront.partials.cart-link')
     </div>
 </nav>
 @include('storefront.partials.mobile-menu-script')

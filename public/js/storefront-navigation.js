@@ -8,6 +8,27 @@
         return;
     }
 
+    const cartLink = document.querySelector('[data-store-cart-storage]');
+    const updateCartBadge = () => {
+        if (!cartLink) return;
+
+        const badge = cartLink.querySelector('.store-cart-badge');
+        try {
+            const items = JSON.parse(localStorage.getItem(cartLink.dataset.storeCartStorage) || '[]');
+            const count = (Array.isArray(items) ? items : []).reduce((total, item) => {
+                const quantity = Number(item?.quantity);
+                return total + (Number.isFinite(quantity) && quantity > 0 ? quantity : 0);
+            }, 0);
+            badge.textContent = String(Number(count.toFixed(6)));
+            badge.hidden = count <= 0;
+        } catch {
+            badge.hidden = true;
+        }
+    };
+    updateCartBadge();
+    window.addEventListener('pageshow', updateCartBadge);
+    window.addEventListener('storage', updateCartBadge);
+
     const compact = window.matchMedia('(max-width: 767px)');
     const setOpen = (open) => {
         const expanded = compact.matches && open;

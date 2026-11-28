@@ -264,8 +264,9 @@
     $galleryUrl = $customDomain ? route('storefront.custom-domain.products') : route('storefront.products', $store->slug);
     $aboutUrl = $customDomain ? route('storefront.custom-domain.about') : route('storefront.about', $store->slug);
     $backToGallery = $detailId || $selectedCategoryId || $search !== '';
+    $cartCurrency = \App\Support\GeoCurrency::normalizeCurrency((string) $company->currency_code);
 @endphp
-<nav class="store-nav"><div class="store-nav-inner"><a class="brand" href="{{ $homeUrl }}"><img src="{{ $company->logo ? asset($company->logo) : asset('assets/img/logos.png') }}" alt=""><span>{{ $store->store_name }}</span></a><div class="store-menu">@include('storefront.partials.mobile-menu-button')<div class="gallery-nav-links" id="store-navigation"><a href="{{ $homeUrl }}">Home</a><a href="{{ $galleryUrl }}" aria-current="page">Product Gallery</a><a class="gallery-nav-about" href="{{ $aboutUrl }}">About Us</a><a href="#store-cart" class="btn btn-sm btn-outline-primary">Cart <span class="badge bg-primary" id="cart-count">0</span></a></div></div><form class="store-search" method="GET" action="{{ $galleryUrl }}">@if($selectedCategoryId)<input type="hidden" name="category_id" value="{{ $selectedCategoryId }}">@endif<input class="form-control" name="q" value="{{ $search }}" placeholder="Search products"><button class="btn btn-primary" title="Search" aria-label="Search"><i class="fas fa-search"></i></button></form></div></nav>
+<nav class="store-nav"><div class="store-nav-inner"><a class="brand" href="{{ $homeUrl }}"><img src="{{ $company->logo ? asset($company->logo) : asset('assets/img/logos.png') }}" alt=""><span>{{ $store->store_name }}</span></a><div class="store-menu">@include('storefront.partials.mobile-menu-button')<div class="gallery-nav-links" id="store-navigation"><a href="{{ $homeUrl }}">Home</a><a href="{{ $galleryUrl }}" aria-current="page">Product Gallery</a><a class="gallery-nav-about" href="{{ $aboutUrl }}">About Us</a></div></div>@include('storefront.partials.cart-link', ['onCartPage' => true])<form class="store-search" method="GET" action="{{ $galleryUrl }}">@if($selectedCategoryId)<input type="hidden" name="category_id" value="{{ $selectedCategoryId }}">@endif<input class="form-control" name="q" value="{{ $search }}" placeholder="Search products"><button class="btn btn-primary" title="Search" aria-label="Search"><i class="fas fa-search"></i></button></form></div></nav>
 @include('storefront.partials.mobile-menu-script')
 @unless($showProductDetail)
 <header class="store-head">
@@ -482,7 +483,7 @@
         <form method="POST" action="{{ $orderAction }}" id="store-order-form" novalidate>
             @csrf
             <input type="hidden" name="order_token" value="{{ $orderToken }}">
-            <section id="store-cart" aria-labelledby="store-cart-title">
+            <section id="store-cart" tabindex="-1" aria-labelledby="store-cart-title">
                 <div class="store-cart-layout">
                     <div class="store-cart-panel">
                         <h2 id="store-cart-title">Your Cart</h2>
@@ -569,6 +570,8 @@
     (() => {
         const key = 'smartprobook-cart-{{ $store->slug }}';
         const cart = new Map();
+        const cartSection = document.getElementById('store-cart');
+        const cartBadge = document.getElementById('cart-count');
         const rows = document.getElementById('cart-items');
         const hiddenItems = document.getElementById('cart-hidden-items');
         const itemTemplate = document.getElementById('cart-item-template');
@@ -578,7 +581,7 @@
         const submit = document.getElementById('place-store-order');
         const orderForm = document.getElementById('store-order-form');
         const orderFeedback = document.getElementById('order-feedback');
-        const currency = @json($company->currency_code ?: 'NGN');
+        const currency = @json($cartCurrency);
         const storageWarning = document.getElementById('cart-storage-warning');
         const phone = orderForm.querySelector('[name="customer_phone"]');
         let submitting = false;
@@ -649,7 +652,15 @@
                 products.set(String(variant.id), variant);
             });
         });
-        const formatMoney = (value) => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value);
+        let moneyFormatter;
+        try {
+            moneyFormatter = new Intl.NumberFormat(undefined, { style: 'currency', currency });
+        } catch {
+            // Legacy workspaces may have saved a currency label instead of an ISO code.
+        }
+        const formatMoney = (value) => moneyFormatter
+            ? moneyFormatter.format(value)
+            : `${currency} ${Number(value).toFixed(2)}`;
 
         function updateVariantCard(article, product) {
             article.dataset.productId = product.id;
@@ -754,12 +765,15 @@
 
         try {
             const saved = JSON.parse(localStorage.getItem(key) || '[]');
-            saved.forEach((item) => {
+            (Array.isArray(saved) ? saved : []).forEach((item) => {
+                if (!item || typeof item !== 'object') return;
                 const current = products.get(String(item.id));
                 if (current) item = { ...item, ...current };
                 item.step = Number(item.step) > 0 ? Number(item.step) : 1;
                 if (item.id && Number(item.quantity) > 0 && Number(item.max) > 0) {
-                    item.quantity = Math.min(Number(item.quantity), Number(item.max));
+                    item.max = Number(item.max);
+                    item.quantity = Math.min(Number(item.quantity), item.max);
+                    item.price = Number(item.price) || 0;
                     cart.set(String(item.id), item);
                 }
             });
@@ -839,7 +853,8 @@
             submit.disabled = submitting || cart.size === 0;
             document.getElementById('cart-product-count').textContent = String(cart.size);
             document.getElementById('cart-total').textContent = formatMoney(total);
-            document.getElementById('cart-count').textContent = String(Number(count.toFixed(6)));
+            cartBadge.textContent = String(Number(count.toFixed(6)));
+            cartBadge.hidden = count <= 0;
 
             if (focusedControl && focusedItem) {
                 const current = [...rows.children].find((row) => row.dataset.cartItem === focusedItem.dataset.cartItem);
@@ -867,11 +882,14 @@
             button.addEventListener('click', () => {
                 const article = button.closest('[data-product-id]');
                 const item = products.get(article.dataset.productId);
+                if (!item || item.max <= 0) return;
+
                 const quantity = Math.max(item.step, Number(article.querySelector('.product-quantity').value) || item.step);
                 const existing = cart.get(item.id);
                 cart.set(item.id, { ...item, quantity: Math.min(item.max, Number(((existing?.quantity || 0) + quantity).toFixed(6))) });
                 persistAndRender();
-                document.getElementById('store-cart').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                cartSection.scrollIntoView({ block: 'start' });
+                cartSection.focus({ preventScroll: true });
             });
         });
 
