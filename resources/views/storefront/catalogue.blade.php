@@ -86,8 +86,6 @@
         .catalogue-page-ellipsis{padding:0 3px;color:#697994;font-weight:800}
         .catalogue-page-status{color:#52627a;font-size:.76rem;font-weight:800;text-align:center}
         .catalogue-page-link:focus-visible,.catalogue-page-number:focus-visible{outline:3px solid var(--theme-accent,var(--gold));outline-offset:3px}
-        .checkout{max-width:1060px;margin:42px auto 0;padding:0;overflow:hidden;border:1px solid var(--theme-line,#dbe4f0);border-radius:20px;background:#fff;box-shadow:0 24px 70px rgba(10,30,66,.13);animation:storefront-rise .65s .12s both}
-        .checkout-kicker{display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px;padding:7px 13px;border:1px solid var(--theme-line,#dbe4f0);border-radius:999px;background:#fff;color:var(--theme-primary,var(--blue));font-size:.7rem;font-weight:850;letter-spacing:.14em;text-transform:uppercase}
         #store-cart{margin-top:clamp(30px,5vw,64px);scroll-margin-top:8rem}
         .store-cart-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,320px);align-items:start;gap:clamp(14px,2.4vw,28px)}
         .store-cart-panel,.store-cart-summary{background:#fff;border:1px solid var(--theme-line,#dbe4f0);border-radius:16px;padding:clamp(16px,2.5vw,28px)}
@@ -118,36 +116,137 @@
         .store-cart-stepper button:disabled{opacity:.4}
         .store-cart-stepper :focus-visible{outline:2px solid var(--theme-primary,var(--blue));outline-offset:-2px}
         .store-cart-remove{min-height:42px;padding:0 .25rem;border:0;background:none;color:var(--theme-primary,var(--blue));text-decoration:underline;text-underline-offset:.18em}
-        .store-cart-order{margin-top:24px;scroll-margin-top:8rem}
+        .store-cart-order {
+            max-width: 720px;
+            margin: clamp(20px, 3vw, 32px) auto 0;
+            border: 1px solid var(--theme-line, #dbe4f0);
+            border-radius: 18px;
+            background: #fff;
+            box-shadow: 0 12px 32px rgba(13, 31, 56, .06);
+            scroll-margin-top: 8rem;
+        }
+        .store-cart-order-header {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 18px 24px;
+            border-bottom: 1px solid var(--theme-line, #dbe4f0);
+        }
+        .store-cart-order-icon {
+            display: grid;
+            flex: 0 0 42px;
+            height: 42px;
+            place-items: center;
+            border-radius: 10px;
+            background: var(--theme-paper, #f3f6fd);
+            color: var(--theme-primary, var(--blue));
+        }
+        .store-cart-order h3 {
+            margin: 0;
+            color: var(--theme-deep, var(--navy));
+            font: 750 1.22rem/1.2 system-ui, sans-serif;
+        }
+        .store-cart-order-header p {
+            margin: 4px 0 0;
+            color: #536278;
+            font-size: .85rem;
+        }
+        .store-cart-order-fields {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px 16px;
+            padding: 16px 24px;
+        }
+        .store-cart-order-field {
+            display: grid;
+            gap: 5px;
+            min-width: 0;
+            margin: 0;
+            color: var(--theme-deep, var(--navy));
+            font-size: .84rem;
+            font-weight: 700;
+        }
+        .store-cart-order-field small { color: #536278; font-weight: 500; }
+        .store-cart-order-fields .form-control,
+        .store-cart-order-fields .form-select {
+            min-height: 42px;
+            border: 1px solid var(--theme-line, #dbe4f0);
+            border-radius: 8px;
+            color: #26364d;
+            font-size: .92rem;
+        }
+        .store-cart-order-fields textarea { resize: vertical; }
+        .store-cart-order-fields :is(.form-control,.form-select):focus {
+            border-color: var(--theme-primary, var(--blue));
+            box-shadow: 0 0 0 3px var(--theme-wash, rgba(20, 99, 214, .12));
+        }
+        .store-cart-order-note, #order-feedback { grid-column: 1 / -1; }
+        .store-cart-order-note summary {
+            width: fit-content;
+            min-height: 32px;
+            line-height: 32px;
+            color: var(--theme-primary, var(--blue));
+            font-size: .86rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .store-cart-order-note[open] .form-control { margin-top: 6px; }
+        #order-feedback {
+            margin: 0;
+            color: #334766;
+            font-size: .85rem;
+        }
+        #order-feedback:empty { display: none; }
+        #order-feedback[data-state="error"] { color: #a51d34; }
+        .store-cart-order-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px 18px;
+            padding: 14px 24px;
+            border-top: 1px solid var(--theme-line, #dbe4f0);
+            border-radius: 0 0 17px 17px;
+            background: var(--theme-paper, #f5f7fb);
+        }
+        .store-cart-order-footer small {
+            flex: 1 1 240px;
+            color: #536278;
+            line-height: 1.45;
+        }
+        .store-cart-order-submit {
+            min-height: 44px;
+            padding: .55rem 1rem;
+            border: 0;
+            border-radius: 9px;
+            background: var(--theme-primary, var(--navy));
+            color: #fff;
+            font-size: .87rem;
+            font-weight: 750;
+        }
+        .store-cart-order-submit:hover:not(:disabled) { background: var(--theme-deep, var(--navy)); }
+        .store-cart-order-submit:disabled { opacity: .55; cursor: not-allowed; }
         @media(max-width:850px){.store-cart-layout{grid-template-columns:minmax(0,1fr)}.store-cart-summary{position:static}}
-        @media(max-width:560px){.store-cart-row{grid-template-columns:70px minmax(0,1fr)}.store-cart-photo{grid-row:1/3}.store-cart-line-price{grid-column:2;text-align:start}.store-cart-order{scroll-margin-top:10rem}#store-cart{scroll-margin-top:10rem}}
-        .checkout-content{padding:clamp(20px,4vw,40px);background:var(--theme-primary,#5b21b6);background:linear-gradient(120deg,var(--theme-primary,#5b21b6) 0%,color-mix(in srgb,var(--theme-primary,#5b21b6) 88%,#fff) 100%)}
-        .checkout-details-heading{margin:0 0 22px;text-align:center}
-        .checkout-details-heading .checkout-kicker{margin-bottom:10px}
-        .checkout-details-heading h3{margin:0;color:#fff;font-family:Georgia,"Times New Roman",serif;font-size:clamp(1.65rem,3vw,2.1rem);font-weight:500}
-        .checkout-details-heading p{margin:8px 0 0;color:#d0d4e4;font-size:.92rem}
-        .checkout-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
-        .checkout-field{display:flex;min-width:0;flex-direction:column;gap:8px;color:#f3f2fa;font-size:.88rem;font-weight:750}
-        .checkout-field--wide{grid-column:1/-1}
-        .checkout .form-control,.checkout .form-select{min-height:50px;border:1px solid #d5deeb;border-radius:10px;background-color:#fff;box-shadow:0 2px 6px rgba(20,40,70,.025);color:#26364d;font-weight:500;transition:border-color .18s ease,box-shadow .18s ease}
-        .checkout textarea.form-control{min-height:104px;resize:vertical}
-        .checkout .form-control:focus,.checkout .form-select:focus{border-color:var(--theme-primary,var(--blue));box-shadow:0 0 0 4px var(--theme-wash,rgba(20,99,214,.12))}
-        .checkout-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;margin-top:26px;padding-top:22px;border-top:1px solid rgba(255,255,255,.2)}
-        .checkout-actions-copy{display:grid;gap:8px}
-        .checkout-actions-copy small{color:#d0d4e4;line-height:1.55}
-        .checkout-buttons{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
-        .checkout-buttons .btn{min-height:48px;padding:12px 17px;border-radius:10px;font-weight:750}
-        #order-feedback{min-height:1.35em;margin-top:10px;color:#ffe6a1;font-size:.88rem;line-height:1.45}
-        .btn-order{background:var(--theme-primary,var(--red));border:1px solid var(--theme-primary,var(--red));border-radius:10px;padding:13px 20px;color:#fff;font-weight:700;letter-spacing:0;box-shadow:0 8px 18px var(--theme-wash,rgba(20,99,214,.16));cursor:pointer;touch-action:manipulation}
-        .btn-order:disabled{opacity:.62;cursor:not-allowed;box-shadow:none}
-        .btn-order:hover{background:var(--theme-deep,var(--navy));border-color:var(--theme-deep,var(--navy));color:#fff}
-        @media(max-width:760px){.checkout-actions{grid-template-columns:1fr}.checkout-buttons{justify-content:stretch}.checkout-buttons .btn,.checkout-buttons .btn-order{flex:1}}
-        @media(max-width:576px){.checkout{margin-top:30px;border-radius:15px}.checkout-content{padding:18px 14px}.checkout-fields{grid-template-columns:1fr;gap:15px}.checkout-field--wide{grid-column:auto}.checkout-actions{gap:16px}.checkout-buttons{flex-direction:column}.checkout-buttons .btn,.checkout-buttons .btn-order{width:100%}}
+        @media(max-width:560px) {
+            .store-cart-row{grid-template-columns:70px minmax(0,1fr)}
+            .store-cart-photo{grid-row:1/3}
+            .store-cart-line-price{grid-column:2;text-align:start}
+            .store-cart-order, #store-cart { scroll-margin-top: 10rem; }
+            .store-cart-order-header, .store-cart-order-fields, .store-cart-order-footer { padding-inline: 16px; }
+            .store-cart-order-header, .store-cart-order-footer { padding-block: 12px; }
+            .store-cart-order-fields { grid-template-columns: 1fr; gap: 10px 12px; padding-block: 12px; }
+            .store-cart-order-fields :is(.form-control,.form-select) { font-size: 1rem; }
+            .store-cart-order-submit { width: 100%; }
+        }
+        @media(min-width:375px) and (max-width:560px) {
+            .store-cart-order-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .store-cart-order-field--wide { grid-column: 1 / -1; }
+            .store-cart-order-fields [name="customer_name"]::placeholder { color: transparent; }
+        }
         .store-footer{background:var(--navy);color:#d9e5f8;padding:32px 24px}
         .store-footer-inner{align-items:center}
         .store-footer-inner strong{color:#fff}
         .alert{border-radius:3px}
-        @keyframes storefront-rise{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}
         @keyframes catalogue-slide-in{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:translateX(0)}}
         @media(max-width:1200px){.product-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}}
         @media(max-width:900px){.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));max-width:none}.product-grid--single{grid-template-columns:minmax(0,360px);margin-inline:auto}.product-media{aspect-ratio:4/3}.product-body{padding:15px}}
@@ -422,31 +521,45 @@
                 </div>
             </section>
             <div id="cart-hidden-items"></div>
-            <section class="checkout store-cart-order" id="store-cart-order" aria-label="Order details">
-                <div class="checkout-content">
-                    <div class="checkout-details-heading">
-                        <span class="checkout-kicker">Almost there</span>
-                        <h3>Order Details</h3>
-                        <p>Let us know how to reach you and where to send your order.</p>
+            <section class="store-cart-order" id="store-cart-order" aria-labelledby="store-cart-order-title">
+                <header class="store-cart-order-header">
+                    <span class="store-cart-order-icon" aria-hidden="true"><i class="fas fa-clipboard-list"></i></span>
+                    <div>
+                        <h3 id="store-cart-order-title">Order details</h3>
+                        <p>Only a phone number is required.</p>
                     </div>
-                    <div class="checkout-fields">
-                        <label class="checkout-field">Full Name<input class="form-control" name="customer_name" value="{{ old('customer_name') }}" placeholder="Enter full name (optional)" autocomplete="name"></label>
-                        <label class="checkout-field">Phone *<input class="form-control" name="customer_phone" value="{{ old('customer_phone') }}" type="tel" autocomplete="tel" required></label>
-                        <label class="checkout-field">Payment / Collection<select class="form-select" name="payment_method"><option value="pay_on_delivery" @selected(old('payment_method', 'pay_on_delivery') === 'pay_on_delivery')>Pay on delivery</option><option value="bank_transfer" @selected(old('payment_method') === 'bank_transfer')>Bank transfer after confirmation</option><option value="pickup" @selected(old('payment_method') === 'pickup')>Pay on pickup</option></select></label>
-                        <label class="checkout-field checkout-field--wide">Delivery Address<textarea class="form-control" name="delivery_address" rows="3" autocomplete="street-address">{{ old('delivery_address') }}</textarea></label>
-                        <label class="checkout-field checkout-field--wide">Order Note<textarea class="form-control" name="customer_note" rows="3">{{ old('customer_note') }}</textarea></label>
-                    </div>
-                    <div class="checkout-actions">
-                        <div class="checkout-actions-copy">
-                            <small>{{ $store->fulfilment_note ?: 'Phone number is the only required detail. The business will confirm availability, payment, and delivery.' }}</small>
-                            <small>Placing your order reserves the selected stock. After your order is received, you can send its reference to the store on WhatsApp.</small>
-                            <p id="order-feedback" role="status" aria-live="polite"></p>
-                        </div>
-                        <div class="checkout-buttons">
-                            <button class="btn-order" id="place-store-order" type="submit" disabled><i class="fas fa-paper-plane me-2"></i>Place Order &amp; Reserve Stock</button>
-                        </div>
-                    </div>
+                </header>
+                <div class="store-cart-order-fields">
+                    <label class="store-cart-order-field">
+                        Full name
+                        <input class="form-control" name="customer_name" value="{{ old('customer_name') }}" placeholder="Enter full name (optional)" autocomplete="name">
+                    </label>
+                    <label class="store-cart-order-field">
+                        Phone *
+                        <input class="form-control" name="customer_phone" value="{{ old('customer_phone') }}" type="tel" autocomplete="tel" required>
+                    </label>
+                    <label class="store-cart-order-field store-cart-order-field--wide">
+                        Payment / collection
+                        <select class="form-select" name="payment_method">
+                            <option value="pay_on_delivery" @selected(old('payment_method', 'pay_on_delivery') === 'pay_on_delivery')>Pay on delivery</option>
+                            <option value="bank_transfer" @selected(old('payment_method') === 'bank_transfer')>Bank transfer after confirmation</option>
+                            <option value="pickup" @selected(old('payment_method') === 'pickup')>Pay on pickup</option>
+                        </select>
+                    </label>
+                    <label class="store-cart-order-field store-cart-order-field--wide">
+                        <span>Delivery address <small>(optional)</small></span>
+                        <textarea class="form-control" name="delivery_address" rows="1" autocomplete="street-address">{{ old('delivery_address') }}</textarea>
+                    </label>
+                    <details class="store-cart-order-note" @if(filled(old('customer_note')) || $errors->has('customer_note')) open @endif>
+                        <summary>Add an order note <span class="visually-hidden">(optional)</span></summary>
+                        <textarea class="form-control" name="customer_note" rows="2" aria-label="Order note">{{ old('customer_note') }}</textarea>
+                    </details>
+                    <p id="order-feedback" role="status" aria-live="polite"></p>
                 </div>
+                <footer class="store-cart-order-footer">
+                    <small>{{ $store->fulfilment_note ?: 'The store will confirm payment and delivery after receiving your order.' }}</small>
+                    <button class="store-cart-order-submit" id="place-store-order" type="submit" disabled>Place Order &amp; Reserve Stock</button>
+                </footer>
             </section>
         </form>
 </main>
@@ -474,6 +587,12 @@
             orderDetails.scrollIntoView({ block: 'start' });
             phone.focus({ preventScroll: true });
         });
+        phone.addEventListener('input', () => {
+            if (phone.hasAttribute('aria-invalid') && phone.value.trim()) {
+                phone.removeAttribute('aria-invalid');
+                orderFeedback.textContent = '';
+            }
+        });
         function warnStorage(error) {
             console.warn('Store cart could not access browser storage.', error);
             storageWarning.textContent = 'Your cart works on this page, but cannot be saved on this device. It may be lost if you leave or refresh.';
@@ -486,17 +605,21 @@
             }
             if (cart.size === 0) {
                 event.preventDefault();
+                orderFeedback.dataset.state = 'error';
                 orderFeedback.textContent = 'Add at least one available product to your cart before placing an order.';
                 orderFeedback.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return;
             }
             if (!phone.value.trim()) {
                 event.preventDefault();
+                phone.setAttribute('aria-invalid', 'true');
+                orderFeedback.dataset.state = 'error';
                 orderFeedback.textContent = 'Enter your phone number so the store can confirm your order.';
                 phone.focus();
                 return;
             }
             submitting = true;
+            delete orderFeedback.dataset.state;
             orderFeedback.textContent = 'Submitting your order…';
             submit.disabled = true;
             submit.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Submitting order...';
