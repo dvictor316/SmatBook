@@ -666,7 +666,8 @@ class OnlineStoreWorkflowTest extends TestCase
         $this->get($gallery)->assertOk()->assertSee('class="product-grid"', false)
             ->assertSee('?product='.$product, false)->assertDontSee('class="store-product-detail"', false);
         $this->get($gallery.'?q=Sneakers')->assertOk()->assertSee('class="store-product-detail"', false)
-            ->assertSee('href="'.$gallery.'">Product gallery</a>', false)->assertDontSee('Sandals');
+            ->assertSee('class="store-product-path-back" href="'.$gallery.'"', false)
+            ->assertSee('aria-current="page">Sneakers</span>', false)->assertDontSee('Sandals');
     }
 
     public function test_storefront_detail_serves_only_the_selected_business_product_and_its_gallery(): void

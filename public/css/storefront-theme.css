@@ -1573,14 +1573,58 @@ body[data-store-theme] .store-footer {
 
 .store-product-path {
     display: flex;
+    align-items: center;
     flex-wrap: wrap;
-    gap: .65rem;
-    color: #52627a;
+    gap: .5rem .65rem;
     font-size: .875rem;
     margin-bottom: 24px;
 }
 
-.store-product-path a,
+.store-product-path-back,
+.store-product-path-current {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    min-height: 44px;
+    padding: .45rem .8rem;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    font-weight: 700;
+}
+
+.store-product-path-back {
+    color: #153761;
+    border-color: #cdddf1;
+    background: #f3f8ff;
+    text-decoration: none;
+}
+
+.store-product-path-back:hover,
+.store-product-path-back:focus-visible {
+    color: #0b3268;
+    background: #e4efff;
+    border-color: #8db4e8;
+}
+
+.store-product-path-back:focus-visible {
+    outline: 2px solid #1463d6;
+    outline-offset: 2px;
+}
+
+.store-product-path-divider {
+    color: #55769f;
+    font-size: .68rem;
+}
+
+.store-product-path-current {
+    min-width: 0;
+    max-width: 100%;
+    color: #60420b;
+    background: #fff4d7;
+    border-color: #edd18c;
+    overflow-wrap: anywhere;
+}
+
 .product h2 a {
     color: inherit;
     text-underline-offset: .2em;

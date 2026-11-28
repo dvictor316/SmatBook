@@ -319,9 +319,12 @@
     @endphp
     @if($showProductDetail)
         <nav class="store-product-path" aria-label="Breadcrumb">
-            <a href="{{ $backToGallery ? $galleryUrl : $homeUrl }}">{{ $backToGallery ? 'Product gallery' : 'Store home' }}</a>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page">{{ $products->first()->name }}</span>
+            <a class="store-product-path-back" href="{{ $backToGallery ? $galleryUrl : $homeUrl }}">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                <span>{{ $backToGallery ? 'Product gallery' : 'Store home' }}</span>
+            </a>
+            <i class="fas fa-chevron-right store-product-path-divider" aria-hidden="true"></i>
+            <span class="store-product-path-current" aria-current="page">{{ $products->first()->name }}</span>
         </nav>
     @elseif($categories->isNotEmpty())
         <div class="store-category-dropdown">
