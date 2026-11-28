@@ -91,9 +91,7 @@
             padding: clamp(12px, 2vw, 26px);
             border: 1px solid #c4daf4;
             border-radius: 22px;
-            background-color: #e8f2ff;
-            background-image: conic-gradient(#e8f2ff 25%, #dbeaff 0 50%, #e8f2ff 0 75%, #dbeaff 0);
-            background-size: 64px 64px;
+            background: #e8f2ff;
         }
         #store-cart{scroll-margin-top:8rem}
         .store-cart-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,320px);align-items:start;gap:clamp(14px,2.4vw,28px)}
@@ -237,7 +235,6 @@
         .store-cart-order-submit:disabled { opacity: .55; cursor: not-allowed; }
         @media(max-width:850px){.store-cart-layout{grid-template-columns:minmax(0,1fr)}.store-cart-summary{position:static}}
         @media(max-width:560px) {
-            .store-cart-backdrop { background-size: 40px 40px; }
             .store-cart-row{grid-template-columns:70px minmax(0,1fr)}
             .store-cart-photo{grid-row:1/3}
             .store-cart-line-price{grid-column:2;text-align:start}
