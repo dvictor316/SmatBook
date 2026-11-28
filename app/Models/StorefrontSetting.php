@@ -28,6 +28,14 @@ class StorefrontSetting extends Model
             'midnight' => ['label' => 'Charcoal', 'primary' => '#334155', 'deep' => '#0f172a', 'accent' => '#64748b'],
             'teal' => ['label' => 'Teal', 'primary' => '#0f766e', 'deep' => '#042f2e', 'accent' => '#2dd4bf'],
             'crimson' => ['label' => 'Crimson', 'primary' => '#9f1239', 'deep' => '#4c0519', 'accent' => '#e11d48'],
+            'jade' => ['label' => 'Jade & Pearl', 'primary' => '#0b674e', 'deep' => '#073a30', 'accent' => '#65d6ab'],
+            'mulberry' => ['label' => 'Mulberry & Blush', 'primary' => '#792854', 'deep' => '#42142d', 'accent' => '#ed9abb'],
+            'indigo' => ['label' => 'Indigo & Ice', 'primary' => '#3b429d', 'deep' => '#202455', 'accent' => '#a4bdf9'],
+            'copper' => ['label' => 'Copper & Clay', 'primary' => '#8b452c', 'deep' => '#4c251a', 'accent' => '#f0ac7c'],
+            'espresso' => ['label' => 'Espresso & Cream', 'primary' => '#674233', 'deep' => '#352018', 'accent' => '#e7c5a3'],
+            'coral' => ['label' => 'Coral & Navy', 'primary' => '#204266', 'deep' => '#112741', 'accent' => '#ff9a89'],
+            'olive' => ['label' => 'Olive & Lemon', 'primary' => '#536026', 'deep' => '#303916', 'accent' => '#dce76f'],
+            'glacier' => ['label' => 'Glacier & Slate', 'primary' => '#14627c', 'deep' => '#16394d', 'accent' => '#88dcf5'],
         ];
     }
 

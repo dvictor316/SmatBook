@@ -131,6 +131,102 @@ body[data-store-theme="crimson"] {
     --theme-line: #f1d8df;
 }
 
+body[data-store-theme="jade"] {
+    --theme-primary: #0b674e;
+    --theme-deep: #073a30;
+    --theme-accent: #65d6ab;
+    --theme-highlight: #d5f5e7;
+    --theme-glow: rgba(101, 214, 171, .25);
+    --theme-wash: rgba(101, 214, 171, .15);
+    --theme-paper: #f1fbf6;
+    --theme-ink: #15392f;
+    --theme-line: #cce8dc;
+}
+
+body[data-store-theme="mulberry"] {
+    --theme-primary: #792854;
+    --theme-deep: #42142d;
+    --theme-accent: #ed9abb;
+    --theme-highlight: #fae0ea;
+    --theme-glow: rgba(237, 154, 187, .26);
+    --theme-wash: rgba(237, 154, 187, .15);
+    --theme-paper: #fdf4f8;
+    --theme-ink: #432235;
+    --theme-line: #ecd2df;
+}
+
+body[data-store-theme="indigo"] {
+    --theme-primary: #3b429d;
+    --theme-deep: #202455;
+    --theme-accent: #a4bdf9;
+    --theme-highlight: #e0e9ff;
+    --theme-glow: rgba(164, 189, 249, .27);
+    --theme-wash: rgba(164, 189, 249, .16);
+    --theme-paper: #f4f6ff;
+    --theme-ink: #282d57;
+    --theme-line: #d7dff5;
+}
+
+body[data-store-theme="copper"] {
+    --theme-primary: #8b452c;
+    --theme-deep: #4c251a;
+    --theme-accent: #f0ac7c;
+    --theme-highlight: #fbe4d4;
+    --theme-glow: rgba(240, 172, 124, .27);
+    --theme-wash: rgba(240, 172, 124, .16);
+    --theme-paper: #fff6ef;
+    --theme-ink: #492e26;
+    --theme-line: #efd9c9;
+}
+
+body[data-store-theme="espresso"] {
+    --theme-primary: #674233;
+    --theme-deep: #352018;
+    --theme-accent: #e7c5a3;
+    --theme-highlight: #f8e9d8;
+    --theme-glow: rgba(231, 197, 163, .28);
+    --theme-wash: rgba(231, 197, 163, .16);
+    --theme-paper: #faf6f0;
+    --theme-ink: #392820;
+    --theme-line: #e8dacb;
+}
+
+body[data-store-theme="coral"] {
+    --theme-primary: #204266;
+    --theme-deep: #112741;
+    --theme-accent: #ff9a89;
+    --theme-highlight: #ffe1db;
+    --theme-glow: rgba(255, 154, 137, .26);
+    --theme-wash: rgba(255, 154, 137, .15);
+    --theme-paper: #fff6f4;
+    --theme-ink: #22354d;
+    --theme-line: #efd7d4;
+}
+
+body[data-store-theme="olive"] {
+    --theme-primary: #536026;
+    --theme-deep: #303916;
+    --theme-accent: #dce76f;
+    --theme-highlight: #f2f6ce;
+    --theme-glow: rgba(220, 231, 111, .28);
+    --theme-wash: rgba(220, 231, 111, .16);
+    --theme-paper: #f7f9ee;
+    --theme-ink: #353c24;
+    --theme-line: #dee4c6;
+}
+
+body[data-store-theme="glacier"] {
+    --theme-primary: #14627c;
+    --theme-deep: #16394d;
+    --theme-accent: #88dcf5;
+    --theme-highlight: #daf4fc;
+    --theme-glow: rgba(136, 220, 245, .26);
+    --theme-wash: rgba(136, 220, 245, .16);
+    --theme-paper: #f0f9fc;
+    --theme-ink: #203a48;
+    --theme-line: #cce4ee;
+}
+
 body[data-store-theme] {
     --navy: var(--theme-primary);
     --navy-deep: var(--theme-deep);
@@ -1593,35 +1689,35 @@ body[data-store-theme] .store-footer {
 }
 
 .store-product-path-back {
-    color: #153761;
-    border-color: #cdddf1;
-    background: #f3f8ff;
+    color: var(--theme-deep, #153761);
+    border-color: var(--theme-line, #cdddf1);
+    background: var(--theme-paper, #f3f8ff);
     text-decoration: none;
 }
 
 .store-product-path-back:hover,
 .store-product-path-back:focus-visible {
-    color: #0b3268;
-    background: #e4efff;
-    border-color: #8db4e8;
+    color: var(--theme-deep, #0b3268);
+    background: var(--theme-wash, #e4efff);
+    border-color: var(--theme-primary, #8db4e8);
 }
 
 .store-product-path-back:focus-visible {
-    outline: 2px solid #1463d6;
+    outline: 2px solid var(--theme-primary, #1463d6);
     outline-offset: 2px;
 }
 
 .store-product-path-divider {
-    color: #55769f;
+    color: var(--theme-primary, #55769f);
     font-size: .68rem;
 }
 
 .store-product-path-current {
     min-width: 0;
     max-width: 100%;
-    color: #60420b;
-    background: #fff4d7;
-    border-color: #edd18c;
+    color: var(--theme-deep, #60420b);
+    background: var(--theme-highlight, #fff4d7);
+    border-color: var(--theme-accent, #edd18c);
     overflow-wrap: anywhere;
 }
 

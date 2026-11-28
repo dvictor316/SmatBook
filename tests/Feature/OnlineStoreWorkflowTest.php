@@ -892,18 +892,20 @@ class OnlineStoreWorkflowTest extends TestCase
             ->assertSee('Available Product');
     }
 
-    public function test_business_owner_can_choose_one_of_ten_storefront_color_themes(): void
+    public function test_business_owner_can_choose_one_of_eighteen_storefront_color_themes(): void
     {
         [$user, $company] = $this->workspace('Theme Store');
-        $this->assertCount(10, StorefrontSetting::themes());
+        $themes = StorefrontSetting::themes();
+        $this->assertCount(18, $themes);
         $themeCss = file_get_contents(public_path('css/storefront-theme.css'));
         $this->assertIsString($themeCss);
-        foreach (array_keys(StorefrontSetting::themes()) as $themeKey) {
-            $this->assertStringContainsString('body[data-store-theme="' . $themeKey . '"]', $themeCss);
+        foreach ($themes as $key => $theme) {
+            $selector = 'body[data-store-theme="'.$key.'"]';
+            $this->assertSame(1, preg_match('/'.preg_quote($selector, '/').'\s*\{([^}]+)\}/', $themeCss, $palette));
+            foreach (['primary', 'deep', 'accent'] as $color) {
+                $this->assertStringContainsString('--theme-'.$color.': '.$theme[$color].';', $palette[1]);
+            }
         }
-        $this->assertStringContainsString('--theme-accent: #3b82f6;', $themeCss);
-        $this->assertStringContainsString('--theme-accent: #ef4444;', $themeCss);
-        $this->assertStringContainsString('--theme-accent: #f4b400;', $themeCss);
 
         StorefrontSetting::create([
             'company_id' => $company->id,
@@ -916,27 +918,15 @@ class OnlineStoreWorkflowTest extends TestCase
         $this->actingAs($user)
             ->withSession(['current_tenant_id' => $company->id, 'active_branch_scope' => 'all']);
 
-        $this->get($settingsUrl)
-            ->assertOk()
-            ->assertSee('id="storeTheme"', false)
-            ->assertSee('Golden')
-            ->assertSee('Blue')
-            ->assertSee('Red')
-            ->assertSee('value="classic"', false)
-            ->assertSee('value="ocean"', false)
-            ->assertSee('value="forest"', false)
-            ->assertSee('value="sunset"', false)
-            ->assertSee('value="royal"', false)
-            ->assertSee('value="rose"', false)
-            ->assertSee('value="sand"', false)
-            ->assertSee('value="midnight"', false)
-            ->assertSee('value="teal"', false)
-            ->assertSee('value="crimson"', false);
+        $settingsPage = $this->get($settingsUrl)->assertOk()->assertSee('id="storeTheme"', false);
+        foreach ($themes as $key => $theme) {
+            $settingsPage->assertSee('value="'.$key.'"', false)->assertSee($theme['label']);
+        }
 
         $this->put(route('online-store.settings.update'), [
                 'slug' => 'theme-store',
                 'store_name' => 'Theme Store',
-                'store_theme' => 'ocean',
+                'store_theme' => 'mulberry',
                 'is_enabled' => 1,
             ])
             ->assertSessionHasNoErrors();
@@ -964,21 +954,24 @@ class OnlineStoreWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('storefront_settings', [
             'company_id' => $company->id,
-            'store_theme' => 'ocean',
+            'store_theme' => 'mulberry',
         ]);
 
         $this->get(route('storefront.catalogue', 'theme-store'))
             ->assertOk()
             ->assertSee(asset('css/storefront-theme.css'), false)
-            ->assertSee('<body data-store-theme="ocean">', false);
+            ->assertSee('<body data-store-theme="mulberry">', false);
+        $category = $this->category($user->id, $company->id, 'Theme products');
+        $this->product($user->id, $company->id, $category, 'Theme Sneakers', 'THEME-1', 1, 1000);
         $this->get(route('storefront.products', 'theme-store'))
             ->assertOk()
             ->assertSee(asset('css/storefront-theme.css'), false)
-            ->assertSee('<body data-store-theme="ocean">', false);
+            ->assertSee('<body data-store-theme="mulberry">', false)
+            ->assertSee('class="store-product-path-current" aria-current="page">Theme Sneakers', false);
         $this->get(route('storefront.about', 'theme-store'))
             ->assertOk()
             ->assertSee(asset('css/storefront-theme.css'), false)
-            ->assertSee('<body data-store-theme="ocean">', false);
+            ->assertSee('<body data-store-theme="mulberry">', false);
 
         $this->put(route('online-store.settings.update'), [
             'slug' => 'theme-store',
@@ -989,7 +982,7 @@ class OnlineStoreWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('storefront_settings', [
             'company_id' => $company->id,
-            'store_theme' => 'ocean',
+            'store_theme' => 'mulberry',
         ]);
     }
 
