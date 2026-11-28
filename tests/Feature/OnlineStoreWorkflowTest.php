@@ -522,8 +522,8 @@ class OnlineStoreWorkflowTest extends TestCase
             ->assertSee('Size EU 42')
             ->assertSee('data-product-price="25000"', false)
             ->assertSee('data-product-price="27000"', false)
-            ->assertSee('Available sizes:')
-            ->assertSee('data-available-size', false)
+            ->assertSee('data-variant-value="EU 41"', false)
+            ->assertSee('data-variant-value="EU 42"', false)
             ->assertSee('Brand: Stride')
             ->assertDontSee('SKU:')
             ->assertSee('product-options-row', false)
@@ -629,6 +629,40 @@ class OnlineStoreWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('A family business serving its customers.')
             ->assertSee('Product Gallery');
+    }
+
+    public function test_storefront_shows_the_large_gallery_when_one_product_matches_even_without_stock(): void
+    {
+        [$owner, $company] = $this->workspace('Single Product Gallery');
+        $category = $this->category($owner->id, $company->id, 'Shoes');
+        $product = $this->product($owner->id, $company->id, $category, 'Sneakers', 'SNEAKERS-1', 0, 25000);
+        DB::table('products')->where('id', $product)->update(['image' => 'assets/img/logos.png']);
+        StorefrontSetting::create([
+            'company_id' => $company->id,
+            'slug' => 'single-product-gallery',
+            'store_name' => 'Single Product Gallery',
+            'custom_domain' => 'shop.single-gallery.test',
+            'is_enabled' => true,
+        ]);
+
+        $gallery = route('storefront.products', 'single-product-gallery');
+        foreach ([$gallery, 'http://shop.single-gallery.test/store/products'] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('class="store-product-detail"', false)
+                ->assertSee('<h1>Sneakers</h1>', false)
+                ->assertSee('data-media-frame="image"', false)
+                ->assertSee('0 pcs in stock')
+                ->assertDontSee('Our collection');
+        }
+
+        DB::table('products')->where('id', $product)->update(['stock' => 1, 'stock_quantity' => 1]);
+        $this->get($gallery)->assertOk()->assertSee('class="store-product-detail"', false)->assertSee('1 pcs in stock');
+
+        $this->product($owner->id, $company->id, $category, 'Sandals', 'SANDALS-1', 8, 15000);
+        $this->get($gallery)->assertOk()->assertSee('class="product-grid"', false)
+            ->assertSee('?product='.$product, false)->assertDontSee('class="store-product-detail"', false);
+        $this->get($gallery.'?q=Sneakers')->assertOk()->assertSee('class="store-product-detail"', false)
+            ->assertSee('href="'.$gallery.'">Product gallery</a>', false)->assertDontSee('Sandals');
     }
 
     public function test_storefront_detail_serves_only_the_selected_business_product_and_its_gallery(): void

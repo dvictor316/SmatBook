@@ -52,7 +52,6 @@
         .product:hover .product-media img{transform:scale(1.035)}
         .product-media i{color:var(--blue)}
         .product-body{min-width:0;gap:10px;padding:16px}
-        .product-eyebrow{align-self:flex-start;padding:5px 9px;border:1px solid #f0e5c8;border-radius:999px;background:#fffaf0;color:#80621a;font-size:.63rem;font-weight:850;letter-spacing:.1em;text-transform:uppercase}
         .product h2{min-height:2.5em;margin:0;color:var(--navy);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:clamp(1rem,1.2vw,1.18rem);font-weight:600;line-height:1.35;letter-spacing:-.015em}
         .product-options-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;min-width:0;max-width:100%;padding-bottom:4px}
         .product-size-picker{display:grid;flex:0 1 190px;grid-template-columns:1fr;gap:7px;width:190px;max-width:100%}
@@ -141,16 +140,17 @@
     $homeUrl = $customDomain ? route('storefront.custom-domain') : route('storefront.catalogue', $store->slug);
     $galleryUrl = $customDomain ? route('storefront.custom-domain.products') : route('storefront.products', $store->slug);
     $aboutUrl = $customDomain ? route('storefront.custom-domain.about') : route('storefront.about', $store->slug);
+    $backToGallery = $detailId || $selectedCategoryId || $search !== '';
 @endphp
 <nav class="store-nav"><div class="store-nav-inner"><a class="brand" href="{{ $homeUrl }}"><img src="{{ $company->logo ? asset($company->logo) : asset('assets/img/logos.png') }}" alt=""><span>{{ $store->store_name }}</span></a><div class="store-menu">@include('storefront.partials.mobile-menu-button')<div class="gallery-nav-links" id="store-navigation"><a href="{{ $homeUrl }}">Home</a><a href="{{ $galleryUrl }}" aria-current="page">Product Gallery</a><a class="gallery-nav-about" href="{{ $aboutUrl }}">About Us</a><a href="#store-cart" class="btn btn-sm btn-outline-primary">Cart <span class="badge bg-primary" id="cart-count">0</span></a></div></div><form class="store-search" method="GET" action="{{ $galleryUrl }}">@if($selectedCategoryId)<input type="hidden" name="category_id" value="{{ $selectedCategoryId }}">@endif<input class="form-control" name="q" value="{{ $search }}" placeholder="Search products"><button class="btn btn-primary" title="Search" aria-label="Search"><i class="fas fa-search"></i></button></form></div></nav>
 @include('storefront.partials.mobile-menu-script')
-@unless($detailId)
+@unless($showProductDetail)
 <header class="store-head">
     @if($bannerProduct?->image_url)<img class="store-head-product-image" src="{{ $bannerProduct->image_url }}" alt="" aria-hidden="true" fetchpriority="low">@endif
     <div class="store-head-inner"><span class="store-eyebrow">The official online store</span><h1>{{ $store->store_name }}</h1><p>{{ $store->description ?: 'Explore our full collection and send an order request directly to our team.' }}</p></div>
 </header>
 @endunless
-<main class="store-main{{ $detailId ? ' store-main--detail' : '' }}">
+<main class="store-main{{ $showProductDetail ? ' store-main--detail' : '' }}">
     @if(session('store_order_success'))
         <div class="alert alert-success">
             @if(session('store_order_duplicate'))
@@ -171,8 +171,12 @@
             ? route('storefront.custom-domain.orders.store')
             : route('storefront.orders.store', $store->slug);
     @endphp
-    @if($detailId)
-        <nav class="store-product-path" aria-label="Breadcrumb"><a href="{{ $galleryUrl }}">Product gallery</a> <span aria-hidden="true">/</span> <span aria-current="page">{{ $products->first()->name }}</span></nav>
+    @if($showProductDetail)
+        <nav class="store-product-path" aria-label="Breadcrumb">
+            <a href="{{ $backToGallery ? $galleryUrl : $homeUrl }}">{{ $backToGallery ? 'Product gallery' : 'Store home' }}</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">{{ $products->first()->name }}</span>
+        </nav>
     @elseif($categories->isNotEmpty())
         <div class="store-category-dropdown">
             <details>
@@ -191,10 +195,10 @@
             </details>
         </div>
     @endif
-    @unless($detailId)
+    @unless($showProductDetail)
     <div class="catalogue-heading"><div><h2>{{ $selectedCategory ? $selectedCategory->name : 'Our collection' }}</h2><p>Browse the full catalogue, check stock levels, and order available quantities.</p></div><span class="catalogue-count">{{ $products->total() }} {{ \Illuminate\Support\Str::plural('product', $products->total()) }}</span></div>
     @endunless
-    <div class="{{ $detailId ? 'store-product-detail' : 'product-grid'.($products->count() === 1 ? ' product-grid--single' : '') }}">
+    <div class="{{ $showProductDetail ? 'store-product-detail' : 'product-grid'.($products->count() === 1 ? ' product-grid--single' : '') }}">
         @forelse($products as $product)
             @php
                 $available = (float) ($product->storefront_available_stock ?? max((float) ($product->stock ?? 0), (float) ($product->stock_quantity ?? 0)));
@@ -206,10 +210,10 @@
                 $hasSize = $variants->contains(fn ($variant) => filled($variant->fashion_size));
                 $hasColor = $variants->contains(fn ($variant) => filled($variant->fashion_color));
                 $availableSizes = $variants->pluck('fashion_size')->filter()->unique()->values();
-                $coverUrl = $detailId ? '' : $product->storefrontCoverUrl($store);
+                $coverUrl = $showProductDetail ? '' : $product->storefrontCoverUrl($store);
             @endphp
-            <article class="product{{ $detailId ? ' product--detail' : '' }}" style="animation-delay: {{ min($loop->index * 35, 385) }}ms" data-product-id="{{ $product->id }}" data-product-name="{{ $displayName }}" data-product-sku="{{ $product->sku }}" data-product-price="{{ (float) $product->price }}" data-product-max="{{ $available }}" data-product-step="{{ $quantityStep }}" data-product-stock-label="{{ $product->formatStockQuantity($available) }} in stock" data-product-brand="{{ $product->brand }}" data-product-size="{{ $product->fashion_size }}" data-product-color="{{ $product->fashion_color }}">
-                @if($detailId)
+            <article class="product{{ $showProductDetail ? ' product--detail' : '' }}" style="animation-delay: {{ min($loop->index * 35, 385) }}ms" data-product-id="{{ $product->id }}" data-product-name="{{ $displayName }}" data-product-sku="{{ $product->sku }}" data-product-price="{{ (float) $product->price }}" data-product-max="{{ $available }}" data-product-step="{{ $quantityStep }}" data-product-stock-label="{{ $product->formatStockQuantity($available) }} in stock" data-product-brand="{{ $product->brand }}" data-product-size="{{ $product->fashion_size }}" data-product-color="{{ $product->fashion_color }}">
+                @if($showProductDetail)
                     @include('storefront.partials.product-media')
                 @else
                     <a class="product-media" href="{{ $galleryUrl }}?product={{ $product->id }}" aria-label="View {{ $displayName }}">
@@ -218,7 +222,7 @@
                     </a>
                 @endif
                 <div class="product-body">
-                    @if($detailId)
+                    @if($showProductDetail)
                         <h1>{{ $product->name }}</h1>
                         <div class="price product-price">{{ \App\Support\GeoCurrency::format((float) $product->price, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</div>
                     @else
@@ -253,13 +257,13 @@
                                             data-product-brand="{{ $variant->brand }}"
                                             data-product-size="{{ $variant->fashion_size }}"
                                             data-product-color="{{ $variant->fashion_color }}"
-                                            @if($detailId) data-product-image="{{ $variant->storefrontCoverUrl($store) }}" @endif
+                                            @if($showProductDetail) data-product-image="{{ $variant->storefrontCoverUrl($store) }}" @endif
                                             @selected((int) $variant->id === (int) $product->id)
                                         >{{ $variantOptionLabel ?: 'Standard option' }} — {{ $variant->formatStockQuantity($variantStock) }} in stock</option>
                                     @endforeach
                                 </select>
                             </div>
-                            @if($detailId)
+                            @if($showProductDetail)
                                 <div class="store-variant-buttons" data-variant-buttons hidden>
                                     @foreach(['color' => 'Colour', 'size' => 'Size'] as $field => $label)
                                         @php($values = $variants->pluck('fashion_'.$field)->filter(fn ($value) => filled($value))->unique())
@@ -286,7 +290,7 @@
                             @if($hasColor)<span data-product-meta="color"><i class="fas fa-palette" aria-hidden="true"></i>Colour: {{ $product->fashion_color }}</span>@endif
                         </div>
                     </div>
-                    @if(!$detailId && $hasSizeOptions && $availableSizes->isNotEmpty())
+                    @if(!$showProductDetail && $hasSizeOptions && $availableSizes->isNotEmpty())
                         <div class="product-available-sizes" aria-label="Available sizes">
                             <span class="product-available-sizes-label">Available sizes:</span>
                             @foreach($availableSizes as $size)
@@ -296,7 +300,7 @@
                     @endif
                     <div class="product-purchase">
                         <div>
-                            @unless($detailId)
+                            @unless($showProductDetail)
                             <div class="product-price-label">Price</div>
                             <div class="price product-price">{{ \App\Support\GeoCurrency::format((float)$product->price, $company->currency_code ?: 'NGN', $company->currency_code ?: 'NGN') }}</div>
                             @endunless
@@ -393,7 +397,7 @@
         </form>
 </main>
 @include('storefront.partials.footer')
-@if($detailId)<script src="{{ asset('js/storefront-media.js') }}?v={{ filemtime(public_path('js/storefront-media.js')) }}"></script>@endif
+@if($showProductDetail)<script src="{{ asset('js/storefront-media.js') }}?v={{ filemtime(public_path('js/storefront-media.js')) }}"></script>@endif
 <script>
     (() => {
         const key = 'smartprobook-cart-{{ $store->slug }}';

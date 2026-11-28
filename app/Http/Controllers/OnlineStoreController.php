@@ -321,6 +321,7 @@ class OnlineStoreController extends Controller
             ->orderByDesc('id')
             ->paginate(12, ['*'], 'page', $detailId ? 1 : null)->withQueryString();
         abort_if($detailId && $products->isEmpty(), 404);
+        $showProductDetail = $detailId !== null || ($products->total() === 1 && $products->count() === 1);
         $variantGroupIds = $products->getCollection()
             ->pluck('variant_group_id')
             ->filter()
@@ -354,7 +355,7 @@ class OnlineStoreController extends Controller
             return $product;
         });
 
-        $bannerProduct = $detailId ? null : Product::withoutGlobalScopes()
+        $bannerProduct = $showProductDetail ? null : Product::withoutGlobalScopes()
             ->where('company_id', $store->company_id)
             ->where('status', 'active')
             ->whereNotNull('image')
@@ -376,7 +377,8 @@ class OnlineStoreController extends Controller
             'orderContact',
             'orderToken',
             'bannerProduct',
-            'detailId'
+            'detailId',
+            'showProductDetail'
         ));
     }
 
