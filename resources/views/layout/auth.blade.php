@@ -20,6 +20,6 @@
         </div>
     </div>
     <script defer src="{{ asset('js/pos-offline-auth.js') }}?v={{ filemtime(public_path('js/pos-offline-auth.js')) }}"></script>
-    <script src="{{ asset('assets/js/response-feedback.js') }}?v={{ filemtime(public_path('assets/js/response-feedback.js')) }}"></script>
+    <script defer src="{{ asset('assets/js/response-feedback.js') }}?v={{ filemtime(public_path('assets/js/response-feedback.js')) }}"></script>
 </body>
 </html>

@@ -4072,6 +4072,7 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
         white-space: nowrap !important;
         font-size: 10px !important;
         line-height: 13px !important;
+        transform: translateY(-3px) !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .summary-panel {
