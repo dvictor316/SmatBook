@@ -177,6 +177,30 @@
             padding-left: 1rem;
             padding-right: 1rem;
         }
+
+        /* Reports and data pages retain readable controls while their tables scroll safely. */
+        .report-workspace .card-header,
+        .report-workspace .card-body,
+        .report-workspace .filter-card,
+        .report-workspace .smart-filter-card {
+            min-width: 0;
+        }
+
+        .report-workspace :is(.filter-row, .filter-actions, .toolbar, .page-actions) > * {
+            flex: 1 1 100%;
+            min-width: 0;
+        }
+
+        .report-workspace .btn,
+        .report-workspace .form-control,
+        .report-workspace .form-select {
+            min-height: 42px;
+        }
+
+        .report-workspace .table-responsive,
+        .report-workspace .dataTables_scrollBody {
+            border-radius: 0.5rem;
+        }
     }
 
     @media (max-width: 479.98px) {

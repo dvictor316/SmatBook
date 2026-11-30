@@ -4121,3 +4121,45 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
         max-height: 132px !important;
     }
 }
+
+/* Let each desktop viewport decide how many complete products and cart lines it can carry. */
+@media (min-width: 721px) {
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
+        grid-template-columns: repeat(auto-fit, minmax(clamp(118px, 10vw, 158px), 1fr)) !important;
+        grid-auto-rows: clamp(124px, 11vw, 156px) !important;
+        gap: clamp(7px, 0.7vw, 11px) !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
+        width: 100% !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        max-height: none !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .cart-wrapper {
+        flex-basis: clamp(220px, calc(100dvh - 500px), 400px) !important;
+        height: clamp(220px, calc(100dvh - 500px), 400px) !important;
+        min-height: clamp(220px, calc(100dvh - 500px), 400px) !important;
+        max-height: clamp(220px, calc(100dvh - 500px), 400px) !important;
+    }
+}
+
+@media (min-width: 721px) and (max-width: 1023.98px) {
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        grid-auto-rows: 128px !important;
+    }
+}
+
+/* Give the order side a distinct, calmer blue workspace surface. */
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
+    background: linear-gradient(180deg, #d9e5f4 0%, #c6d7ed 100%) !important;
+    border-color: #91accb !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading,
+body.pos-terminal-workspace #pos-sell-screen .pos-receipt-toolbar {
+    background: rgba(240, 246, 255, 0.74) !important;
+    border-color: rgba(74, 110, 153, 0.28) !important;
+}
