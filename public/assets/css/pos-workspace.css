@@ -4158,6 +4158,11 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
     border-color: #aeb9c6 !important;
 }
 
+body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card {
+    background: linear-gradient(180deg, #fff7dc 0%, #f7e7b2 100%) !important;
+    border-color: #dec078 !important;
+}
+
 body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading,
 body.pos-terminal-workspace #pos-sell-screen .pos-receipt-toolbar {
     background: rgba(240, 246, 255, 0.74) !important;
