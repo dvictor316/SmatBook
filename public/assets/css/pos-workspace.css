@@ -3874,3 +3874,106 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
         font-size: 10px !important;
     }
 }
+
+/* Premium retail treatment for the wide POS workspace. */
+@media (min-width: 721px) {
+    body.pos-terminal-workspace #pos-sell-screen .category-pills {
+        gap: 10px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .category-pill,
+    body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn {
+        min-height: 52px !important;
+        padding: 8px 15px !important;
+        font-size: 14px !important;
+        font-weight: 750 !important;
+        letter-spacing: -0.01em !important;
+        border-radius: 7px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
+        grid-template-columns: repeat(auto-fill, 142px) !important;
+        grid-auto-rows: 142px !important;
+        justify-content: start !important;
+        gap: 9px !important;
+        padding: 3px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
+        width: 142px !important;
+        height: 142px !important;
+        min-height: 142px !important;
+        max-height: 142px !important;
+        padding: 8px !important;
+        gap: 5px !important;
+        border-radius: 10px !important;
+        justify-content: flex-start !important;
+        background: linear-gradient(145deg, #ffffff 0%, #f3f6fb 100%) !important;
+        box-shadow: 0 2px 8px rgba(13, 45, 91, 0.08) !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card-img {
+        flex: 0 0 76px !important;
+        width: 100% !important;
+        height: 76px !important;
+        min-height: 76px !important;
+        max-height: 76px !important;
+        border-radius: 7px !important;
+        background: #f7f8fa !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card-name {
+        min-height: 15px !important;
+        max-height: 15px !important;
+        color: #102f5e !important;
+        font-size: 11px !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.015em !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-product-meta {
+        width: 100% !important;
+        min-height: 17px !important;
+        margin-top: auto !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-stock-badge {
+        padding: 3px 5px !important;
+        font-size: 9px !important;
+        border-radius: 999px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-product-meta strong {
+        font-size: 12px !important;
+        font-weight: 850 !important;
+        letter-spacing: -0.025em !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .summary-panel {
+        padding: 9px 12px !important;
+        background: linear-gradient(145deg, #ffffff 0%, #f2f5f9 100%) !important;
+        border: 1px solid #c6d2e1 !important;
+        border-radius: 9px !important;
+        box-shadow: 0 3px 12px rgba(10, 42, 85, 0.08) !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .summary-panel > .summary-row {
+        min-height: 24px !important;
+        padding: 3px 0 !important;
+        border-bottom: 1px solid rgba(16, 47, 94, 0.08) !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .summary-panel > .summary-row .summary-label,
+    body.pos-terminal-workspace #pos-sell-screen .summary-panel > .summary-row .summary-value {
+        font-size: 12px !important;
+        font-weight: 750 !important;
+        letter-spacing: 0.035em !important;
+        line-height: 1.15 !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .summary-panel .grand-total {
+        font-size: 27px !important;
+        font-weight: 850 !important;
+        letter-spacing: -0.04em !important;
+    }
+}
