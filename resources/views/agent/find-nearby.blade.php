@@ -71,7 +71,10 @@
                 <div class="col-lg-2">
                     <select class="form-control" id="agentCouncil" style="border-radius:14px;" aria-label="Local council or county"></select>
                 </div>
-                <div class="col-lg-3">
+                <div class="col-lg-2">
+                    <input class="form-control" id="agentCoordinates" style="border-radius:14px;" inputmode="decimal" placeholder="Latitude, longitude" aria-label="Search coordinates">
+                </div>
+                <div class="col-lg-2">
                     <select class="form-control" id="agentNearbyKeyword" style="border-radius:14px;" aria-label="Business keyword">
                         @foreach($categories as $category)
                             <option value="{{ $category }}">{{ $category }}</option>
@@ -151,6 +154,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const country = document.getElementById('agentCountry');
     const region = document.getElementById('agentRegion');
     const council = document.getElementById('agentCouncil');
+    const coordinateInput = document.getElementById('agentCoordinates');
     let coords = null;
     let nearbyMap = null;
     let markersLayer = null;
@@ -225,6 +229,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
     async function searchNearby() {
         const query = normalizeSearchTerm(keyword.value.trim() || 'business');
+        const typedCoordinates = parseCoordinates(coordinateInput.value);
+        if (coordinateInput.value.trim() && !typedCoordinates) {
+            state.textContent = 'Enter coordinates as latitude, longitude. Example: 9.0765, 7.3986.';
+            mapStatus.textContent = 'Invalid coordinates';
+            return;
+        }
+        if (typedCoordinates) {
+            coords = typedCoordinates;
+            if (nearbyMap) nearbyMap.setView([coords.lat, coords.lon], 15);
+        }
         state.textContent = 'Searching nearby businesses...';
         results.innerHTML = '';
         count.textContent = '0 results';
@@ -258,7 +272,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (seen.has(key)) return false;
                 seen.add(key);
                 return item.lat && item.lon;
-            }).slice(0, 24);
+            }).map((item) => ({
+                ...item,
+                distanceKm: coords ? distanceInKm(coords.lat, coords.lon, Number(item.lat), Number(item.lon)) : null,
+            })).sort((first, second) => (first.distanceKm ?? 0) - (second.distanceKm ?? 0)).slice(0, 24);
             renderMapMarkers(cleaned);
             renderResults(cleaned, query);
         } catch (error) {
@@ -329,6 +346,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function escapeHtml(value) {
         return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
+    }
+    function parseCoordinates(value) {
+        const match = String(value || '').trim().match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+        if (!match) return null;
+        const lat = Number(match[1]);
+        const lon = Number(match[2]);
+        return Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
+            ? { lat, lon }
+            : null;
+    }
+    function distanceInKm(lat1, lon1, lat2, lon2) {
+        const radians = (value) => value * Math.PI / 180;
+        const latDistance = radians(lat2 - lat1);
+        const lonDistance = radians(lon2 - lon1);
+        const a = Math.sin(latDistance / 2) ** 2 + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(lonDistance / 2) ** 2;
+        return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
     function escapeAttr(value) {
         return escapeHtml(value).replace(/`/g, '&#096;');

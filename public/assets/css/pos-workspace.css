@@ -4012,16 +4012,16 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
-        grid-template-columns: repeat(auto-fill, 132px) !important;
-        grid-auto-rows: 132px !important;
+        grid-template-columns: repeat(auto-fill, 190px) !important;
+        grid-auto-rows: 190px !important;
         gap: 8px !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
-        width: 132px !important;
-        height: 132px !important;
-        min-height: 132px !important;
-        max-height: 132px !important;
+        width: 190px !important;
+        height: 190px !important;
+        min-height: 190px !important;
+        max-height: 190px !important;
         padding: 7px !important;
         gap: 3px !important;
         border-radius: 9px !important;
@@ -4153,6 +4153,31 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
     }
 }
 
+/* Improve legibility in the order and customer controls without increasing their footprint. */
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading h2,
+body.pos-terminal-workspace #pos-sell-screen .receipt-toolbar-label,
+body.pos-terminal-workspace #pos-sell-screen .pos-customer-heading,
+body.pos-terminal-workspace #pos-sell-screen .pos-sales-reprint-quicklink,
+body.pos-terminal-workspace #pos-sell-screen .pos-customer-add-btn,
+body.pos-terminal-workspace #pos-sell-screen .pos-receipt-toolbar .form-control,
+body.pos-terminal-workspace #pos-sell-screen .pos-receipt-toolbar .form-select {
+    color: #0b2d5b !important;
+    font-weight: 750 !important;
+    text-shadow: none !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-receipt-toolbar .form-control::placeholder {
+    color: #536b8f !important;
+    font-weight: 650 !important;
+    opacity: 1 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-sales-reprint-quicklink,
+body.pos-terminal-workspace #pos-sell-screen .pos-customer-add-btn {
+    border-color: #a9bfda !important;
+    background: #ffffff !important;
+}
+
 /* Give the order side a distinct, calmer blue workspace surface. */
 body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
     background: linear-gradient(180deg, #fffdf3 0%, #fbf1cf 100%) !important;
@@ -4272,4 +4297,20 @@ body.pos-terminal-workspace #pos-sell-screen .btn-add-cart {
     background: linear-gradient(135deg, #0b2d5b 0%, #164b8d 100%) !important;
     border-color: #f0c85c !important;
     color: #ffffff !important;
+}
+
+/* Complete tiles stay consistent on tablets too. The grid changes count, never stretches a tile. */
+@media (min-width: 721px) and (max-width: 1023.98px) {
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
+        grid-template-columns: repeat(auto-fill, 150px) !important;
+        grid-auto-rows: 150px !important;
+        justify-content: start !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
+        width: 150px !important;
+        height: 150px !important;
+        min-height: 150px !important;
+        max-height: 150px !important;
+    }
 }
