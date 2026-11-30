@@ -1592,8 +1592,9 @@ body.pos-terminal-workspace #pos-sell-screen #pos-suspense-status {
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .cart-wrapper {
-    flex: 1 1 140px !important;
-    min-height: 140px !important;
+    /* Four compact cart lines remain visible before the cart itself scrolls. */
+    flex: 1 1 328px !important;
+    min-height: 328px !important;
     max-height: none !important;
     height: auto !important;
     margin: 0 0 5px !important;
@@ -3720,4 +3721,21 @@ body.pos-terminal-workspace #pos-sell-screen .pos-invoice-discount-toggle {
     font-weight: 700 !important;
     letter-spacing: 0.01em !important;
     line-height: 1.1 !important;
+}
+
+/* Reserve enough room for four product lines before the cart begins to scroll. */
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .cart-wrapper {
+    flex: 0 0 328px !important;
+    height: 328px !important;
+    min-height: 328px !important;
+    max-height: 328px !important;
+}
+
+@media (max-width: 720px) {
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .cart-wrapper {
+        flex-basis: 300px !important;
+        height: 300px !important;
+        min-height: 300px !important;
+        max-height: 300px !important;
+    }
 }
