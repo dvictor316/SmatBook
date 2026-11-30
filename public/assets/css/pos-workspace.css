@@ -4153,18 +4153,20 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
     }
 }
 
-/* Spread a complete product row across the shelf only when enough products are visible. */
+/* Keep the desktop shelf to five calm, evenly sized product tiles per row. */
 @media (min-width: 1024px) {
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid,
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid.pos-grid-fill-row {
-        grid-template-columns: repeat(auto-fit, 190px) !important;
-        justify-content: space-between !important;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        grid-auto-rows: 190px !important;
+        justify-content: start !important;
     }
-}
 
-@media (min-width: 721px) and (max-width: 1023.98px) {
-    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid.pos-grid-fill-row {
-        grid-template-columns: repeat(auto-fit, 150px) !important;
-        justify-content: space-between !important;
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
+        width: 100% !important;
+        height: 190px !important;
+        min-height: 190px !important;
+        max-height: 190px !important;
     }
 }
 

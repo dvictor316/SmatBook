@@ -9,19 +9,6 @@
     const customer = document.querySelector('.pos-receipt-toolbar');
     const customerHome = customer.parentNode;
     const customerNext = customer.nextSibling;
-    const productGrid = byId('product-grid');
-    function syncProductGridDensity() {
-        if (!productGrid || window.matchMedia('(max-width: 720px)').matches) return;
-        const tileSize = window.matchMedia('(max-width: 1023px)').matches ? 150 : 190;
-        const gap = 10;
-        const columns = Math.max(1, Math.floor((productGrid.clientWidth + gap) / (tileSize + gap)));
-        const visibleProducts = Array.from(productGrid.querySelectorAll('.product-card'))
-            .filter((card) => !card.hidden && card.style.display !== 'none').length;
-        productGrid.classList.toggle('pos-grid-fill-row', visibleProducts >= columns);
-    }
-    function queueProductGridDensity() {
-        window.requestAnimationFrame(syncProductGridDensity);
-    }
     function openEditor() {
         if (!editor.hidden) return;
         returnFocus = document.activeElement;
@@ -168,7 +155,6 @@
             byId('quick-search')?.value || '',
             pill.dataset.category || 'all'
         );
-        queueProductGridDensity();
     }, true);
     window.PosWorkspace = { openEditor, closeEditor, openCheckout, showProducts, addCustomer };
     byId('pos-start-checkout')?.addEventListener('click', () => byId('rail-checkout-btn')?.click());
@@ -218,16 +204,11 @@
         input.value = '';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.focus();
-        queueProductGridDensity();
     });
     ['grid', 'list'].forEach((mode) => byId(`pos-${mode}-view`).addEventListener('click', () => {
         byId('product-grid').classList.toggle('pos-list-view', mode === 'list');
         ['grid', 'list'].forEach((value) => byId(`pos-${value}-view`).setAttribute('aria-pressed', String(value === mode)));
     }));
     new MutationObserver(syncSummary).observe(document.querySelector('.pos-cart-column'), { childList: true, subtree: true, characterData: true });
-    new MutationObserver(queueProductGridDensity).observe(productGrid, { attributes: true, attributeFilter: ['style', 'hidden'], childList: true, subtree: true });
-    if (window.ResizeObserver) new ResizeObserver(queueProductGridDensity).observe(productGrid);
-    byId('quick-search')?.addEventListener('input', queueProductGridDensity);
     syncSummary();
-    queueProductGridDensity();
 })();
