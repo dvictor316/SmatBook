@@ -4153,6 +4153,21 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
     }
 }
 
+/* Spread a complete product row across the shelf only when enough products are visible. */
+@media (min-width: 1024px) {
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid.pos-grid-fill-row {
+        grid-template-columns: repeat(auto-fit, 190px) !important;
+        justify-content: space-between !important;
+    }
+}
+
+@media (min-width: 721px) and (max-width: 1023.98px) {
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid.pos-grid-fill-row {
+        grid-template-columns: repeat(auto-fit, 150px) !important;
+        justify-content: space-between !important;
+    }
+}
+
 /* Improve legibility in the order and customer controls without increasing their footprint. */
 body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading h2,
 body.pos-terminal-workspace #pos-sell-screen .receipt-toolbar-label,
