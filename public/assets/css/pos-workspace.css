@@ -119,7 +119,7 @@ body.pos-terminal-workspace #pos-checkout-screen .pos-cashier-suspense-actions .
 .pos-checkout-order { padding: 26px; background: #fff; }
 .pos-checkout-notice { padding: 14px 16px; background: #fff7df; color: #7c5b00; border-radius: 6px; font-size: 12px; line-height: 1.7; margin-bottom: 26px; }
 .pos-order-count { float: right; font-size: 11px; font-weight: 400; color: #64748b; }
-#pos-checkout-items { max-height: 220px; overflow-y: auto; border-bottom: 1px solid #e3e9f2; }
+#pos-checkout-items { max-height: min(50dvh, 460px); overflow-y: auto; border-bottom: 1px solid #e3e9f2; }
 .pos-checkout-line { display: flex; justify-content: space-between; gap: 20px; font-size: 12px; padding: 12px 0; }
 .pos-checkout-line-copy { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
 .pos-checkout-line-copy > span { max-width: 100%; overflow-wrap: anywhere; }
@@ -496,10 +496,10 @@ body.pos-terminal-workspace #pos-sell-screen .cart-table tbody tr > .cart-line-c
 body.pos-terminal-workspace #pos-sell-screen .cart-line-card {
     display: flex !important;
     flex-direction: column !important;
-    gap: 9px !important;
+    gap: 5px !important;
     width: 100% !important;
     min-width: 0 !important;
-    padding: 9px 10px !important;
+    padding: 6px 8px !important;
     border: 1px solid #dfe5ef !important;
     border-radius: 7px !important;
     background: #fff !important;
@@ -515,9 +515,9 @@ body.pos-terminal-workspace #pos-sell-screen .cart-item-main {
 body.pos-terminal-workspace #pos-sell-screen .cart-item-image {
     display: grid !important;
     place-items: center !important;
-    flex: 0 0 40px !important;
-    width: 40px !important;
-    height: 40px !important;
+    flex: 0 0 32px !important;
+    width: 32px !important;
+    height: 32px !important;
     overflow: hidden !important;
     border: 1px solid #e4e9f1 !important;
     border-radius: 4px !important;
@@ -530,7 +530,7 @@ body.pos-terminal-workspace #pos-sell-screen .cart-item-image img {
     object-fit: contain !important;
 }
 body.pos-terminal-workspace #pos-sell-screen .cart-item-image-fallback { color: #94a3b8 !important; font-size: 16px !important; }
-body.pos-terminal-workspace #pos-sell-screen .cart-item-copy { min-width: 0 !important; }
+body.pos-terminal-workspace #pos-sell-screen .cart-item-copy { flex: 1 1 auto; min-width: 0 !important; }
 body.pos-terminal-workspace #pos-sell-screen .cart-item-name {
     overflow: hidden !important;
     color: #1c2637 !important;
@@ -789,9 +789,15 @@ body.pos-terminal-workspace #pos-sell-screen .cart-unit-select {
     color: #594398 !important;
     font-size: 10px !important;
 }
-body.pos-terminal-workspace #pos-sell-screen .cart-line-total { display: none !important; }
+body.pos-terminal-workspace #pos-sell-screen .cart-line-total {
+    flex: 0 0 auto;
+    color: #12376f;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
 @media (max-width: 380px) {
-    body.pos-terminal-workspace #pos-sell-screen .cart-line-card { gap: 7px 6px !important; padding: 8px !important; }
+    body.pos-terminal-workspace #pos-sell-screen .cart-line-card { gap: 5px !important; padding: 6px !important; }
     body.pos-terminal-workspace #pos-sell-screen .cart-item-image { flex-basis: 36px !important; width: 36px !important; height: 36px !important; }
     body.pos-terminal-workspace #pos-sell-screen .cart-quantity-controls { gap: 3px !important; }
     body.pos-terminal-workspace #pos-sell-screen .cart-qty-step { width: 28px !important; min-width: 28px !important; }
@@ -1762,7 +1768,7 @@ body.pos-terminal-workspace #pos-sell-screen .pos-secondary-action {
     }
 
     body.pos-terminal-workspace #pos-checkout-screen #pos-checkout-items {
-        max-height: 150px !important;
+        max-height: min(48dvh, 360px) !important;
     }
 
     body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-line {
@@ -3319,7 +3325,7 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading h2 {
         flex: 0 1 auto !important;
         height: auto !important;
         min-height: 120px !important;
-        max-height: min(42dvh, 360px) !important;
+        max-height: min(58dvh, 480px) !important;
         overflow-x: hidden !important;
         overflow-y: auto !important;
         overscroll-behavior: contain !important;
@@ -3535,9 +3541,9 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading h2 {
     body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
         display: flex !important;
         flex-direction: column !important;
-        height: max(300px, calc(100dvh - var(--sb-header-h, 76px) - 150px)) !important;
-        min-height: 300px !important;
-        max-height: max(300px, calc(100dvh - var(--sb-header-h, 76px) - 150px)) !important;
+        height: max(360px, calc(100dvh - var(--sb-header-h, 76px) - 100px)) !important;
+        min-height: 360px !important;
+        max-height: max(360px, calc(100dvh - var(--sb-header-h, 76px) - 100px)) !important;
         padding: 6px !important;
         overflow: hidden !important;
     }

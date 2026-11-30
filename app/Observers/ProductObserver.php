@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\Product;
+use App\Support\ActiveBranchResolver;
 use App\Support\LedgerService;
 use App\Support\SchemaColumnCache;
 use Illuminate\Support\Facades\DB;
@@ -32,12 +33,7 @@ class ProductObserver
         if ($schema->hasColumn('inventory_history', 'company_id')) {
             $payload['company_id'] = $product->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id;
         }
-        if ($schema->hasColumn('inventory_history', 'branch_id')) {
-            $payload['branch_id'] = $product->branch_id ?? session('active_branch_id');
-        }
-        if ($schema->hasColumn('inventory_history', 'branch_name')) {
-            $payload['branch_name'] = $product->branch_name ?? session('active_branch_name');
-        }
+        $payload += $schema->filterPayload('inventory_history', $this->branchAttributes($product, creating: true));
 
         DB::transaction(function () use ($product, $payload) {
             $historyId = DB::table('inventory_history')->insertGetId($payload);
@@ -55,7 +51,7 @@ class ProductObserver
                 $payload['user_id'] ?? null,
                 $product->created_at?->toDateString()
             );
-            $this->mirrorStockInToPurchase($product, $quantity, (int) $historyId);
+            $this->mirrorStockInToPurchase($product, $quantity, (int) $historyId, $payload);
         });
     }
 
@@ -86,17 +82,12 @@ class ProductObserver
             if ($schema->hasColumn('inventory_history', 'company_id')) {
                 $payload['company_id'] = $product->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id;
             }
-            if ($schema->hasColumn('inventory_history', 'branch_id')) {
-                $payload['branch_id'] = $product->branch_id ?? session('active_branch_id');
-            }
-            if ($schema->hasColumn('inventory_history', 'branch_name')) {
-                $payload['branch_name'] = $product->branch_name ?? session('active_branch_name');
-            }
+            $payload += $schema->filterPayload('inventory_history', $this->branchAttributes($product));
 
             $historyId = DB::table('inventory_history')->insertGetId($payload);
 
             if ($diff > 0 && $this->shouldMirrorStockInToPurchase($contextLabel)) {
-                $this->mirrorStockInToPurchase($product, (float) abs($diff), (int) $historyId);
+                $this->mirrorStockInToPurchase($product, (float) abs($diff), (int) $historyId, $payload);
             }
         }
     }
@@ -113,7 +104,34 @@ class ProductObserver
             && !str_contains($context, 'transfer');
     }
 
-    private function mirrorStockInToPurchase(Product $product, float $quantity, int $historyId): void
+    private function branchAttributes(Product $product, bool $creating = false): array
+    {
+        $companyId = (int) ($product->company_id ?? 0);
+        $workspaceId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
+        $productBranch = ['id' => $product->branch_id, 'name' => $product->branch_name];
+        $activeBranch = !$companyId || $companyId === $workspaceId
+            ? ['id' => session('active_branch_id'), 'name' => session('active_branch_name')]
+            : [];
+        $candidates = $creating ? [$productBranch, $activeBranch] : [$activeBranch, $productBranch];
+
+        $branch = $product->inventoryMovementBranch;
+        foreach ($candidates as $candidate) {
+            if (!empty($branch['id'])) {
+                break;
+            }
+            if (!empty($candidate['id'])) {
+                $branch = $candidate;
+            }
+        }
+        if ((empty($branch['id']) || empty($branch['name'])) && $companyId > 0
+            && app(SchemaColumnCache::class)->hasTable('settings')) {
+            $branch = app(ActiveBranchResolver::class)->resolveCompanyBranch($companyId, $branch['id'] ?? null) ?? $branch;
+        }
+
+        return ['branch_id' => $branch['id'] ?? null, 'branch_name' => $branch['name'] ?? null];
+    }
+
+    private function mirrorStockInToPurchase(Product $product, float $quantity, int $historyId, array $movement): void
     {
         $schema = app(SchemaColumnCache::class);
         if (!$schema->hasTable('purchases') || !$schema->hasTable('purchase_items') || $quantity <= 0) {
@@ -121,28 +139,30 @@ class ProductObserver
         }
 
         $purchaseNo = 'AUTO-STK-' . $historyId;
-        if (Purchase::where('purchase_no', $purchaseNo)->exists()) {
+        if (Purchase::withoutGlobalScope('tenant')->where('purchase_no', $purchaseNo)->exists()) {
             return;
         }
 
         $unitPrice = (float) ($product->purchase_price ?? $product->price ?? 0);
         $amount = round($unitPrice * $quantity, 2);
 
-        DB::transaction(function () use ($purchaseNo, $product, $quantity, $unitPrice, $amount) {
-            $purchase = Purchase::create([
+        $ownership = array_intersect_key($movement, array_flip(['company_id', 'user_id', 'branch_id', 'branch_name']));
+        DB::transaction(function () use ($purchaseNo, $product, $quantity, $unitPrice, $amount, $ownership, $schema) {
+            $purchase = Purchase::create($schema->filterPayload('purchases', $ownership + [
                 'purchase_no' => $purchaseNo,
                 'supplier_id' => null,
                 'total_amount' => $amount,
                 'tax_amount' => 0,
                 'status' => 'received',
-            ]);
+            ]));
 
-            PurchaseItem::create([
+            unset($ownership['user_id']);
+            PurchaseItem::create($schema->filterPayload('purchase_items', $ownership + [
                 'purchase_id' => $purchase->id,
                 'product_id' => $product->id,
                 'qty' => $quantity,
                 'unit_price' => $unitPrice,
-            ]);
+            ]));
         });
     }
 }

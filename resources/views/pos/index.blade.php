@@ -7656,6 +7656,7 @@ $(document).ready(function() {
                                     ${item.discVal > 0 ? `<small class="cart-adjustment-summary is-discount">Discount applied: −${fmt.format(item.discVal)}</small>` : ''}
                                     ${item.taxVal > 0 ? `<small class="cart-adjustment-summary is-tax">Tax applied (${taxRate}%): +${fmt.format(item.taxVal)}</small>` : ''}
                                     </div>
+                                    <strong class="cart-line-total" aria-label="Line total ${fmt.format(item.total)}">${fmt.format(item.total)}</strong>
                                 </div>
                                 <div class="cart-item-tools">
                                     <div class="cart-adjustment-buttons">
@@ -7664,7 +7665,7 @@ $(document).ready(function() {
                                     </div>
                                     <div class="cart-quantity-controls">
                                         <button type="button" class="cart-qty-step" data-index="${i}" data-step="-1" aria-label="Decrease quantity">−</button>
-                                        <input type="number" min="1" step="1" value="${Math.max(1, Math.round(parseFloat(item.qty) || 1))}" class="cart-qty-input" data-index="${i}" inputmode="numeric" onchange="updateCartQty(${i}, this.value)" onblur="updateCartQty(${i}, this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); updateCartQty(${i}, this.value); this.blur(); }">
+                                        <input type="number" min="1" step="1" value="${Math.max(1, Math.round(parseFloat(item.qty) || 1))}" class="cart-qty-input" data-index="${i}" inputmode="numeric" aria-label="Quantity" onchange="updateCartQty(${i}, this.value)" onblur="updateCartQty(${i}, this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); updateCartQty(${i}, this.value); this.blur(); }">
                                         <button type="button" class="cart-qty-step" data-index="${i}" data-step="1" aria-label="Increase quantity">+</button>
                                         <button type="button" class="btn-remove cart-remove-button" onclick="removeItem(${i})" aria-label="Remove ${$('<div>').text(item.name).html()} from cart"><i class="fas fa-trash-alt"></i></button>
                                     </div>
@@ -7684,7 +7685,6 @@ $(document).ready(function() {
                                     <small class="cart-adjustment-help">Tax applies after this item’s discount. Current tax: ${fmt.format(item.taxVal)}</small>
                                 </div>
                                 ${unitPicker ? `<div class="cart-item-unit-row">${unitPicker}</div>` : ''}
-                                <span class="cart-line-total visually-hidden">${fmt.format(item.total)}</span>
                             </div>
                         </td>
                     </tr>
@@ -7692,6 +7692,9 @@ $(document).ready(function() {
             });
         }
 
+        const cartWrapper = document.querySelector('.cart-wrapper');
+        const addedLine = cart.length > document.getElementById('cart-body').rows.length;
+        const scrollTop = cartWrapper.scrollTop;
         $('#cart-body').html(html);
         const hasItems = cart.length > 0;
         const cartEmptyState = document.getElementById('cart-empty-state');
@@ -7712,7 +7715,7 @@ $(document).ready(function() {
         $('#amount-paid').val(totGrand.toFixed(2));
 
         updateChange();
-        $('.cart-wrapper').scrollTop($('.cart-wrapper')[0].scrollHeight);
+        cartWrapper.scrollTop = addedLine ? cartWrapper.scrollHeight : scrollTop;
     }
 
     window.removeItem = function(i) {
@@ -10342,6 +10345,7 @@ window.POS_ENABLE_FALLBACK = function () {
                                     ${invoiceShare > 0 ? `<small class="cart-adjustment-summary is-discount">Invoice discount share: −${fmt.format(invoiceShare)}</small>` : ''}
                                     ${lineTax > 0 ? `<small class="cart-adjustment-summary is-tax">Tax applied (${taxRate}%): +${fmt.format(lineTax)}</small>` : ''}
                                 </div>
+                                <strong class="cart-line-total" aria-label="Line total ${fmt.format(lineTotal)}">${fmt.format(lineTotal)}</strong>
                             </div>
                             <div class="cart-item-tools">
                                 <div class="cart-adjustment-buttons">
@@ -10350,7 +10354,7 @@ window.POS_ENABLE_FALLBACK = function () {
                                 </div>
                                 <div class="cart-quantity-controls">
                                     <button type="button" class="cart-qty-step" data-index="${i}" data-step="-1" aria-label="Decrease quantity">−</button>
-                                    <input type="number" min="1" step="1" value="${Math.max(1, Math.round(parseFloat(item.qty) || 1))}" class="cart-qty-input" data-index="${i}" inputmode="numeric">
+                                    <input type="number" min="1" step="1" value="${Math.max(1, Math.round(parseFloat(item.qty) || 1))}" class="cart-qty-input" data-index="${i}" inputmode="numeric" aria-label="Quantity for ${escapeHtml(item.name)}">
                                     <button type="button" class="cart-qty-step" data-index="${i}" data-step="1" aria-label="Increase quantity">+</button>
                                     <button type="button" class="btn-remove cart-remove-button" data-remove="${i}" aria-label="Remove ${escapeHtml(item.name)} from cart"><i class="fas fa-trash-alt"></i></button>
                                 </div>
@@ -10370,20 +10374,22 @@ window.POS_ENABLE_FALLBACK = function () {
                                 <small class="cart-adjustment-help">Tax applies after this item’s discount. Current tax: ${fmt.format(item.taxVal)}</small>
                             </div>
                             ${unitPicker ? `<div class="cart-item-unit-row">${unitPicker}</div>` : ''}
-                            <span class="cart-line-total visually-hidden">${fmt.format(lineTotal)}</span>
                         </div>
                     </td>
                 </tr>
             `;
         });
 
+        const cartWrapper = document.querySelector('.cart-wrapper');
+        const addedLine = cart.length > cartBody.rows.length;
+        const scrollTop = cartWrapper?.scrollTop ?? 0;
         cartBody.innerHTML = html;
         const hasItems = cart.length > 0;
         const cartEmptyState = document.getElementById('cart-empty-state');
-        const cartWrapper = document.querySelector('.cart-wrapper');
 
         if (cartWrapper) {
             cartWrapper.classList.toggle('has-items', hasItems);
+            cartWrapper.scrollTop = addedLine ? cartWrapper.scrollHeight : scrollTop;
         }
 
         if (cartEmptyState) {

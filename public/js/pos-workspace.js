@@ -40,6 +40,12 @@
             name.textContent = row.querySelector('.cart-item-name')?.textContent.trim() || row.cells[0]?.textContent.trim();
             amount.textContent = row.querySelector('.cart-line-total')?.textContent.trim() || row.cells[2]?.textContent.trim();
             copy.append(name);
+            const quantity = row.querySelector('.cart-qty-input')?.value;
+            if (quantity) {
+                const detail = document.createElement('small');
+                detail.textContent = `Qty ${quantity}`;
+                copy.append(detail);
+            }
             row.querySelectorAll('.cart-adjustment-summary').forEach((adjustment) => {
                 const detail = document.createElement('small');
                 detail.className = `pos-checkout-adjustment ${adjustment.classList.contains('is-tax') ? 'is-tax' : 'is-discount'}`;

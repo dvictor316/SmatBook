@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use App\Support\ActiveBranchResolver;
 use App\Support\BranchInventoryService;
 use App\Support\InventoryQuantity;
 use App\Support\PriceListUsage;
@@ -716,17 +717,12 @@ class ProductController extends Controller
             }
         }
 
-        if (session('active_branch_scope') === 'all') {
-            $branch = $branches->first();
-            if ($branch) {
-                return [
-                    'id' => (string) $branch['id'],
-                    'name' => (string) ($branch['name'] ?? ''),
-                ];
-            }
+        $activeBranch = $this->getActiveBranchContext();
+        if (!empty($activeBranch['id'])) {
+            return $activeBranch;
         }
 
-        return $this->getActiveBranchContext();
+        return app(ActiveBranchResolver::class)->resolveDefaultBranch(auth()->user()) ?? $activeBranch;
     }
 
     private function currentPlanName(): string
@@ -2292,12 +2288,7 @@ public function inventory(Request $request)
         if ($requestedBranchId !== '' && !$availableBranches->contains(fn ($branch) => (string) ($branch['id'] ?? '') === $requestedBranchId)) {
             return back()->withErrors(['branch_id' => 'Select a valid stock branch.'])->withInput();
         }
-        $stockBranch = $requestedBranchId !== ''
-            ? $this->resolveBranchContext($requestedBranchId)
-            : $this->getActiveBranchContext();
-        if (($stockBranch['scope'] ?? '') === 'all' && $availableBranches->isNotEmpty()) {
-            $stockBranch = $this->resolveBranchContext((string) $availableBranches->first()['id']);
-        }
+        $stockBranch = $this->resolveBranchContext($requestedBranchId ?: null);
         $validated['base_unit_name'] = trim((string) ($validated['base_unit_name'] ?? ''))
             ?: ($product->base_unit_name ?: 'pcs');
         $validated['unit_id'] = $validated['unit_id'] ?? $product->unit_id;
@@ -2409,7 +2400,12 @@ public function inventory(Request $request)
             }
 
             DB::transaction(function () use ($product, $validated, $cartonSellingPrice, $salesUnitNames, $priceListPrices, $stockBranch) {
-                $product->update($validated);
+                $product->inventoryMovementBranch = $stockBranch;
+                try {
+                    $product->update($validated);
+                } finally {
+                    $product->inventoryMovementBranch = null;
+                }
                 $this->branchInventory->setBranchStock($product, (float) $validated['stock'], $stockBranch);
                 $this->syncProductUnitRows($product->fresh(['unit', 'baseUnit', 'purchaseUnit']), $salesUnitNames);
                 $this->applyCartonSellingPrice($product, $cartonSellingPrice);
@@ -2448,8 +2444,8 @@ public function inventory(Request $request)
         }
 
         DB::transaction(function () use ($request) {
-            $activeBranch = $this->getActiveBranchContext();
-            if ($activeBranch['scope'] === 'all' || (blank($activeBranch['id']) && blank($activeBranch['name']))) {
+            $activeBranch = $this->resolveBranchContext();
+            if (blank($activeBranch['id'])) {
                 throw ValidationException::withMessages(['quantity' => 'Select a branch before adjusting stock.']);
             }
 

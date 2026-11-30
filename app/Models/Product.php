@@ -18,6 +18,8 @@ class Product extends Model
 
     protected $appends = ['image_url'];
 
+    public ?array $inventoryMovementBranch = null;
+
     /**
      * Thread-local label used by ProductObserver to write a meaningful
      * reference string instead of the generic "Stock Update".

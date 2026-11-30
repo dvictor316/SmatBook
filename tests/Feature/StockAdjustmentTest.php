@@ -16,6 +16,81 @@ class StockAdjustmentTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_stock_receipt_mirrors_follow_the_movement_branch(): void
+    {
+        $company = Company::create(['name' => 'Receipt Branch Test']);
+        $user = User::factory()->create(['company_id' => $company->id]);
+        $this->actingAs($user)->withSession([
+            'current_tenant_id' => $company->id,
+            'active_branch_id' => 'store',
+            'active_branch_name' => 'Store',
+        ]);
+        $product = Product::create([
+            'company_id' => $company->id, 'user_id' => $user->id, 'name' => 'Stock Receipt Product', 'sku' => 'STOCK-RECEIPT-TEST',
+            'branch_id' => 'hq', 'branch_name' => 'Headquarters', 'stock' => 2, 'price' => 15, 'purchase_price' => 10,
+        ]);
+        $product->increment('stock', 3);
+        DB::table('settings')->insert([
+            'key' => 'branches_json_company_'.$company->id,
+            'value' => json_encode([['id' => 'hq', 'name' => 'Headquarters']]),
+        ]);
+        session()->forget(['active_branch_id', 'active_branch_name']);
+        $defaultBranchProduct = Product::create([
+            'company_id' => $company->id, 'user_id' => $user->id, 'name' => 'Default Branch Receipt',
+            'sku' => 'STOCK-RECEIPT-DEFAULT', 'stock' => 1, 'price' => 15, 'purchase_price' => 10,
+        ]);
+        $defaultMovement = DB::table('inventory_history')->where('product_id', $defaultBranchProduct->id)->first();
+        $this->assertDatabaseHas('purchases', [
+            'purchase_no' => 'AUTO-STK-'.$defaultMovement->id, 'company_id' => $company->id,
+            'branch_id' => 'hq', 'branch_name' => 'Headquarters',
+        ]);
+
+        $movements = DB::table('inventory_history')->where('product_id', $product->id)->orderBy('id')->get();
+        $this->assertSame(['hq', 'store'], $movements->pluck('branch_id')->all());
+        foreach ($movements as $movement) {
+            $receipt = DB::table('purchases')->where('purchase_no', 'AUTO-STK-'.$movement->id)->first();
+            $branch = ['company_id' => $company->id, 'branch_id' => $movement->branch_id, 'branch_name' => $movement->branch_name];
+            $this->assertDatabaseHas('purchases', $branch + ['id' => $receipt->id]);
+            $this->assertDatabaseHas('purchase_items', $branch + ['purchase_id' => $receipt->id, 'product_id' => $product->id]);
+        }
+    }
+
+    public function test_blinqit_backfill_uses_headquarters_movement_and_keeps_other_branches(): void
+    {
+        DB::table('companies')->insert(['id' => 196, 'name' => 'BLINQIT ROYAL SUCCESS']);
+        DB::table('settings')->insert([
+            'key' => 'branches_json_company_196',
+            'value' => json_encode([['id' => 'hq', 'name' => 'Headquarters']]),
+        ]);
+        $user = User::factory()->create(['company_id' => 196]);
+        $product = Product::withoutEvents(fn () => Product::create([
+            'company_id' => 196, 'user_id' => $user->id, 'name' => 'Legacy Stock Receipt', 'sku' => 'STOCK-RECEIPT-LEGACY', 'price' => 15, 'purchase_price' => 10,
+        ]));
+
+        foreach (['hq', 'store'] as $branch) {
+            $historyId = DB::table('inventory_history')->insertGetId([
+                'company_id' => 196, 'user_id' => $user->id, 'product_id' => $product->id, 'branch_id' => $branch,
+                'type' => 'in', 'quantity' => 2, 'reference' => 'Stock In',
+            ]);
+            $receiptIds[$branch] = DB::table('purchases')->insertGetId([
+                'company_id' => 196, 'purchase_no' => 'AUTO-STK-'.$historyId, 'total_amount' => 20,
+            ]);
+            DB::table('purchase_items')->insert([
+                'company_id' => 196, 'purchase_id' => $receiptIds[$branch], 'product_id' => $product->id,
+                'qty' => 2, 'unit_price' => 10,
+            ]);
+        }
+
+        $migration = require database_path('migrations/2026_11_30_000003_backfill_blinqit_stock_receipt_branches.php');
+        $migration->up();
+        $migration->up();
+
+        $this->assertDatabaseHas('purchases', ['id' => $receiptIds['hq'], 'branch_id' => 'hq', 'branch_name' => 'Headquarters', 'total_amount' => 20]);
+        $this->assertDatabaseHas('purchase_items', ['purchase_id' => $receiptIds['hq'], 'branch_id' => 'hq', 'branch_name' => 'Headquarters']);
+        $this->assertDatabaseHas('purchases', ['id' => $receiptIds['store'], 'branch_id' => null]);
+        $this->assertDatabaseCount('transactions', 0);
+    }
+
     public function test_new_and_verified_legacy_opening_stock_post_once_to_the_original_branch(): void
     {
         $user = User::factory()->create(['role' => 'admin']);

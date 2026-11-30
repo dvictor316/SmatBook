@@ -145,36 +145,38 @@ class ActiveBranchResolver
         ];
     }
 
+    public function resolveCompanyBranch(int $companyId, ?string $branchId = null): ?array
+    {
+        if ($companyId <= 0) {
+            return null;
+        }
+
+        $branches = $this->branchesFromSetting("branches_json_company_{$companyId}");
+        if (filled($branchId)) {
+            return $branches->firstWhere('id', $branchId);
+        }
+
+        return $branches->firstWhere('is_active', true) ?: $branches->first();
+    }
+
     private function branchesForUser(?Authenticatable $user = null): Collection
     {
         $companyId = $this->resolveCompanyId($user);
 
-        // Never fall back to the generic 'branches_json' key when a company_id is
-        // resolved — that unscoped key could hold another tenant's branches and
-        // cause cross-company data leakage.
-        $keys = $companyId > 0
-            ? ["branches_json_company_{$companyId}"]
-            : ['branches_json'];
+        return $this->branchesFromSetting($companyId > 0 ? "branches_json_company_{$companyId}" : 'branches_json');
+    }
 
-        foreach ($keys as $key) {
-            $raw = Setting::where('key', $key)->value('value');
-            $decoded = json_decode((string) $raw, true);
-
-            if (! is_array($decoded) || $decoded === []) {
-                continue;
-            }
-
-            $branches = collect($decoded)
-                ->map(fn ($branch) => $this->normalizeBranch($branch))
-                ->filter(fn (array $branch) => $branch['id'] !== '' && $branch['name'] !== '')
-                ->pipe(fn (Collection $branches) => collect(BranchDirectory::unique($branches->all())));
-
-            if ($branches->isNotEmpty()) {
-                return $branches;
-            }
+    private function branchesFromSetting(string $key): Collection
+    {
+        $decoded = json_decode((string) Setting::where('key', $key)->value('value'), true);
+        if (!is_array($decoded)) {
+            return collect();
         }
 
-        return collect();
+        return collect($decoded)
+            ->map(fn ($branch) => $this->normalizeBranch($branch))
+            ->filter(fn (array $branch) => $branch['id'] !== '' && $branch['name'] !== '')
+            ->pipe(fn (Collection $branches) => collect(BranchDirectory::unique($branches->all())));
     }
 
     private function resolveCompanyId(?Authenticatable $user = null): int
