@@ -4125,16 +4125,17 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
 /* Let each desktop viewport decide how many complete products and cart lines it can carry. */
 @media (min-width: 721px) {
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
-        grid-template-columns: repeat(auto-fit, minmax(clamp(118px, 10vw, 158px), 1fr)) !important;
-        grid-auto-rows: clamp(124px, 11vw, 156px) !important;
+        grid-template-columns: repeat(auto-fill, 132px) !important;
+        grid-auto-rows: 132px !important;
+        justify-content: start !important;
         gap: clamp(7px, 0.7vw, 11px) !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
-        width: 100% !important;
-        height: 100% !important;
-        min-height: 0 !important;
-        max-height: none !important;
+        width: 132px !important;
+        height: 132px !important;
+        min-height: 132px !important;
+        max-height: 132px !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .cart-wrapper {
