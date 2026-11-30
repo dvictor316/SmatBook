@@ -4012,26 +4012,26 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
-        grid-template-columns: repeat(auto-fill, 124px) !important;
-        grid-auto-rows: 124px !important;
+        grid-template-columns: repeat(auto-fill, 132px) !important;
+        grid-auto-rows: 132px !important;
         gap: 8px !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
-        width: 124px !important;
-        height: 124px !important;
-        min-height: 124px !important;
-        max-height: 124px !important;
+        width: 132px !important;
+        height: 132px !important;
+        min-height: 132px !important;
+        max-height: 132px !important;
         padding: 7px !important;
         gap: 3px !important;
         border-radius: 9px !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card-img {
-        flex-basis: 60px !important;
-        height: 60px !important;
-        min-height: 60px !important;
-        max-height: 60px !important;
+        flex-basis: 58px !important;
+        height: 58px !important;
+        min-height: 58px !important;
+        max-height: 58px !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card-name {
@@ -4045,8 +4045,11 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-product-meta {
         display: grid !important;
         grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: 14px 15px !important;
         gap: 1px !important;
-        min-height: 28px !important;
+        flex: 0 0 30px !important;
+        min-height: 30px !important;
+        max-height: 30px !important;
         line-height: 1 !important;
     }
 
@@ -4058,6 +4061,7 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
         white-space: nowrap !important;
         padding: 2px 4px !important;
         font-size: 8px !important;
+        line-height: 10px !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-product-meta strong {
@@ -4067,7 +4071,7 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
         text-overflow: ellipsis !important;
         white-space: nowrap !important;
         font-size: 10px !important;
-        line-height: 1.05 !important;
+        line-height: 13px !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .summary-panel {
