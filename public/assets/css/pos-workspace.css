@@ -4154,8 +4154,8 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
 
 /* Give the order side a distinct, calmer blue workspace surface. */
 body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
-    background: linear-gradient(180deg, #fff7dc 0%, #f7e7b2 100%) !important;
-    border-color: #dec078 !important;
+    background: linear-gradient(180deg, #fffdf3 0%, #fbf1cf 100%) !important;
+    border-color: #e6cf90 !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card {
@@ -4168,3 +4168,20 @@ body.pos-terminal-workspace #pos-sell-screen .pos-receipt-toolbar {
     background: rgba(240, 246, 255, 0.74) !important;
     border-color: rgba(74, 110, 153, 0.28) !important;
 }
+
+/* Rich category colors keep the browsing bar distinct and easy to scan. */
+body.pos-terminal-workspace #pos-sell-screen .category-pill,
+body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn {
+    color: #ffffff !important;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18) !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .category-pill:not(.active):nth-child(6n + 1) { background: #244f8c !important; border-color: #1d4173 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:not(.active):nth-child(6n + 2) { background: #2f7959 !important; border-color: #256247 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:not(.active):nth-child(6n + 3) { background: #9a6819 !important; border-color: #7e5413 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:not(.active):nth-child(6n + 4) { background: #3c6eaa !important; border-color: #30598a !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:not(.active):nth-child(6n + 5) { background: #72519b !important; border-color: #5d417e !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:not(.active):nth-child(6n + 6) { background: #9a4a50 !important; border-color: #7c3b40 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:not(.active):nth-child(6n + 7) { background: #287d81 !important; border-color: #216568 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill.active,
+body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn { background: #173f77 !important; border-color: #102f5e !important; }
