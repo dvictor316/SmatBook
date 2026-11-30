@@ -20,6 +20,8 @@ use App\Support\InventoryQuantity;
 use App\Support\LedgerService;
 use App\Support\PlanAccess;
 use App\Support\SalesPaymentModeFilter;
+use App\Support\SalesReportingDate;
+use App\Support\SchemaColumnCache;
 use App\Support\ScopesFinancialStatements;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -570,6 +572,7 @@ class ReportController extends Controller
             'rejected',
             'refunded',
             'void',
+            'voided',
         ];
     }
 
@@ -708,16 +711,17 @@ class ReportController extends Controller
 
     private function applyTenantScope($query, string $table)
     {
+        $schema = app(SchemaColumnCache::class);
         // Every user — including super_admin — is scoped to their own company.
         // No role or plan bypasses this. Data must never leak between tenants.
         $companyId = (int) (session('current_tenant_id') ?? optional(Auth::user())->company_id ?? 0);
         $userId = (int) (Auth::id() ?? 0);
 
-        if ($companyId > 0 && Schema::hasColumn($table, 'company_id')) {
+        if ($companyId > 0 && $schema->hasColumn($table, 'company_id')) {
             $query->where("{$table}.company_id", $companyId);
-        } elseif ($userId > 0 && Schema::hasColumn($table, 'user_id')) {
+        } elseif ($userId > 0 && $schema->hasColumn($table, 'user_id')) {
             $query->where("{$table}.user_id", $userId);
-        } elseif ($userId > 0 && Schema::hasColumn($table, 'created_by')) {
+        } elseif ($userId > 0 && $schema->hasColumn($table, 'created_by')) {
             $query->where("{$table}.created_by", $userId);
         }
 
@@ -726,21 +730,20 @@ class ReportController extends Controller
 
     private function applyReportableDocumentScope($query, string $table, array $statusColumns = ['status', 'order_status'])
     {
-        if (Schema::hasColumn($table, 'deleted_at')) {
+        $schema = app(SchemaColumnCache::class);
+        if ($schema->hasColumn($table, 'deleted_at')) {
             $query->whereNull("{$table}.deleted_at");
         }
 
         foreach ($statusColumns as $column) {
-            if (! Schema::hasColumn($table, $column)) {
+            if (! $schema->hasColumn($table, $column)) {
                 continue;
             }
 
             $query->where(function ($statusQuery) use ($table, $column) {
                 $statusQuery->whereNull("{$table}.{$column}")
-                    ->orWhereRaw(
-                        "LOWER(TRIM(COALESCE({$table}.{$column}, ''))) NOT IN (?, ?, ?, ?, ?, ?)",
-                        ['draft', 'cancelled', 'canceled', 'void', 'rejected', 'failed']
-                    );
+                    ->orWhereNotIn(DB::raw("LOWER(TRIM({$table}.{$column}))"),
+                        ['draft', 'cancelled', 'canceled', 'void', 'voided', 'rejected', 'failed']);
             });
         }
 
@@ -2031,125 +2034,89 @@ class ReportController extends Controller
             ]);
         }
 
-        $salesQuery = Sale::query()
-            ->withoutGlobalScope('company_id')
+        $filters = $request->validate([
+            'start_date' => 'nullable|date_format:Y-m-d',
+            'end_date' => 'nullable|date_format:Y-m-d|after_or_equal:start_date',
+        ]);
+        $from = $filters['start_date'] ?? null;
+        $asOf = $filters['end_date'] ?? null;
+        $salesSummary = collect();
+        $invoiceQuery = $this->receivableSales($from, $asOf)
             ->whereNotNull('customer_id')
-            ->where('balance', '>', 0)
-            ->where(function ($query) {
-                $query->whereNull('invoice_no')
-                    ->orWhere('invoice_no', 'not like', 'OPENING-BAL-%');
-            });
+            ->where(fn ($query) => $query->whereNull('invoice_no')->orWhere('invoice_no', 'not like', 'OPENING-BAL-%'))
+            ->when(!$asOf, fn ($query) => $query->where(fn ($balance) => $balance->where('balance', '>', 0)->orWhereNull('balance')));
 
-        if ($request->filled('start_date')) {
-            $salesQuery->whereDate('created_at', '>=', $request->start_date);
-        }
-        if ($request->filled('end_date')) {
-            $salesQuery->whereDate('created_at', '<=', $request->end_date);
-        }
+        $invoiceQuery->chunkById(500, function ($sales) use ($salesSummary, $asOf) {
+            $payments = $this->receivablePayments($sales, $asOf);
+            foreach ($sales as $sale) {
+                $amounts = $this->receivableInvoiceAmounts($sale, $payments->get($sale->id));
+                if ($amounts['balance'] < 0.005) {
+                    continue;
+                }
 
-        $this->applyTenantScope($salesQuery, 'sales');
+                $row = $salesSummary->get($sale->customer_id) ?? (object) [
+                    'customer_id' => $sale->customer_id, 'total_invoiced' => 0.0, 'total_paid' => 0.0,
+                    'total_due' => 0.0, 'invoice_count' => 0, 'first_activity_at' => $sale->report_date,
+                ];
+                $row->total_invoiced += $amounts['total'];
+                $row->total_paid += $amounts['paid'];
+                $row->total_due += $amounts['balance'];
+                $row->invoice_count++;
+                $row->first_activity_at = min($row->first_activity_at, $sale->report_date);
+                $salesSummary->put($sale->customer_id, $row);
+            }
+        });
 
-        $salesSummary = $salesQuery
-            ->selectRaw('customer_id, SUM(total) as total_invoiced, SUM(amount_paid) as total_paid, SUM(balance) as total_due, COUNT(*) as invoice_count, MIN(COALESCE(created_at, order_date)) as first_activity_at')
-            ->groupBy('customer_id')
-            ->get();
-
-        $openingQuery = Customer::query();
-        $this->applyTenantScope($openingQuery, 'customers');
-        $openingCustomers = $openingQuery
-            ->where('balance', '>', 0)
-            ->get()
-            ->keyBy('id');
-
-        $customerMap = Customer::query()
-            ->whereIn('id', $salesSummary->pluck('customer_id')->filter()->merge($openingCustomers->keys())->all())
-            ->tap(fn ($query) => $this->applyTenantScope($query, 'customers'))
-            ->get()
-            ->keyBy('id');
-
-        $openingCustomerIds = $salesSummary->pluck('customer_id')
-            ->filter()
-            ->merge($openingCustomers->keys())
-            ->unique()
-            ->values()
-            ->all();
-        $openingSales = Sale::query()
-            ->withoutGlobalScope('company_id')
-            ->whereIn('customer_id', $openingCustomerIds)
-            ->where('invoice_no', 'like', 'OPENING-BAL-%');
+        $openingSales = Sale::withoutGlobalScopes()->where('invoice_no', 'like', 'OPENING-BAL-%');
         $this->applyTenantScope($openingSales, 'sales');
-        $openingSales = $openingSales->get()->keyBy('customer_id');
-        // Keep the original opening amount separate from the remaining due.
-        foreach ($openingSales as $openingSale) {
-            $paidQuery = Payment::query()->withoutGlobalScope('tenant')->where('sale_id', $openingSale->id);
-            $this->applyTenantScope($paidQuery, 'payments');
-            foreach ($this->ignoredAppliedPaymentStatuses() as $status) {
-                $paidQuery->whereRaw("LOWER(COALESCE(status, '')) <> ?", [$status]);
+        $this->applyReportableDocumentScope($openingSales, 'sales');
+        $openingSales = $openingSales->orderBy('id')->get()->keyBy('customer_id');
+        $openingPayments = $openingSales->chunk(500)->reduce(
+            fn ($payments, $sales) => $payments->union($this->receivablePayments($sales, $asOf)), collect()
+        );
+        $customers = Customer::withoutGlobalScope('tenant')
+            ->where(fn ($query) => $query->where('balance', '>', 0)
+                ->orWhereIntegerInRaw('id', $salesSummary->keys()->merge($openingSales->keys())->filter()->unique()));
+        $this->applyTenantScope($customers, 'customers');
+        $customerMap = $customers->get()->keyBy('id');
+        $branch = $this->getActiveBranchContext();
+        $openingCustomers = $customerMap->filter(function ($customer) use ($asOf, $branch, $openingSales) {
+            $openingSale = $openingSales->get($customer->id);
+            $date = $openingSale?->order_date ?? $openingSale?->created_at ?? $customer->created_at;
+            if ($asOf && $date && Carbon::parse($date)->toDateString() > $asOf) {
+                return false;
             }
-            $openingPaid = (float) $paidQuery->sum('amount');
-            $customer = $customerMap->get($openingSale->customer_id) ?? $openingCustomers->get($openingSale->customer_id);
-            $openingOriginal = max(
-                (float) ($openingSale->total ?? 0),
-                (float) ($openingSale->paid ?? $openingSale->amount_paid ?? 0) + (float) ($openingSale->balance ?? 0),
-                (float) ($customer->balance ?? 0) + $openingPaid
+
+            $id = trim((string) ($openingSale?->branch_id ?? $customer->branch_id));
+            $name = trim((string) ($openingSale?->branch_name ?? $customer->branch_name));
+
+            return $branch['scope'] === 'all' || ($id === '' && $name === '')
+                || ($id !== '' ? $id === $branch['id'] : strcasecmp($name, (string) $branch['name']) === 0);
+        });
+        foreach ($openingSales as $customerId => $openingSale) {
+            $openingCustomer = $openingCustomers->get($customerId);
+            if (!$openingCustomer) {
+                $openingSales->forget($customerId);
+                continue;
+            }
+
+            $payments = $openingPayments->get($openingSale->id);
+            $openingSale->opening_original_amount = max(
+                (float) $openingSale->total,
+                (float) ($openingSale->amount_paid ?? $openingSale->paid) + (float) $openingSale->balance,
+                (float) $openingCustomer->balance + (float) ($payments->total_paid ?? 0)
             );
-            $openingSale->opening_original_amount = $openingOriginal;
-            $openingSale->balance = max(0, round($openingOriginal - $openingPaid, 2));
-        }
-
-
-        // ── Compute actual balance from payments table (so AR matches the statement) ──
-        $arCustomerIds = $salesSummary->pluck('customer_id')->filter()->unique()->all();
-        $actualPaidPerCustomer = [];
-        if (Schema::hasTable('payments') && ! empty($arCustomerIds)) {
-            $arSaleIdMap = Sale::query()
-                ->withoutGlobalScope('company_id')
-                ->whereIn('customer_id', $arCustomerIds)
-                ->where(function ($q) {
-                    $q->whereNull('invoice_no')
-                        ->orWhere('invoice_no', 'not like', 'OPENING-BAL-%');
-                })
-                ->tap(fn ($q) => $this->applyTenantScope($q, 'sales'))
-                ->select('id', 'customer_id')
-                ->get()
-                ->pluck('customer_id', 'id') // [sale_id => customer_id]
-                ->all();
-
-            if (! empty($arSaleIdMap)) {
-                $ignoredStatuses = $this->ignoredAppliedPaymentStatuses();
-                $pQuery = DB::table('payments')
-                    ->whereIn('sale_id', array_keys($arSaleIdMap))
-                    ->select('sale_id', DB::raw('SUM(amount) as paid_sum'))
-                    ->groupBy('sale_id');
-                if (Schema::hasColumn('payments', 'status')) {
-                    foreach ($ignoredStatuses as $s) {
-                        $pQuery->whereRaw('LOWER(COALESCE(status, \'\')) <> ?', [$s]);
-                    }
-                }
-                $this->applyTenantScope($pQuery, 'payments');
-                foreach ($pQuery->get() as $p) {
-                    $cId = $arSaleIdMap[$p->sale_id] ?? null;
-                    if ($cId) {
-                        $actualPaidPerCustomer[$cId] = ($actualPaidPerCustomer[$cId] ?? 0.0) + (float) $p->paid_sum;
-                    }
-                }
-            }
+            $openingSale->balance = max(0, round($openingSale->opening_original_amount - (float) ($payments->paid_as_of ?? 0), 2));
         }
 
         $receivableMap = [];
         foreach ($salesSummary as $row) {
             $customer = $customerMap->get($row->customer_id);
             $openingSale = $openingSales->get($row->customer_id);
-            $openingDue = $openingSale ? (float) ($openingSale->balance ?? 0) : (float) (optional($customer)->balance ?? 0);
-            $openingOriginal = $openingSale ? (float) ($openingSale->opening_original_amount ?? 0) : $openingDue;
-
-            // Use max(stored amount_paid, actual payments-table total) so untracked payments
-            // are never under-counted and the balance matches the customer statement.
-            $storedPaid = (float) $row->total_paid;
-            $actualPaid = isset($actualPaidPerCustomer[$row->customer_id])
-                ? max($storedPaid, (float) $actualPaidPerCustomer[$row->customer_id])
-                : $storedPaid;
-            $totalDue = max(0.0, round((float) $row->total_invoiced - $actualPaid, 2));
+            $openingDue = (float) ($openingSale->balance ?? $openingCustomers->get($row->customer_id)?->balance ?? 0);
+            $openingOriginal = (float) ($openingSale->opening_original_amount ?? $openingDue);
+            $actualPaid = (float) $row->total_paid;
+            $totalDue = (float) $row->total_due;
 
             // Skip customers fully settled (balance+opening both zero)
             if ($totalDue < 0.01 && $openingDue < 0.01) {
@@ -2181,6 +2148,9 @@ class ReportController extends Controller
                 $openingOriginal = $openingSaleForThis
                     ? (float) ($openingSaleForThis->opening_original_amount ?? 0)
                     : $openingDue;
+                if ($openingDue < 0.005) {
+                    continue;
+                }
                 $receivableMap[$customer->id] = [
                     'customer_id' => $customer->id,
                     'customer_name' => $customer->customer_name ?? $customer->name ?? 'Walk-in Customer',
@@ -2580,10 +2550,11 @@ class ReportController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            // Handle database errors (like foreign key constraints)
+            report($e);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Error: '.$e->getMessage(),
+                'message' => 'The payment update could not be completed. Please try again.',
             ], 500);
         }
     }
@@ -3471,7 +3442,7 @@ class ReportController extends Controller
         } catch (\Exception $e) {
             DB::rollback();
 
-            return back()->with('error', 'Error: '.$e->getMessage());
+            throw $e;
         }
     }
 
@@ -3739,7 +3710,7 @@ class ReportController extends Controller
         } catch (\Exception $e) {
             DB::rollback();
 
-            return back()->with('error', 'Error processing return: '.$e->getMessage());
+            throw $e;
         }
     }
 
@@ -4171,8 +4142,14 @@ class ReportController extends Controller
         if (Schema::hasTable('transactions') && Schema::hasTable('accounts')) {
             $journalBaseQuery = DB::table('transactions')
                 ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
-                ->where('transactions.transaction_type', \App\Models\Transaction::TYPE_JOURNAL)
-                ->whereBetween(DB::raw('DATE(transactions.transaction_date)'), [$startDate, $endDate])
+                ->where(function ($journal) {
+                    $journal->where('transactions.transaction_type', Transaction::TYPE_JOURNAL)
+                        ->orWhere(fn ($adjustment) => $adjustment->where('transactions.transaction_type', Transaction::TYPE_ADJUSTMENT)
+                            ->where('transactions.related_type', Product::class)
+                            ->where('transactions.reference', 'like', 'STK-ADJ-%'));
+                })
+                ->where('transactions.transaction_date', '>=', $startDate)
+                ->where('transactions.transaction_date', '<', Carbon::parse($endDate)->addDay()->toDateString())
                 ->where(function ($query) {
                     $query->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['revenue'])
                         ->orWhereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense']);
@@ -4530,31 +4507,112 @@ class ReportController extends Controller
         return view('Reports.Reports.profit-loss-detail', compact('salesRows', 'expenseRows', 'totalIncome', 'totalExpense', 'netProfit', 'from', 'to'));
     }
 
+    private function receivableSales(?string $from, ?string $asOf)
+    {
+        $date = SalesReportingDate::expression();
+        $query = Sale::withoutGlobalScopes()->select('sales.*')->selectRaw("{$date} as report_date");
+        $this->applySalesScope($query, 'sales');
+        $this->applyReportableDocumentScope($query, 'sales');
+        if ($from) {
+            $query->whereRaw("{$date} >= ?", [$from]);
+        }
+        if ($asOf) {
+            $query->whereRaw("{$date} <= ?", [$asOf]);
+        }
+
+        return $query;
+    }
+
+    private function receivablePayments($sales, ?string $asOf)
+    {
+        $schema = app(SchemaColumnCache::class);
+        if ($sales->isEmpty() || !$schema->hasColumn('payments', 'sale_id')) {
+            return collect();
+        }
+
+        $query = DB::table('payments')->whereIntegerInRaw('sale_id', $sales->pluck('id'));
+        $this->applyTenantScope($query, 'payments');
+        if ($schema->hasColumn('payments', 'deleted_at')) {
+            $query->whereNull('payments.deleted_at');
+        }
+
+        if ($schema->hasColumn('payments', 'status')) {
+            $status = "LOWER(TRIM(COALESCE(payments.status, '')))";
+            $query->whereNotIn(DB::raw($status), $this->ignoredAppliedPaymentStatuses())
+                ->where(function ($applied) use ($schema, $status) {
+                    $applied->whereRaw("{$status} <> 'pending'");
+                    if ($schema->hasColumn('payments', 'note')) {
+                        $applied->orWhere('payments.note', 'like', 'Initial POS payment via %');
+                    }
+                    if ($schema->hasTable('transactions')) {
+                        $receipt = DB::table('transactions')->whereColumn('related_id', 'payments.id')
+                            ->where('related_type', Payment::class)->where('transaction_type', Transaction::TYPE_RECEIPT)
+                            ->whereNull('transactions.deleted_at')->where('debit', '>', 0);
+                        $this->applyTenantScope($receipt, 'transactions');
+                        $applied->orWhereExists($receipt);
+                    }
+                });
+        }
+
+        $date = SalesReportingDate::timestampExpression('payments.created_at');
+        $query->select('sale_id')->selectRaw('SUM(amount) as total_paid')->groupBy('sale_id');
+        if ($asOf) {
+            $query->selectRaw("SUM(CASE WHEN {$date} <= ? THEN amount ELSE 0 END) as paid_as_of", [$asOf]);
+        } else {
+            $query->selectRaw('SUM(amount) as paid_as_of');
+        }
+
+        return $query->get()->keyBy('sale_id');
+    }
+
+    private function receivableInvoiceAmounts(Sale $sale, ?object $payments): array
+    {
+        $total = round(max(0, (float) $sale->total), 2);
+        $storedBalance = (float) ($sale->balance ?? ($total - (float) ($sale->amount_paid ?? $sale->paid)));
+        $currentBalance = strtolower((string) $sale->payment_status) === 'paid'
+            ? 0.0
+            : min($storedBalance, $total - (float) ($payments->total_paid ?? 0));
+        $balance = round(min($total, max(0, $currentBalance + (float) ($payments->total_paid ?? 0)
+            - (float) ($payments->paid_as_of ?? 0))), 2);
+
+        return ['total' => $total, 'paid' => round($total - $balance, 2), 'balance' => $balance];
+    }
+
     /** AR: Ageing Detail (per invoice with bucket) */
     public function accountsReceivableAgeingDetail(Request $request)
     {
-        $asOf = $request->input('as_of') ?: now()->toDateString();
-        $dateCol = Schema::hasColumn('sales', 'order_date') ? 'order_date'
-            : (Schema::hasColumn('sales', 'date') ? 'date' : 'created_at');
+        $filters = $request->validate(['as_of' => 'nullable|date_format:Y-m-d']);
+        $asOf = $filters['as_of'] ?? now()->toDateString();
+        $date = Carbon::parse($asOf);
+        $rows = collect();
 
-        $sales = Sale::with('payments')
-            ->where($dateCol, '<=', $asOf.' 23:59:59');
-        $this->applySalesScope($sales, 'sales');
-        $this->applyReportableDocumentScope($sales, 'sales');
-        $sales = $sales->orderByDesc($dateCol)->get();
+        $this->receivableSales(null, $asOf)->chunkById(500, function ($sales) use ($asOf, $date, $rows) {
+            $payments = $this->receivablePayments($sales, $asOf);
+            foreach ($sales as $sale) {
+                $financials = $this->receivableInvoiceAmounts($sale, $payments->get($sale->id));
+                if ($financials['balance'] < 0.005) {
+                    continue;
+                }
 
-        $rows = $sales->map(function ($sale) use ($asOf) {
-            $financials = $this->normalizeInvoiceFinancials($sale);
-            $saleDate = $sale->order_date ?? $sale->date ?? $sale->created_at;
-            $ageDays = max(0, (int) Carbon::parse($saleDate)->diffInDays(Carbon::parse($asOf), false));
-            $bucket = $ageDays <= 30 ? '0–30' : ($ageDays <= 60 ? '31–60' : ($ageDays <= 90 ? '61–90' : '90+'));
-
-            return (object) ['invoice_no' => $sale->invoice_no, 'customer' => $sale->customer_name ?? 'Walk-in', 'sale_date' => $saleDate, 'total' => $financials['total'], 'paid' => $financials['paid'], 'balance' => $financials['balance'], 'age_days' => $ageDays, 'bucket' => $bucket];
-        })->filter(fn ($sale) => $sale->balance > 0.0001)->values();
-
-        $buckets = ['0–30' => 0.0, '31–60' => 0.0, '61–90' => 0.0, '90+' => 0.0];
-        foreach ($rows as $r) {
-            $buckets[$r->bucket] += $r->balance;
+                $saleDate = $sale->report_date;
+                $ageDays = max(0, (int) Carbon::parse($sale->due_date ?? $sale->delivery_date ?? $saleDate)->diffInDays($date, false));
+                $bucket = match (true) {
+                    $ageDays === 0 => 'Current',
+                    $ageDays <= 30 => '1–30',
+                    $ageDays <= 60 => '31–60',
+                    $ageDays <= 90 => '61–90',
+                    default => '91+',
+                };
+                $rows->push((object) ([
+                    'invoice_no' => $sale->invoice_no, 'customer' => $sale->customer_name ?? 'Walk-in',
+                    'sale_date' => $saleDate, 'age_days' => $ageDays, 'bucket' => $bucket,
+                ] + $financials));
+            }
+        });
+        $rows = $rows->sortByDesc('sale_date')->values();
+        $buckets = ['Current' => 0.0, '1–30' => 0.0, '31–60' => 0.0, '61–90' => 0.0, '91+' => 0.0];
+        foreach ($rows as $row) {
+            $buckets[$row->bucket] += $row->balance;
         }
         $totalDue = (float) $rows->sum('balance');
 
@@ -4564,33 +4622,33 @@ class ReportController extends Controller
     /** Open Invoices Report */
     public function openInvoicesReport(Request $request)
     {
-        $from = $request->input('from_date') ?: now()->startOfMonth()->toDateString();
-        $to = $request->input('to_date') ?: now()->toDateString();
-        $dateCol = Schema::hasColumn('sales', 'order_date') ? 'order_date'
-            : (Schema::hasColumn('sales', 'date') ? 'date' : 'created_at');
+        $filters = $request->validate([
+            'from_date' => 'nullable|date_format:Y-m-d',
+            'to_date' => 'nullable|date_format:Y-m-d|after_or_equal:from_date',
+        ]);
+        $from = $filters['from_date'] ?? now()->startOfMonth()->toDateString();
+        $to = $filters['to_date'] ?? now()->toDateString();
+        $openInvoices = collect();
 
-        $query = Sale::with('payments')
-            ->whereBetween($dateCol, [$from.' 00:00:00', $to.' 23:59:59']);
-        $this->applySalesScope($query, 'sales');
-        $this->applyReportableDocumentScope($query, 'sales');
-
-        $openInvoices = $query->orderByDesc($dateCol)->get()
-            ->map(function (Sale $sale) use ($dateCol) {
-                $financials = $this->normalizeInvoiceFinancials($sale);
+        $this->receivableSales($from, $to)->chunkById(500, function ($sales) use ($to, $openInvoices) {
+            $payments = $this->receivablePayments($sales, $to);
+            foreach ($sales as $sale) {
+                $financials = $this->receivableInvoiceAmounts($sale, $payments->get($sale->id));
+                if ($financials['balance'] < 0.005) {
+                    continue;
+                }
                 $sale->setAttribute('total', $financials['total']);
                 $sale->setAttribute('amount_paid', $financials['paid']);
                 $sale->setAttribute('balance', $financials['balance']);
-                $sale->setAttribute('payment_status', $financials['status']);
-                $sale->setAttribute('sale_date', $sale->{$dateCol} ?? $sale->created_at);
-
-                return $sale;
-            })
-            ->filter(fn (Sale $sale) => (float) $sale->balance > 0.0001)
-            ->values();
+                $sale->setAttribute('payment_status', $financials['paid'] > 0 ? 'partial' : 'unpaid');
+                $sale->setAttribute('sale_date', $sale->report_date);
+                $openInvoices->push($sale);
+            }
+        });
 
         $totalOpen = (float) $openInvoices->sum('balance');
         $totalCount = $openInvoices->count();
-        $invoices = $this->paginateCollection($openInvoices, 25, 'page', $request);
+        $invoices = $this->paginateCollection($openInvoices->sortByDesc('sale_date')->values(), 25, 'page', $request);
 
         return view('Reports.Reports.open-invoices-report', compact('invoices', 'totalOpen', 'totalCount', 'from', 'to'));
     }

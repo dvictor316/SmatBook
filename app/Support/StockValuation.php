@@ -29,7 +29,7 @@ class StockValuation
             ->map(fn (string $column) => "NULLIF(products.{$column}, 0)")
             ->values()
             ->all();
-        $costExpression = 'COALESCE(' . implode(', ', [...$costColumns, '0']) . ')';
+        $costExpression = $costColumns ? 'COALESCE(' . implode(', ', [...$costColumns, '0']) . ')' : '0';
         $quantityExpression = "COALESCE({$stockExpression}, 0)";
 
         $query = DB::table('products')->select('products.*');
@@ -42,35 +42,38 @@ class StockValuation
             $query->whereNull('products.deleted_at');
         }
 
-        if ($hasBranchStocks && ($branch['scope'] ?? 'branch') === 'all') {
-            $branchTotals = DB::table('product_branch_stocks')
-                ->select('product_id')
-                ->selectRaw('SUM(COALESCE(quantity, 0)) as quantity')
-                ->groupBy('product_id');
-            $query->leftJoinSub($branchTotals, 'branch_totals', 'branch_totals.product_id', '=', 'products.id');
-            $quantityExpression = "COALESCE(branch_totals.quantity, {$stockExpression}, 0)";
-        } elseif ($hasBranchStocks && (!empty($branch['id']) || !empty($branch['name']))) {
+        $bindings = [];
+        if ($hasBranchStocks) {
             $branchId = (string) ($branch['id'] ?? '');
             $branchName = (string) ($branch['name'] ?? '');
-            $hasBranchId = Schema::hasColumn('product_branch_stocks', 'branch_id');
-            $hasBranchName = Schema::hasColumn('product_branch_stocks', 'branch_name');
-
-            if (($branchId !== '' && $hasBranchId) || ($branchName !== '' && $hasBranchName)) {
-                $query->leftJoin('product_branch_stocks', function ($join) use ($branchId, $branchName, $hasBranchId) {
-                    $join->on('product_branch_stocks.product_id', '=', 'products.id');
-                    if ($branchId !== '' && $hasBranchId) {
-                        $join->where('product_branch_stocks.branch_id', $branchId);
-                    } else {
-                        $join->where('product_branch_stocks.branch_name', $branchName);
-                    }
-                });
-                $quantityExpression = "COALESCE(product_branch_stocks.quantity, {$stockExpression}, 0)";
+            $branchColumn = match (true) {
+                ($branch['scope'] ?? 'branch') === 'all' => null,
+                $branchId !== '' && Schema::hasColumn('product_branch_stocks', 'branch_id') => 'branch_id',
+                $branchName !== '' && Schema::hasColumn('product_branch_stocks', 'branch_name') => 'branch_name',
+                default => null,
+            };
+            $branchTotals = DB::table('product_branch_stocks')
+                ->when($companyId > 0 && Schema::hasColumn('product_branch_stocks', 'company_id'),
+                    fn ($stocks) => $stocks->where(fn ($owner) => $owner->where('company_id', $companyId)->orWhereNull('company_id')))
+                ->select('product_id')
+                ->groupBy('product_id');
+            if ($branchColumn) {
+                $branchValue = $branchColumn === 'branch_id' ? $branchId : $branchName;
+                $branchTotals->selectRaw("SUM(CASE WHEN {$branchColumn} = ? THEN COALESCE(quantity, 0) ELSE 0 END) as quantity", [$branchValue]);
+                if (Schema::hasColumn('products', $branchColumn)) {
+                    $stockExpression = "CASE WHEN products.{$branchColumn} IS NULL OR products.{$branchColumn} = '' OR products.{$branchColumn} = ? THEN {$stockExpression} ELSE 0 END";
+                    $bindings[] = $branchValue;
+                }
+            } else {
+                $branchTotals->selectRaw('SUM(COALESCE(quantity, 0)) as quantity');
             }
+            $query->leftJoinSub($branchTotals, 'branch_totals', 'branch_totals.product_id', '=', 'products.id');
+            $quantityExpression = "COALESCE(branch_totals.quantity, {$stockExpression}, 0)";
         }
 
         return $query
-            ->selectRaw("{$quantityExpression} as qty, {$costExpression} as unit_cost, ({$quantityExpression}) * ({$costExpression}) as total_value")
-            ->whereRaw("{$quantityExpression} > 0");
+            ->selectRaw("{$quantityExpression} as qty, {$costExpression} as unit_cost, ({$quantityExpression}) * ({$costExpression}) as total_value", [...$bindings, ...$bindings])
+            ->whereRaw("{$quantityExpression} > 0", $bindings);
     }
 
     public function summary(?Builder $query): array

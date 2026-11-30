@@ -642,6 +642,34 @@ class LedgerService
         });
     }
 
+    public static function postInventoryCountAdjustment(Product $product, float $quantityChange, int $historyId, array $branch): void
+    {
+        $companyId = (int) ($product->company_id ?? session('current_tenant_id') ?? Auth::user()?->company_id);
+        $amount = round(abs($quantityChange) * (float) $product->purchase_price, 2);
+        if (!self::isReady() || $companyId <= 0 || $amount <= 0) {
+            return;
+        }
+
+        self::$currentCompanyId = $companyId;
+        $inventory = self::resolveAccount('Inventory', 'Asset', ['inventory', 'stock'], 'AUTO-AST-INV');
+        $adjustments = self::resolveAccount('Inventory Adjustments', 'Expense', [], 'AUTO-EXP-INV-ADJ');
+        self::postDoubleEntry(
+            debitAccountId: $quantityChange > 0 ? $inventory->id : $adjustments->id,
+            creditAccountId: $quantityChange > 0 ? $adjustments->id : $inventory->id,
+            amount: $amount,
+            date: self::resolveDate(null),
+            reference: 'STK-ADJ-'.$historyId,
+            description: 'Stock count adjustment: '.$product->name,
+            transactionType: Transaction::TYPE_ADJUSTMENT,
+            relatedId: $product->id,
+            relatedType: Product::class,
+            userId: Auth::id(),
+            branchId: $branch['id'] ?? null,
+            branchName: $branch['name'] ?? null,
+            companyId: $companyId
+        );
+    }
+
     public static function backfillSupplierPaymentLedgerEntries(
         ?int $companyId = null,
         ?int $userId = null,

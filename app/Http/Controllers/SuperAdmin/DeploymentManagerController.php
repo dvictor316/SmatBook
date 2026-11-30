@@ -94,7 +94,7 @@ class DeploymentManagerController extends Controller
     private function deploymentRoleOptions(): array
     {
         if (Schema::hasTable('roles')) {
-            $roles = Role::query()
+            $roles = Role::inWorkspace(null)
                 ->orderBy('name')
                 ->pluck('name')
                 ->filter()

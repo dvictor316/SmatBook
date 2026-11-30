@@ -211,19 +211,19 @@ class User extends Authenticatable
             if ($this->relationLoaded($relation)) {
                 $role = $this->getRelation($relation);
                 if ($role instanceof Role && (int) $role->id === (int) $this->role_id) {
-                    return $role;
+                    return $role->isAvailableTo((int) $this->company_id) ? $role : null;
                 }
             }
         }
         $role = $this->roleModel()->first();
         $this->setRelation('roleModel', $role);
-        return $role;
+        return $role?->isAvailableTo((int) $this->company_id) ? $role : null;
     }
 
     protected function roleDisplayName(): Attribute
     {
         return Attribute::make(get: fn () => $this->assignedRole()?->name
-            ?? RoleNames::find($this->attributes['role'] ?? null)?->name
+            ?? RoleNames::find($this->attributes['role'] ?? null, (int) $this->company_id)?->name
             ?? Str::title(str_replace('_', ' ', (string) ($this->attributes['role'] ?? 'User'))));
     }
 
@@ -383,7 +383,7 @@ class User extends Authenticatable
         }
 
 
-        $role ??= RoleNames::find($this->attributes['role'] ?? null);
+        $role ??= RoleNames::find($this->attributes['role'] ?? null, (int) $this->company_id);
 
         return $role && $role->permissions()->whereRaw('LOWER(name) = ?', [$permissionName])->exists();
     }

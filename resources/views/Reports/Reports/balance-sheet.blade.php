@@ -666,6 +666,19 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
     {{-- ─── Report Page ─────────────────────────────────────────── --}}
     <div class="bs-page">
 
+        @if(($inventoryLedgerBalance ?? 0) < -0.005 || (isset($inventoryStockValue) && abs($inventoryLedgerBalance - $inventoryStockValue) >= 0.01))
+            <div class="alert alert-warning no-print mb-3">
+                <div class="fw-semibold mb-1">Inventory reconciliation needed</div>
+                <div>Posted inventory {{ $fmt($inventoryLedgerBalance) }}
+                    @isset($inventoryStockValue)
+                        · Stock on hand at recorded unit cost {{ $fmt($inventoryStockValue) }}
+                        · Difference {{ $fmt(abs($inventoryLedgerBalance - $inventoryStockValue)) }}
+                    @endisset
+                </div>
+                <a href="{{ route('reports.stock-valuation') }}">View current stock valuation</a>
+            </div>
+        @endif
+
         @if(abs(($ledgerDifference ?? 0)) >= 0.01)
             <div class="alert alert-danger no-print mb-3">
                 <div class="fw-semibold mb-1">Ledger imbalance detected</div>

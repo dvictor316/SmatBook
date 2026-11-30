@@ -4,7 +4,7 @@
     $currencyCode   = $geoCurrency       ?? \App\Support\GeoCurrency::currentCurrency();
     $currencyLocale = $geoCurrencyLocale ?? \App\Support\GeoCurrency::currentLocale();
     $fmt = fn($n) => \App\Support\GeoCurrency::format((float)$n, 'NGN', $currencyCode, $currencyLocale);
-    $bucketColors = ['0–30'=>'#22c55e','31–60'=>'#f59e0b','61–90'=>'#f97316','90+'=>'#ef4444'];
+    $bucketColors = ['Current'=>'#22c55e','1–30'=>'#65a30d','31–60'=>'#f59e0b','61–90'=>'#f97316','91+'=>'#ef4444'];
 @endphp
 <style>
 .ar-badge{display:inline-block;font-size:.6rem;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;}
@@ -48,7 +48,7 @@
         @foreach($buckets as $label => $amount)
         @php $color = $bucketColors[$label] ?? '#94a3b8'; @endphp
         <div class="ar-bucket-card" style="background:{{ $color }}15;border-color:{{ $color }}40;">
-            <div class="ar-bucket-label" style="color:{{ $color }}">{{ $label }} days</div>
+            <div class="ar-bucket-label" style="color:{{ $color }}">{{ $label }}{{ $label === 'Current' ? '' : ' days' }}</div>
             <div class="ar-bucket-val" style="color:{{ $color }}">{{ $fmt($amount) }}</div>
         </div>
         @endforeach

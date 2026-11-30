@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\RoleNames;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -15,11 +17,30 @@ class Role extends Model
     protected $table = 'roles'; 
 
     protected $fillable = [
+        'company_id',
         'name', 
         'description', 
         'role_group', 
         'is_system_role'
     ];
+
+    public function scopeInWorkspace(Builder $query, ?int $companyId): Builder
+    {
+        if (!$companyId) {
+            return $query->whereNull('company_id');
+        }
+
+        return $query->where(fn (Builder $roles) => $roles->where('company_id', $companyId)
+            ->orWhere(fn (Builder $shared) => $shared->whereNull('company_id')
+                ->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(name))'), RoleNames::builtInAliases())));
+    }
+
+    public function isAvailableTo(?int $companyId): bool
+    {
+        return $this->company_id === null
+            ? !$companyId || RoleNames::isBuiltIn($this->name)
+            : (int) $this->company_id === $companyId;
+    }
 
     /**
      * Relationship: A role can be assigned to many users

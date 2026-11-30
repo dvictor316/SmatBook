@@ -7,6 +7,7 @@ use App\Models\Role;
 use App\Models\Permission;
 use App\Support\RoleNames;
 use App\Support\DefaultRolePermissions;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
@@ -25,9 +26,7 @@ class RoleController extends Controller
      */
     public function index()
     {
-        $this->ensurePermissionCatalog();
-
-        $roles = Role::withCount('permissions')
+        $roles = $this->workspaceRoles()->withCount('permissions')
             ->orderBy('name', 'asc')
             ->get();
 
@@ -40,7 +39,7 @@ class RoleController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:255|unique:roles,name',
+            'name' => ['required', 'string', 'max:191', $this->uniqueRoleName()],
             'description' => 'nullable|string|max:1000',
             'role_group' => 'nullable|string|max:191',
         ]);
@@ -48,7 +47,8 @@ class RoleController extends Controller
         $this->validateRoleName((string) $request->name);
         $roleName = Str::title(trim($request->name));
 
-        $role = Role::create([
+        $role = $this->workspaceRoles()->create([
+            'company_id' => $this->companyId(),
             'name' => $roleName,
             'description' => $request->description,
             'role_group' => $request->role_group ?: 'Staff',
@@ -89,7 +89,7 @@ class RoleController extends Controller
 
         foreach ($defaultRoles as $role) {
             $roleModel = Role::firstOrCreate(
-                ['name' => $role['name']],
+                ['name' => $role['name'], 'company_id' => $this->companyId()],
                 ['description' => $role['desc'], 'role_group' => $role['group'], 'is_system_role' => true]
             );
 
@@ -111,13 +111,13 @@ class RoleController extends Controller
      */
     public function update(Request $request, $id)
     {
+        $role = $this->workspaceRoles()->findOrFail($id);
         $request->validate([
-            'name' => 'required|string|max:191|unique:roles,name,' . $id,
+            'name' => ['required', 'string', 'max:191', $this->uniqueRoleName()->ignore($role->id)],
             'description' => 'nullable|string|max:1000',
             'role_group' => 'nullable|string|max:191',
         ]);
 
-        $role = Role::findOrFail($id);
         $oldName = $role->name;
         $newName = Str::title(trim($request->name));
         $this->validateRoleName($newName, (int) $role->id);
@@ -131,7 +131,7 @@ class RoleController extends Controller
                 'description' => $request->description,
                 'role_group' => $request->role_group ?: ($role->role_group ?? 'Staff'),
             ]);
-            DB::table('users')->where(function ($query) use ($role, $oldName) {
+            $this->workspaceUsers()->where(function ($query) use ($role, $oldName) {
                 $query->where('role_id', $role->id)->orWhere(function ($legacy) use ($oldName) {
                     $legacy->whereNull('role_id')->whereIn(DB::raw('LOWER(TRIM(role))'), RoleNames::aliases($oldName));
                 });
@@ -146,7 +146,7 @@ class RoleController extends Controller
      */
     public function destroy($id)
     {
-        $role = Role::findOrFail($id);
+        $role = $this->workspaceRoles()->findOrFail($id);
         
         // Safety check: Protect core administrative roles
         $protectedRoles = ['super_admin', 'administrator', 'state_manager', 'agent'];
@@ -154,10 +154,11 @@ class RoleController extends Controller
             return redirect()->back()->with('error', 'Cannot delete core system roles');
         }
 
-        $assigned = DB::table('users')->where('role_id', $role->id)
-            ->orWhere(function ($legacy) use ($role) {
+        $assigned = $this->workspaceUsers()->where(function ($users) use ($role) {
+            $users->where('role_id', $role->id)->orWhere(function ($legacy) use ($role) {
                 $legacy->whereNull('role_id')->whereIn(DB::raw('LOWER(TRIM(role))'), RoleNames::aliases($role->name));
-            })->exists();
+            });
+        })->exists();
         if ($assigned) {
             return back()->with('error', 'This role is assigned to staff. Reassign those users before deleting it.');
         }
@@ -174,9 +175,8 @@ class RoleController extends Controller
      */
     public function showPermissions($id)
     {
+        $role = $this->workspaceRoles()->findOrFail($id);
         $this->ensurePermissionCatalog();
-
-        $role = Role::findOrFail($id);
         $groupedPermissions = $this->permissionGroups();
         $assignedPermissions = $role->permissions()->pluck('permissions.name')->all();
 
@@ -189,14 +189,13 @@ class RoleController extends Controller
     public function updatePermissions(Request $request)
     {
         $validated = $request->validate([
-            'role_id'     => 'required|exists:roles,id',
+            'role_id'     => 'required|integer',
             'permissions' => 'nullable|array',
             'perm_radio'  => 'nullable|array',
         ]);
 
+        $role = $this->workspaceRoles()->findOrFail($validated['role_id']);
         $this->ensurePermissionCatalog();
-
-        $role = Role::findOrFail($validated['role_id']);
 
         // Flatten checkbox permissions
         $selectedNames = $this->flattenPermissionPayload((array) ($validated['permissions'] ?? []));
@@ -248,27 +247,54 @@ class RoleController extends Controller
         if (RoleNames::key($name) === 'super_admin' && !auth()->user()?->isSuperAdmin()) {
             abort(403, 'Only a super admin can manage the super admin role.');
         }
-        $duplicate = Role::query()->when($exceptId, fn ($query) => $query->whereKeyNot($exceptId))->get()
+        $duplicate = $this->workspaceRoles()->when($exceptId, fn ($query) => $query->whereKeyNot($exceptId))->get()
             ->contains(fn ($role) => RoleNames::key($role->name) === RoleNames::key($name));
         if ($duplicate) {
             throw ValidationException::withMessages(['name' => 'A role with this name or alias already exists.']);
         }
     }
 
+    private function companyId(): int
+    {
+        $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id);
+        abort_unless($companyId > 0, 403, 'Select a business workspace to manage its roles.');
+
+        return $companyId;
+    }
+
+    private function workspaceRoles()
+    {
+        return Role::where('company_id', $this->companyId());
+    }
+
+    private function workspaceUsers()
+    {
+        return DB::table('users')->where('company_id', $this->companyId());
+    }
+
+    private function uniqueRoleName()
+    {
+        return Rule::unique('roles', 'name')->where('company_id', $this->companyId());
+    }
+
     private function ensurePermissionCatalog(): void
     {
-        if (!Schema::hasTable('permissions')) {
-            return;
-        }
-
+        $catalog = [];
         foreach ($this->permissionMatrix() as $module => $subModules) {
             foreach ($subModules as $subModule => $actions) {
                 foreach ($actions as $action) {
-                    Permission::firstOrCreate([
-                        'name' => $this->permissionName($module, $subModule, $action),
-                    ]);
+                    $catalog[] = $this->permissionName($module, $subModule, $action);
                 }
             }
+        }
+
+        $missing = array_diff($catalog, Permission::query()->pluck('name')->all());
+        if ($missing) {
+            $now = now();
+            Permission::query()->insertOrIgnore(array_map(
+                fn ($name) => ['name' => $name, 'created_at' => $now, 'updated_at' => $now],
+                array_values($missing)
+            ));
         }
     }
 

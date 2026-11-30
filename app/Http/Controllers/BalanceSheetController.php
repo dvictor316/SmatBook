@@ -105,6 +105,9 @@ class BalanceSheetController extends Controller
         $name = strtolower(trim((string) ($account->name ?? '')));
         $subType = strtolower(trim((string) ($account->sub_type ?? '')));
 
+        if ($subType === 'inventory') {
+            return ['section' => 'current', 'group' => 'Inventory', 'display' => (string) ($account->name ?? 'Inventory')];
+        }
         if (str_contains($name, 'accumulated depreciation') || str_contains($subType, 'accumulated depreciation')) {
             return ['section' => 'fixed', 'group' => 'Accumulated Depreciation', 'display' => (string) ($account->name ?? 'Accumulated Depreciation')];
         }
@@ -217,8 +220,8 @@ class BalanceSheetController extends Controller
         $query = Transaction::withoutGlobalScopes()
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->whereNull('transactions.deleted_at')
-            ->whereDate('transactions.transaction_date', '>=', $fromDate->toDateString())
-            ->whereDate('transactions.transaction_date', '<=', $toDate->toDateString());
+            ->where('transactions.transaction_date', '>=', $fromDate->toDateString())
+            ->where('transactions.transaction_date', '<', $toDate->copy()->addDay()->toDateString());
 
         $this->applyTransactionScope($query, $request);
 
@@ -674,49 +677,32 @@ class BalanceSheetController extends Controller
         }
 
         // 1. Get all accounts with sums up to the report date (branch-safe)
-        $txnTotalsQuery = Transaction::withoutGlobalScopes()
-            ->selectRaw('transactions.account_id, SUM(transactions.debit) as total_debit, SUM(transactions.credit) as total_credit')
+        $ledger = Transaction::withoutGlobalScopes()
             ->whereNull('transactions.deleted_at')
-            ->whereDate('transactions.transaction_date', '<=', $reportDate->toDateString())
+            ->where('transactions.transaction_date', '<', $reportDate->copy()->addDay()->toDateString())
             ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
                 $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
             });
-        $this->applyTransactionScope($txnTotalsQuery, $request);
+        $this->applyTransactionScope($ledger, $request);
 
-        $txnTotals = $txnTotalsQuery
+        $txnTotals = (clone $ledger)
+            ->selectRaw('transactions.account_id, SUM(transactions.debit) as total_debit, SUM(transactions.credit) as total_credit')
             ->groupBy('transactions.account_id')
             ->get()
             ->keyBy('account_id');
+        $ledgerDebits = (float) $txnTotals->sum('total_debit');
+        $ledgerCredits = (float) $txnTotals->sum('total_credit');
+        $ledgerDifference = round($ledgerDebits - $ledgerCredits, 2);
 
-        $ledgerTotalsQuery = Transaction::withoutGlobalScopes()
-            ->selectRaw('SUM(transactions.debit) as total_debit, SUM(transactions.credit) as total_credit')
-            ->whereNull('transactions.deleted_at')
-            ->whereDate('transactions.transaction_date', '<=', $reportDate->toDateString())
-            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
-                $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
-            });
-        $this->applyTransactionScope($ledgerTotalsQuery, $request);
-
-        $ledgerTotals = $ledgerTotalsQuery->first();
-        $ledgerDebits = (float) ($ledgerTotals->total_debit ?? 0);
-        $ledgerCredits = (float) ($ledgerTotals->total_credit ?? 0);
-        $ledgerDifference = $ledgerDebits - $ledgerCredits;
-
-        $imbalancedEntriesQuery = Transaction::withoutGlobalScopes()
-            ->selectRaw('MIN(transactions.id) as transaction_id, transactions.related_type, transactions.related_id, transactions.transaction_type, transactions.reference, MIN(transactions.description) as description, SUM(transactions.debit) as total_debit, SUM(transactions.credit) as total_credit')
-            ->whereNull('transactions.deleted_at')
-            ->whereDate('transactions.transaction_date', '<=', $reportDate->toDateString())
-            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
-                $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
-            });
-        $this->applyTransactionScope($imbalancedEntriesQuery, $request);
-
-        $imbalancedEntries = $imbalancedEntriesQuery
-            ->groupBy('transactions.related_type', 'transactions.related_id', 'transactions.transaction_type', 'transactions.reference')
-            ->havingRaw('ABS(SUM(transactions.debit) - SUM(transactions.credit)) > 0.01')
-            ->orderByRaw('ABS(SUM(transactions.debit) - SUM(transactions.credit)) DESC')
-            ->limit(10)
-            ->get();
+        $imbalancedEntries = abs($ledgerDifference) >= 0.01
+            ? (clone $ledger)
+                ->selectRaw('MIN(transactions.id) as transaction_id, transactions.related_type, transactions.related_id, transactions.transaction_type, transactions.reference, MIN(transactions.description) as description, SUM(transactions.debit) as total_debit, SUM(transactions.credit) as total_credit')
+                ->groupBy('transactions.related_type', 'transactions.related_id', 'transactions.transaction_type', 'transactions.reference')
+                ->havingRaw('ABS(SUM(transactions.debit) - SUM(transactions.credit)) > 0.01')
+                ->orderByRaw('ABS(SUM(transactions.debit) - SUM(transactions.credit)) DESC')
+                ->limit(10)
+                ->get()
+            : collect();
 
         $unpostedOpeningAccounts = $this->unpostedAccountOpenings($request, $reportDate, $activeBranch);
         $accountIds = $txnTotals->keys()->all();
@@ -747,6 +733,9 @@ class BalanceSheetController extends Controller
             $account->total_credit = (float) ($totals->total_credit ?? 0);
             return $account;
         });
+
+        $classifiedLedgerDr = round($accounts->sum('total_debit'), 2);
+        $classifiedLedgerCr = round($accounts->sum('total_credit'), 2);
 
         // 2. Transform balances based strictly on posted ledger movement
         $accounts = $accounts->transform(function ($account) {
@@ -875,8 +864,6 @@ class BalanceSheetController extends Controller
         // Transactions whose account_id refers to a NULL account (data integrity issue)
         // can't be resolved by including soft-deleted accounts. Compute residual gap
         // between the ledger total and the sum of all fetched account totals.
-        $classifiedLedgerDr  = round($accounts->sum('total_debit'),  2);
-        $classifiedLedgerCr  = round($accounts->sum('total_credit'), 2);
         $orphanedLedgerDr    = round($ledgerDebits  - $classifiedLedgerDr, 2);
         $orphanedLedgerCr    = round($ledgerCredits - $classifiedLedgerCr, 2);
         $orphanedLedgerGap   = round($orphanedLedgerDr - $orphanedLedgerCr, 2);
@@ -923,7 +910,19 @@ class BalanceSheetController extends Controller
         }
 
         $reserveSuspenseDiagnostics = $this->reserveAndSuspenseDiagnostics($request, $reportDate, $activeBranch);
-        $openingBalanceValidation = $this->openingBalanceValidationReport($request, $reportDate, $activeBranch);
+        $inventoryLedgerBalance = round($currentAssets->where('_bs_group', 'Inventory')->sum('balance'), 2);
+        $inventoryStockValue = null;
+        if ($reportDate->isToday()) {
+            $valuation = app(\App\Support\StockValuation::class);
+            $valuationQuery = $valuation->rowsQuery(
+                (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0),
+                (int) ($request->user()?->id ?? 0),
+                $activeBranch
+            );
+            if ($valuationQuery) {
+                $inventoryStockValue = round($valuation->summary($valuationQuery)['value'], 2);
+            }
+        }
         $openingBalanceAudit = $this->branchOpeningBalanceAudit($request, $reportDate, $activeBranch);
 
         // 7. Map variables to match your Blade @foreach calls exactly
@@ -977,7 +976,8 @@ class BalanceSheetController extends Controller
             'reconciliationReserveThreshold',
             'reconciliationReserveNeedsReview',
             'reserveSuspenseDiagnostics',
-            'openingBalanceValidation',
+            'inventoryLedgerBalance',
+            'inventoryStockValue',
             'geoCurrency',
             'geoCurrencyLocale',
             'unplacedAccounts',
@@ -1197,7 +1197,7 @@ class BalanceSheetController extends Controller
         $txnQuery = Transaction::withoutGlobalScopes()
             ->selectRaw('account_id, SUM(debit) as total_debit, SUM(credit) as total_credit')
             ->whereNull('deleted_at')
-            ->whereDate('transaction_date', '<=', $date->toDateString())
+            ->where('transaction_date', '<', $date->copy()->addDay()->toDateString())
             ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($q) use ($activeBranch) {
                 $this->applyLegacyOpeningBalanceBranchScope($q, $activeBranch);
             });
@@ -1359,149 +1359,6 @@ class BalanceSheetController extends Controller
         }
 
         return $query->get();
-    }
-
-    private function openingBalanceValidationReport(Request $request, Carbon $reportDate, array $activeBranch): array
-    {
-        $customerPostedRows = collect();
-        $supplierPostedRows = collect();
-
-        if (Schema::hasTable('transactions')) {
-            $customerPostedQuery = Transaction::withoutGlobalScopes()
-                ->selectRaw('reference, related_id, COUNT(*) as entry_count, SUM(debit) as total_debit, SUM(credit) as total_credit')
-                ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)
-                ->where('reference', 'like', 'CUST-OB-%')
-                ->whereDate('transaction_date', '<=', $reportDate->toDateString())
-                ->groupBy('reference', 'related_id');
-            $this->applyTransactionScope($customerPostedQuery, $request);
-            $this->applyBranchScopeToTransactionsQuery($customerPostedQuery, $activeBranch);
-            $customerPostedRows = $customerPostedQuery->get();
-
-            $supplierPostedQuery = Transaction::withoutGlobalScopes()
-                ->selectRaw('reference, related_id, COUNT(*) as entry_count, SUM(debit) as total_debit, SUM(credit) as total_credit')
-                ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)
-                ->where('reference', 'like', 'SUPP-OB-%')
-                ->whereDate('transaction_date', '<=', $reportDate->toDateString())
-                ->groupBy('reference', 'related_id');
-            $this->applyTransactionScope($supplierPostedQuery, $request);
-            $this->applyBranchScopeToTransactionsQuery($supplierPostedQuery, $activeBranch);
-            $supplierPostedRows = $supplierPostedQuery->get();
-        }
-
-        return [
-            'unposted_supplier_opening_balance' => round($this->getUnpostedSupplierOpeningBalanceSum($request, $reportDate, $activeBranch), 2),
-            'legacy_inventory_bridge' => round($this->getLegacyInventoryBridgeAmount($request, $reportDate, collect(), $activeBranch), 2),
-            'duplicate_customer_refs' => $customerPostedRows->filter(fn ($row) => (int) ($row->entry_count ?? 0) > 2)->values(),
-            'duplicate_supplier_refs' => $supplierPostedRows->filter(fn ($row) => (int) ($row->entry_count ?? 0) > 2)->values(),
-            'imbalanced_customer_refs' => $customerPostedRows->filter(fn ($row) => abs((float) ($row->total_debit ?? 0) - (float) ($row->total_credit ?? 0)) >= 0.01)->values(),
-            'imbalanced_supplier_refs' => $supplierPostedRows->filter(fn ($row) => abs((float) ($row->total_debit ?? 0) - (float) ($row->total_credit ?? 0)) >= 0.01)->values(),
-        ];
-    }
-
-    private function getUnpostedSupplierOpeningBalanceSum(Request $request, $reportDate, array $activeBranch = []): float
-    {
-        if (!Schema::hasTable('suppliers') || !Schema::hasColumn('suppliers', 'opening_balance')) {
-            return 0.0;
-        }
-
-        $companyId  = (int) ($request->user()?->company_id ?? session('current_tenant_id') ?? 0);
-        $userId     = (int) ($request->user()?->id ?? 0);
-        $branchId   = trim((string) ($activeBranch['id']   ?? ''));
-        $branchName = trim((string) ($activeBranch['name'] ?? ''));
-        $isAllBranches = ($activeBranch['scope'] ?? 'branch') === 'all';
-
-        $postedSupplierIds = [];
-        if (Schema::hasTable('transactions') && Schema::hasColumn('transactions', 'reference')) {
-            $postedQuery = Transaction::withoutGlobalScopes()
-                ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)
-                ->where('reference', 'like', 'SUPP-OB-%')
-                ->where('credit', '>', 0);
-            if ($companyId > 0 && Schema::hasColumn('transactions', 'company_id')) {
-                $postedQuery->where('company_id', $companyId);
-            } elseif ($userId > 0 && Schema::hasColumn('transactions', 'user_id')) {
-                $postedQuery->where('user_id', $userId);
-            }
-            $postedSupplierIds = $postedQuery->distinct()->pluck('related_id')->filter()->map(fn ($v) => (int) $v)->all();
-        }
-
-        $supplierQuery = DB::table('suppliers')->where('opening_balance', '>', 0);
-        if (Schema::hasColumn('suppliers', 'opening_balance_date')) {
-            $supplierQuery->where(function ($q) use ($reportDate) {
-                $q->whereNull('opening_balance_date')
-                    ->orWhere('opening_balance_date', '<=', $reportDate->toDateString());
-            });
-        }
-        if ($companyId > 0 && Schema::hasColumn('suppliers', 'company_id')) {
-            $supplierQuery->where('company_id', $companyId);
-        } elseif ($userId > 0 && Schema::hasColumn('suppliers', 'user_id')) {
-            $supplierQuery->where('user_id', $userId);
-        }
-
-        // Branch scope: filter by branch_id/branch_name if suppliers table supports it.
-        if (!$isAllBranches && ($branchId !== '' || $branchName !== '') && Schema::hasColumn('suppliers', 'branch_id')) {
-            $this->applyExactBranchScope($supplierQuery, $branchId, Schema::hasColumn('suppliers', 'branch_name') ? $branchName : '', 'branch_id', 'branch_name');
-        }
-
-        if (!empty($postedSupplierIds)) {
-            $supplierQuery->whereNotIn('id', $postedSupplierIds);
-        }
-
-        return (float) $supplierQuery->sum('opening_balance');
-    }
-
-    private function getLegacyInventoryBridgeAmount(Request $request, $reportDate, $accounts, array $activeBranch = []): float
-    {
-        if (!Schema::hasTable('products') || !Schema::hasColumn('products', 'stock')) {
-            return 0.0;
-        }
-
-        $priceColumn = Schema::hasColumn('products', 'purchase_price')
-            ? 'purchase_price'
-            : (Schema::hasColumn('products', 'price') ? 'price' : null);
-        if ($priceColumn === null) {
-            return 0.0;
-        }
-
-        $companyId  = (int) ($request->user()?->company_id ?? session('current_tenant_id') ?? 0);
-        $userId     = (int) ($request->user()?->id ?? 0);
-        $branchId   = trim((string) ($activeBranch['id']   ?? ''));
-        $branchName = trim((string) ($activeBranch['name'] ?? ''));
-        $isAllBranches = ($activeBranch['scope'] ?? 'branch') === 'all';
-        $productQuery = DB::table('products')
-            ->where('stock', '>', 0)
-            ->selectRaw("SUM(COALESCE(stock, 0) * COALESCE({$priceColumn}, 0)) as inventory_value");
-
-        if ($companyId > 0 && Schema::hasColumn('products', 'company_id')) {
-            $productQuery->where('company_id', $companyId);
-        } elseif ($userId > 0 && Schema::hasColumn('products', 'user_id')) {
-            $productQuery->where('user_id', $userId);
-        }
-
-        // Branch scope: filter products by branch_id if the column exists.
-        if (!$isAllBranches && ($branchId !== '' || $branchName !== '') && Schema::hasColumn('products', 'branch_id')) {
-            $productQuery->where(function ($q) use ($branchId, $branchName) {
-                if ($branchId !== '') {
-                    $q->where('branch_id', $branchId);
-                }
-                if ($branchName !== '' && Schema::hasColumn('products', 'branch_name')) {
-                    $q->orWhere('branch_name', $branchName);
-                }
-                // Include products with no branch assignment
-                $q->orWhereNull('branch_id')->orWhere('branch_id', '');
-            });
-        }
-
-        $inventoryValue = (float) ($productQuery->value('inventory_value') ?? 0);
-        if ($inventoryValue <= 0.01) {
-            return 0.0;
-        }
-
-        $ledgerInventory = (float) $accounts
-            ->filter(fn ($a) => str_contains(strtolower((string) ($a->name ?? '')), 'inventory')
-                || str_contains(strtolower((string) ($a->name ?? '')), 'stock'))
-            ->sum('balance');
-
-        return max(0.0, round($inventoryValue - max(0.0, $ledgerInventory), 2));
     }
 
     private function getAccountBalances($date)

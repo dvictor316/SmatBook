@@ -827,6 +827,46 @@ class ReportIntegrityTest extends TestCase
             ->assertViewHas('entries', fn ($entries) => $entries->total() === 2);
     }
 
+    public function test_receivable_reports_apply_receipts_to_their_invoices_and_respect_the_cutoff(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $customer = \App\Models\Customer::create([
+            'company_id' => $company->id, 'user_id' => $user->id, 'customer_name' => 'Receivable Customer',
+        ]);
+        $invoiceDate = now()->subDays(7)->toDateString();
+        $cutoff = now()->subDays(2)->toDateString();
+
+        foreach ([
+            ['PAID-INVOICE', 90, 90, 'completed', 'hq'],
+            ['OPEN-INVOICE', 100, 20, 'completed', 'hq'],
+            ['VOID-INVOICE', 500, 0, 'cancelled', 'hq'],
+            ['OTHER-BRANCH', 700, 0, 'completed', 'other'],
+        ] as [$reference, $total, $paid, $status, $branch]) {
+            $sale = $this->sale($user, $company, $reference, $total, $status, $branch);
+            $sale->forceFill([
+                'customer_id' => $customer->id, 'order_date' => $invoiceDate,
+                'balance' => $total - $paid, 'amount_paid' => $paid, 'payment_status' => $paid === $total ? 'paid' : 'partial',
+            ])->saveQuietly();
+
+            if ($paid > 0) {
+                $payment = Payment::create([
+                    'sale_id' => $sale->id, 'company_id' => $company->id, 'user_id' => $user->id,
+                    'created_by' => $user->id, 'amount' => $paid, 'method' => 'Cash', 'status' => 'Completed',
+                ]);
+                $payment->forceFill(['created_at' => now()->subDays($paid === $total ? 4 : 1)])->saveQuietly();
+            }
+        }
+
+        $this->withoutReportAccessMiddleware()->actingAs($user)->withSession($this->branchSession($company));
+        $this->get(route('reports.accounts-receivable'))->assertOk()->assertViewHas('totalDue', 80.0);
+        $this->get(route('reports.accounts-receivable', ['end_date' => $cutoff]))
+            ->assertOk()->assertViewHas('totalDue', 100.0);
+        $this->get(route('reports.ar-ageing-detail', ['as_of' => $cutoff]))
+            ->assertOk()->assertViewHas('totalDue', 100.0);
+        $this->get(route('reports.open-invoices', ['from_date' => $invoiceDate, 'to_date' => $cutoff]))
+            ->assertOk()->assertViewHas('totalOpen', 100.0);
+    }
+
     public function test_read_only_report_catalogue_renders_without_server_errors(): void
     {
         $this->withoutExceptionHandling();

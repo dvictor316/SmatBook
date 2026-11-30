@@ -29,11 +29,38 @@ class CustomRoleIntegrityTest extends TestCase
         return [$company, $admin];
     }
 
+    public function test_workspaces_can_reuse_role_names_and_cannot_access_each_others_roles(): void
+    {
+        [$company] = $this->workspace();
+        $other = Company::withoutGlobalScopes()->create(['name' => 'Other Business']);
+        $foreignRole = Role::create(['company_id' => $other->id, 'name' => 'Other Business Sales']);
+        $permission = Permission::create(['name' => 'inventory.products.view']);
+        $foreignRole->permissions()->attach($permission);
+
+        $this->get(route('roles.index'))->assertOk()->assertDontSee($foreignRole->name);
+        $this->get(route('users.create'))->assertOk()->assertDontSee($foreignRole->name);
+        $this->getJson(route('roles.permissions.json', ['role' => $foreignRole->name]))
+            ->assertExactJson(['permissions' => []]);
+        $this->getJson(route('roles.permissions', $foreignRole))->assertNotFound();
+        $this->putJson(route('roles.update', $foreignRole), ['name' => 'Changed'])->assertNotFound();
+        $this->postJson(route('roles.permissions.update'), ['role_id' => $foreignRole->id])->assertNotFound();
+        $this->deleteJson(route('roles.destroy', $foreignRole))->assertNotFound();
+
+        $staff = User::factory()->create([
+            'company_id' => $company->id, 'role_id' => $foreignRole->id, 'role' => 'user',
+        ]);
+        $this->assertFalse($staff->hasPermissionTo($permission->name));
+
+        $this->postJson(route('roles.store'), ['name' => $foreignRole->name])->assertCreated();
+        $this->assertDatabaseHas('roles', ['company_id' => $company->id, 'name' => $foreignRole->name]);
+        $this->assertTrue($foreignRole->fresh()->permissions()->whereKey($permission->id)->exists());
+    }
+
     public function test_custom_role_stays_selected_and_survives_editing_staff_details(): void
     {
         [$company] = $this->workspace();
-        Role::create(['name' => 'Account Officer']);
-        $custom = Role::create(['name' => 'Front Counter Supervisor']);
+        Role::create(['company_id' => $company->id, 'name' => 'Account Officer']);
+        $custom = Role::create(['company_id' => $company->id, 'name' => 'Front Counter Supervisor']);
         $staff = User::factory()->create(['company_id' => $company->id, 'role' => 'front_counter_supervisor', 'role_id' => $custom->id]);
         $response = $this->get(route('users.edit', $staff->id));
         $response->assertOk()->assertSee('<option value="Front Counter Supervisor" selected', false);
@@ -50,7 +77,7 @@ class CustomRoleIntegrityTest extends TestCase
     public function test_creating_staff_with_a_custom_role_keeps_the_exact_role_assignment(): void
     {
         [$company] = $this->workspace();
-        $custom = Role::create(['name' => 'Warehouse Assistant']);
+        $custom = Role::create(['company_id' => $company->id, 'name' => 'Warehouse Assistant']);
         $this->post(route('users.store'), [
             'first_name' => 'New Staff', 'email' => 'custom.staff@example.test', 'role' => $custom->name,
             'password' => 'test-password', 'confirm_password' => 'test-password',
@@ -62,7 +89,7 @@ class CustomRoleIntegrityTest extends TestCase
     public function test_assigned_role_is_authoritative_even_when_legacy_role_string_or_loaded_relation_disagrees(): void
     {
         [$company] = $this->workspace();
-        $custom = Role::create(['name' => 'Dispatch Clerk']);
+        $custom = Role::create(['company_id' => $company->id, 'name' => 'Dispatch Clerk']);
         $permission = Permission::create(['name' => 'inventory.products.view']);
         $custom->permissions()->attach($permission);
         $staff = User::factory()->create(['company_id' => $company->id, 'role' => 'admin', 'role_id' => $custom->id]);
@@ -85,7 +112,7 @@ class CustomRoleIntegrityTest extends TestCase
     public function test_role_aliases_and_legacy_permission_inheritance_work_consistently(): void
     {
         [$company] = $this->workspace();
-        $role = Role::create(['name' => 'Account Officer']);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Account Officer']);
         $permission = Permission::create(['name' => 'finance.payments.view']);
         $role->permissions()->attach($permission);
         $staff = User::factory()->create(['company_id' => $company->id, 'role' => 'accountant', 'role_id' => null]);
@@ -102,15 +129,15 @@ class CustomRoleIntegrityTest extends TestCase
 
     public function test_empty_saved_role_permissions_are_not_replaced_with_default_grants(): void
     {
-        $this->workspace();
-        Role::create(['name' => 'Account Officer']);
+        [$company] = $this->workspace();
+        Role::create(['company_id' => $company->id, 'name' => 'Account Officer']);
         $this->getJson(route('roles.permissions.json', ['role' => 'accountant']))->assertOk()->assertExactJson(['permissions' => []]);
     }
 
     public function test_renaming_a_custom_role_preserves_assigned_users_and_permissions(): void
     {
         [$company] = $this->workspace();
-        $role = Role::create(['name' => 'Dispatch Clerk']);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Dispatch Clerk']);
         $permission = Permission::create(['name' => 'customers.customers.view']);
         $role->permissions()->attach($permission);
         $staff = User::factory()->create(['company_id' => $company->id, 'role' => 'dispatch_clerk', 'role_id' => $role->id]);
@@ -126,7 +153,7 @@ class CustomRoleIntegrityTest extends TestCase
     public function test_assigned_roles_cannot_be_deleted_or_duplicated_under_another_alias(): void
     {
         [$company] = $this->workspace();
-        $role = Role::create(['name' => 'Front Desk']);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Front Desk']);
         User::factory()->create(['company_id' => $company->id, 'role_id' => $role->id, 'role' => 'front_desk']);
         $this->delete(route('roles.destroy', $role->id))->assertSessionHas('error');
         $this->assertDatabaseHas('roles', ['id' => $role->id]);
@@ -138,7 +165,7 @@ class CustomRoleIntegrityTest extends TestCase
     public function test_core_role_rename_is_rejected_without_changing_assignments(): void
     {
         [$company] = $this->workspace();
-        $role = Role::create(['name' => 'Account Officer', 'is_system_role' => true]);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Account Officer', 'is_system_role' => true]);
         $staff = User::factory()->create(['company_id' => $company->id, 'role_id' => $role->id, 'role' => 'accountant']);
         $this->put(route('roles.update', $role->id), ['name' => 'Different Identity'])->assertSessionHasErrors('name');
         $this->assertSame('Account Officer', $role->fresh()->name);
@@ -149,8 +176,8 @@ class CustomRoleIntegrityTest extends TestCase
     public function test_changing_role_id_does_not_reuse_a_previously_loaded_role(): void
     {
         [$company] = $this->workspace();
-        $first = Role::create(['name' => 'Receiving Clerk']);
-        $second = Role::create(['name' => 'Dispatch Clerk']);
+        $first = Role::create(['company_id' => $company->id, 'name' => 'Receiving Clerk']);
+        $second = Role::create(['company_id' => $company->id, 'name' => 'Dispatch Clerk']);
         $staff = User::factory()->create(['company_id' => $company->id, 'role_id' => $first->id, 'role' => 'receiving_clerk']);
         $staff->load('roleModel');
         $staff->role_id = $second->id;
@@ -169,8 +196,8 @@ class CustomRoleIntegrityTest extends TestCase
             \App\Http\Middleware\EnforceDeviceSessionLimit::class,
             \App\Http\Middleware\VerifyTenantSession::class,
         ]);
-        Role::create(['name' => 'Account Officer']);
-        $role = Role::create(['name' => 'Dispatch Clerk']);
+        Role::create(['company_id' => $company->id, 'name' => 'Account Officer']);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Dispatch Clerk']);
         $staff = User::factory()->create(['company_id' => $company->id, 'role_id' => $role->id, 'role' => 'dispatch_clerk']);
         $response = $this->withSession(['_old_input' => ['role' => 'Deleted Role']])->get(route('users.edit', $staff->id));
         $response->assertOk();

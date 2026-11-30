@@ -63,7 +63,7 @@ class PermissionsAndOpeningBalanceTest extends TestCase
     public function test_role_permission_revocation_is_effective_on_the_next_request(): void
     {
         [$user] = $this->workspace('cashier', null);
-        $role = Role::create(['name' => 'Restricted Staff']);
+        $role = Role::create(['company_id' => $user->company_id, 'name' => 'Restricted Staff']);
         $permission = Permission::firstOrCreate(['name' => 'inventory.products.create']);
         $role->permissions()->sync([$permission->id]);
         $user->update(['role_id' => $role->id]);
@@ -107,11 +107,12 @@ class PermissionsAndOpeningBalanceTest extends TestCase
     public function test_user_edit_can_revoke_every_permission(): void
     {
         [$admin, $company] = $this->workspace('admin', null);
+        $company->update(['user_id' => $admin->id]);
         $staff = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier',
             'permissions_override' => ['dashboard.overview.view', 'inventory.products.add_opening_stock']]);
         $this->put(route('users.update', $staff->id), [
             'name' => $staff->name, 'email' => $staff->email, 'role' => 'cashier', 'permissions_submitted' => 1,
-        ])->assertSessionHasNoErrors()->assertRedirect();
+        ])->assertSessionHasNoErrors()->assertSessionHas('success')->assertRedirect();
         $this->assertSame([], $staff->fresh()->permissions_override);
         $this->actingAs($staff->fresh())->getJson(route('user.dashboard'))->assertForbidden();
     }

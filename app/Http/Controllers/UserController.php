@@ -162,7 +162,8 @@ class UserController extends Controller
             }
         }
 
-        $selectedRole = $this->resolveSelectedRole($request->role);
+        $roleCompanyId = $this->shouldCreatePlatformUser($actor, RoleNames::key($request->role)) ? 0 : $companyId;
+        $selectedRole = $this->resolveSelectedRole($request->role, $roleCompanyId);
         $legacyRole = $selectedRole['legacy'];
         if ($legacyRole === 'administrator') {
             throw ValidationException::withMessages([
@@ -301,7 +302,7 @@ class UserController extends Controller
             return response()->json(['permissions' => []]);
         }
 
-        $role = RoleNames::find($roleName);
+        $role = RoleNames::find($roleName, $this->roleCompanyId());
         $perms = $role ? $role->permissions()->pluck('name')->map('strtolower')->toArray() : [];
 
         if (!$role) {
@@ -364,7 +365,7 @@ class UserController extends Controller
         
         $user->name = $request->name;
         $user->email = $request->email;
-        $selectedRole = $this->resolveSelectedRole($request->role);
+        $selectedRole = $this->resolveSelectedRole($request->role, (int) $user->company_id);
         abort_if($user->isProtectedSuperAdmin() && $selectedRole['legacy'] !== 'super_admin', 403, 'The protected super admin role cannot be changed.');
         if ($selectedRole['legacy'] === 'administrator' && !$user->canManageRoles()) {
             throw ValidationException::withMessages([
@@ -705,7 +706,7 @@ class UserController extends Controller
     private function getRoles()
     {
         if (Schema::hasTable('roles')) {
-            $rolesFromTable = Role::query()
+            $rolesFromTable = Role::inWorkspace($this->roleCompanyId())
                 ->orderBy('name')
                 ->pluck('name')
                 ->filter()
@@ -828,15 +829,15 @@ class UserController extends Controller
         ];
     }
 
-    private function resolveRoleId(?string $roleName): ?int
+    private function roleCompanyId(): int
     {
-        return $this->resolveSelectedRole($roleName)['id'];
+        return request()->routeIs('super_admin.*') ? 0 : $this->workspaceCompanyIdForActor(Auth::user());
     }
 
-    private function resolveSelectedRole(?string $roleName): array
+    private function resolveSelectedRole(?string $roleName, ?int $companyId = null): array
     {
         $roleName = trim((string) $roleName);
-        $role = RoleNames::find($roleName);
+        $role = RoleNames::find($roleName, $companyId ?? $this->roleCompanyId());
         $key = RoleNames::key($role?->name ?? $roleName);
         $defaultKeys = array_map(fn ($name) => RoleNames::key($name), array_merge($this->defaultRoleOptions(), ['super_admin', 'user', 'editor', 'manager']));
         if (!$role && !in_array($key, $defaultKeys, true)) {

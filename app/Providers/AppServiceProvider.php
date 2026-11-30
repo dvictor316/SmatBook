@@ -38,7 +38,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        if (config('performance.server_timing_enabled', false)) {
+        if (config('performance.server_timing_enabled') || config('performance.slow_request_ms') > 0) {
             DB::listen(static function (QueryExecuted $query): void {
                 $request = app('request');
                 if (! $request instanceof Request || ! $request->attributes->has(\App\Http\Middleware\MeasureRequestPerformance::STARTED_AT)) {

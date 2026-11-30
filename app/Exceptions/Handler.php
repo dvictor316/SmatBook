@@ -172,7 +172,7 @@ class Handler extends ExceptionHandler
             } elseif ($connectionUnavailable) {
                 $message = 'We cannot reach the database at the moment. Please wait briefly and try again.';
             } else {
-                $message = $this->formatQueryExceptionMessage($e);
+                $message = 'A database error interrupted this request. Please try again or contact support if it persists.';
             }
             Log::error('Database error', [
                 'message' => $e->getMessage(),
@@ -231,25 +231,6 @@ class Handler extends ExceptionHandler
 
             return back()->withInput()->with('error', $message);
         });
-    }
-
-    private function formatQueryExceptionMessage(QueryException $e): string
-    {
-        $raw = $e->getMessage();
-
-        if (preg_match("/Unknown column '([^']+)'/i", $raw, $matches)) {
-            return "Database column missing: {$matches[1]}.";
-        }
-
-        if (preg_match("/Table '([^']+)' doesn't exist/i", $raw, $matches)) {
-            return "Database table missing: {$matches[1]}.";
-        }
-
-        if (preg_match("/Integrity constraint violation: (\\d+)/i", $raw, $matches)) {
-            return "Database constraint violation ({$matches[1]}).";
-        }
-
-        return 'Database error occurred. Please contact support if it persists.';
     }
 
     private function isDatabaseConnectionFailure(QueryException $e): bool

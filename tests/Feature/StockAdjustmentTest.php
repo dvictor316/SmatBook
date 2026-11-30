@@ -452,6 +452,25 @@ class StockAdjustmentTest extends TestCase
             'quantity' => 7,
         ]);
 
+        $journal = DB::table('transactions')->where('related_type', Product::class)->where('related_id', $productId)
+            ->where('transaction_type', Transaction::TYPE_ADJUSTMENT)->where('branch_id', 'hq');
+        $this->assertSame(2, $journal->count());
+        $this->assertEquals(20, $journal->sum('debit'));
+        $this->assertEquals(20, $journal->sum('credit'));
+        $this->get(route('balance-sheet'))->assertOk()
+            ->assertViewHas('inventoryLedgerBalance', 20.0)
+            ->assertViewHas('inventoryStockValue', 70.0)
+            ->assertSee('Inventory reconciliation needed');
+        $this->withMiddleware()->withoutMiddleware([
+            \App\Http\Middleware\CheckPlanAccess::class,
+            \App\Http\Middleware\SubscriptionActive::class,
+            \App\Http\Middleware\RequireActiveBranch::class,
+            \App\Http\Middleware\ForceLogoutExpiredSession::class,
+            \App\Http\Middleware\EnforceDeviceSessionLimit::class,
+            \App\Http\Middleware\VerifyTenantSession::class,
+        ])->withSession(['current_tenant_id' => $company->id])->get(route('reports.profit-loss'))->assertOk()
+            ->assertViewHas('totals', fn ($totals) => $totals->total_operating_expense === -20.0);
+
         $this->actingAs($user)->withoutMiddleware()
             ->withSession(['active_branch_id' => 'hq', 'active_branch_name' => 'Headquarters'])
             ->from(route('inventory.Products'))

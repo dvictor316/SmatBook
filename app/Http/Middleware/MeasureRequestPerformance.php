@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 
 class MeasureRequestPerformance
@@ -16,7 +17,9 @@ class MeasureRequestPerformance
 
     public function handle(Request $request, Closure $next)
     {
-        if (! config('performance.server_timing_enabled', false)) {
+        $serverTiming = config('performance.server_timing_enabled', false);
+        $slowRequestThreshold = (int) config('performance.slow_request_ms', 0);
+        if (!$serverTiming && $slowRequestThreshold <= 0) {
             return $next($request);
         }
 
@@ -26,11 +29,20 @@ class MeasureRequestPerformance
 
         $response = $next($request);
 
-        if ($response instanceof Response) {
-            $appMilliseconds = (hrtime(true) - $request->attributes->get(self::STARTED_AT)) / 1_000_000;
-            $databaseMilliseconds = (float) $request->attributes->get(self::QUERY_TIME, 0);
-            $queryCount = (int) $request->attributes->get(self::QUERY_COUNT, 0);
+        $appMilliseconds = (hrtime(true) - $request->attributes->get(self::STARTED_AT)) / 1_000_000;
+        $databaseMilliseconds = (float) $request->attributes->get(self::QUERY_TIME, 0);
+        $queryCount = (int) $request->attributes->get(self::QUERY_COUNT, 0);
 
+        if ($slowRequestThreshold > 0 && $appMilliseconds >= $slowRequestThreshold && $request->route()?->getName()) {
+            Log::warning('Slow request', [
+                'route' => $request->route()->getName(),
+                'duration_ms' => round($appMilliseconds, 2),
+                'database_ms' => round($databaseMilliseconds, 2),
+                'database_queries' => $queryCount,
+            ]);
+        }
+
+        if ($serverTiming && $response instanceof Response) {
             $response->headers->set(
                 'Server-Timing',
                 sprintf(

@@ -2449,8 +2449,21 @@ public function inventory(Request $request)
 
         DB::transaction(function () use ($request) {
             $activeBranch = $this->getActiveBranchContext();
+            if ($activeBranch['scope'] === 'all' || (blank($activeBranch['id']) && blank($activeBranch['name']))) {
+                throw ValidationException::withMessages(['quantity' => 'Select a branch before adjusting stock.']);
+            }
+
             $product = Product::query()->lockForUpdate()->findOrFail($request->product_id);
+            if (Schema::hasTable('product_branch_stocks') && filled($activeBranch['id'])) {
+                $product->load(['branchStocks' => fn ($stocks) => $stocks->withoutGlobalScope('tenant')
+                    ->where(fn ($owner) => $owner->where('company_id', $product->company_id)->orWhereNull('company_id'))]);
+            }
             $availableBranchStock = $this->branchInventory->getAvailableStock($product, $activeBranch);
+
+            if ($product->relationLoaded('branchStocks') && !$product->branchStocks->contains('branch_id', $activeBranch['id'])
+                && ($product->branchStocks->isNotEmpty() || (filled($product->branch_id) && (string) $product->branch_id !== $activeBranch['id']))) {
+                $availableBranchStock = 0.0;
+            }
 
             if ($request->type === 'out' && $availableBranchStock < (float) $request->quantity) {
                 throw ValidationException::withMessages([
@@ -2459,8 +2472,8 @@ public function inventory(Request $request)
             }
 
             $quantity = (float) $request->quantity;
-            $updatedStock = max(0, (float) ($product->stock ?? $product->stock_quantity ?? 0)
-                + ($request->type === 'in' ? $quantity : -$quantity));
+            $delta = $request->type === 'in' ? $quantity : -$quantity;
+            $updatedStock = max(0, (float) ($product->stock ?? $product->stock_quantity ?? 0) + $delta);
             $stockUpdate = ['updated_at' => now()];
             if (Schema::hasColumn('products', 'stock')) {
                 $stockUpdate['stock'] = $updatedStock;
@@ -2473,9 +2486,9 @@ public function inventory(Request $request)
             $product->setAttribute('stock', $updatedStock);
             $product->setAttribute('stock_quantity', $updatedStock);
 
-            $this->branchInventory->adjustBranchStock(
+            $this->branchInventory->setBranchStock(
                 $product,
-                $request->type === 'in' ? $quantity : -$quantity,
+                $availableBranchStock + $delta,
                 $activeBranch,
                 (int) ($product->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id ?? 0)
             );
@@ -2497,13 +2510,13 @@ public function inventory(Request $request)
                 $payload['company_id'] = session('current_tenant_id') ?? auth()->user()?->company_id;
             }
             if (Schema::hasColumn('inventory_history', 'reference')) {
-                $activeBranch = $this->getActiveBranchContext();
                 $payload['reference'] = $activeBranch['name']
                     ? 'Manual Adjustment - ' . $activeBranch['name']
                     : 'Manual Adjustment';
             }
 
             $historyId = DB::table('inventory_history')->insertGetId($payload);
+            \App\Support\LedgerService::postInventoryCountAdjustment($product, $delta, $historyId, $activeBranch);
 
             // Raw DB stock update bypasses Eloquent observer; mirror stock-in to purchases here.
             if ($request->type === 'in') {
