@@ -4154,13 +4154,13 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
 
 /* Give the order side a distinct, calmer blue workspace surface. */
 body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
-    background: linear-gradient(180deg, #e7ebf0 0%, #d5dce5 100%) !important;
-    border-color: #aeb9c6 !important;
+    background: linear-gradient(180deg, #fff7dc 0%, #f7e7b2 100%) !important;
+    border-color: #dec078 !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card {
-    background: linear-gradient(180deg, #fff7dc 0%, #f7e7b2 100%) !important;
-    border-color: #dec078 !important;
+    background: linear-gradient(180deg, #f1f4f7 0%, #e1e6ec 100%) !important;
+    border-color: #bbc6d2 !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading,
