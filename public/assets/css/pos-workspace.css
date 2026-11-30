@@ -3723,19 +3723,35 @@ body.pos-terminal-workspace #pos-sell-screen .pos-invoice-discount-toggle {
     line-height: 1.1 !important;
 }
 
-/* Reserve enough room for four product lines before the cart begins to scroll. */
+/* Keep three product lines visible, then scroll the cart without hiding its actions. */
 body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .cart-wrapper {
-    flex: 0 0 328px !important;
-    height: 328px !important;
-    min-height: 328px !important;
-    max-height: 328px !important;
+    flex: 0 0 246px !important;
+    height: 246px !important;
+    min-height: 246px !important;
+    max-height: 246px !important;
 }
 
 @media (max-width: 720px) {
     body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .cart-wrapper {
-        flex-basis: 300px !important;
-        height: 300px !important;
-        min-height: 300px !important;
-        max-height: 300px !important;
+        flex-basis: 228px !important;
+        height: 228px !important;
+        min-height: 228px !important;
+        max-height: 228px !important;
+    }
+}
+
+/* The lower sale actions must remain reachable at every desktop viewport height. */
+@media (min-width: 721px) {
+    body.pos-terminal-workspace #pos-sell-screen,
+    body.pos-terminal-workspace #pos-sell-screen .pos-main-stage,
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column,
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen {
+        min-height: calc(100dvh - var(--sb-header-h, 76px)) !important;
     }
 }
