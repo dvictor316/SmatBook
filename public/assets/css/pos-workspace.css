@@ -3740,18 +3740,47 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
     }
 }
 
-/* The lower sale actions must remain reachable at every desktop viewport height. */
+/* Keep the product shelf and order panel level, with independent internal scrolling. */
 @media (min-width: 721px) {
-    body.pos-terminal-workspace #pos-sell-screen,
-    body.pos-terminal-workspace #pos-sell-screen .pos-main-stage,
-    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column,
-    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
-        height: auto !important;
+    body.pos-terminal-workspace #pos-sell-screen {
+        height: calc(100dvh - var(--sb-header-h, 76px)) !important;
+        min-height: 0 !important;
         max-height: none !important;
-        overflow: visible !important;
+        overflow: hidden !important;
     }
 
-    body.pos-terminal-workspace #pos-sell-screen {
-        min-height: calc(100dvh - var(--sb-header-h, 76px)) !important;
+    body.pos-terminal-workspace #pos-sell-screen .pos-main-stage,
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card,
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column,
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
+        height: 100% !important;
+        min-height: 0 !important;
+        max-height: 100% !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-main-stage,
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card {
+        overflow: hidden !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card {
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
+        flex: 1 1 auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column,
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        overscroll-behavior: contain !important;
     }
 }
