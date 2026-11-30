@@ -910,7 +910,10 @@ class BalanceSheetController extends Controller
         }
 
         $reserveSuspenseDiagnostics = $this->reserveAndSuspenseDiagnostics($request, $reportDate, $activeBranch);
-        $inventoryLedgerBalance = round($currentAssets->where('_bs_group', 'Inventory')->sum('balance'), 2);
+        $inventoryAccounts = $accounts->filter(fn ($account) => $this->normalizeAccountType($account->type) === 'asset'
+            && $this->assetPresentationFor($account)['group'] === 'Inventory');
+        $inventoryLedgerBalance = round($inventoryAccounts->sum('balance'), 2);
+        $negativeInventoryAccounts = $inventoryAccounts->filter(fn ($account) => (float) $account->balance < -0.005);
         $inventoryStockValue = null;
         if ($reportDate->isToday()) {
             $valuation = app(\App\Support\StockValuation::class);
@@ -977,6 +980,7 @@ class BalanceSheetController extends Controller
             'reconciliationReserveNeedsReview',
             'reserveSuspenseDiagnostics',
             'inventoryLedgerBalance',
+            'negativeInventoryAccounts',
             'inventoryStockValue',
             'geoCurrency',
             'geoCurrencyLocale',

@@ -3078,17 +3078,9 @@ public function create()
         $branchName = session('active_branch_name');
 
         if (!$branchId && !$branchName && Schema::hasTable('settings')) {
-            $companyId = $this->tenantCompanyId();
-            if ($companyId > 0) {
-                $key = 'branches_json_company_' . $companyId;
-                $raw = (string) (DB::table('settings')->where('key', $key)->value('value') ?? '');
-                $branches = json_decode($raw, true) ?: [];
-                $first = collect($branches)->first();
-                if ($first) {
-                    $branchId = $branchId ?: ($first['id'] ?? null);
-                    $branchName = $branchName ?: ($first['name'] ?? null);
-                }
-            }
+            $branch = app(\App\Support\ActiveBranchResolver::class)->resolvePostingBranch($this->tenantCompanyId());
+            $branchId = $branch['id'] ?? null;
+            $branchName = $branch['name'] ?? null;
         }
 
         return [

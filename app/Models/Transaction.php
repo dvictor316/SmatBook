@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Support\ActiveBranchResolver;
 use App\Support\GeoCurrency;
 use App\Models\Traits\TenantScoped;
 use Illuminate\Support\Facades\DB;
@@ -183,6 +184,18 @@ class Transaction extends Model
         $companyId = (int) ($transaction->company_id ?? 0);
         $branchId = trim((string) ($transaction->branch_id ?? ''));
         $branchName = trim((string) ($transaction->branch_name ?? ''));
+
+        if (!$transaction->exists && $branchId === '' && $branchName === '' && Schema::hasTable('settings')) {
+            $branch = app(ActiveBranchResolver::class)->resolvePostingBranch($companyId);
+            $branchId = (string) ($branch['id'] ?? '');
+            $branchName = (string) ($branch['name'] ?? '');
+            if ($branchId !== '') {
+                $transaction->branch_id = $branchId;
+            }
+            if ($branchName !== '' && Schema::hasColumn('transactions', 'branch_name')) {
+                $transaction->branch_name = $branchName;
+            }
+        }
 
         if ($branchId === '' && $branchName === '') {
             throw ValidationException::withMessages([

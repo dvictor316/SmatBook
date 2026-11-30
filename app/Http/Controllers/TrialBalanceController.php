@@ -15,25 +15,6 @@ class TrialBalanceController extends Controller
 {
     use ScopesFinancialStatements;
 
-    private function isDebitNormalAccount(object $account): bool
-    {
-        $type = $this->normalizeAccountType($account->type ?? null);
-        return !in_array($type, ['liability', 'equity', 'revenue'], true);
-    }
-
-    private function calculateSideBalances(float $amount, bool $isDebitNormal): array
-    {
-        if ($isDebitNormal) {
-            return $amount >= 0
-                ? ['debit' => $amount, 'credit' => 0.0]
-                : ['debit' => 0.0, 'credit' => abs($amount)];
-        }
-
-        return $amount >= 0
-            ? ['debit' => 0.0, 'credit' => $amount]
-            : ['debit' => abs($amount), 'credit' => 0.0];
-    }
-
     public function index(Request $request)
     {
         $activeBranch = $this->resolveActiveBranch($request);
@@ -56,50 +37,28 @@ class TrialBalanceController extends Controller
             ]);
         }
 
-        // 3. Get Account Data with Summed Transactions (Optimized + Branch-safe)
-        $txnTotalsQuery = Transaction::withoutGlobalScopes()
+        $ledger = Transaction::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('transaction_date', '<', $end->copy()->addDay()->toDateString())
+            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
+                $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
+            });
+        $this->applyTransactionScope($ledger, $request);
+
+        $txnTotals = (clone $ledger)
             ->selectRaw('account_id, SUM(debit) as total_debit, SUM(credit) as total_credit')
-            ->whereNull('deleted_at')
-            ->whereDate('transaction_date', '<=', $end->toDateString())
-            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
-                $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
-            });
-        $this->applyTransactionScope($txnTotalsQuery, $request);
-
-        $txnTotals = $txnTotalsQuery
-            ->groupBy('account_id')
-            ->get()
-            ->keyBy('account_id');
-
-        $ledgerTotalsQuery = Transaction::withoutGlobalScopes()
-            ->selectRaw('SUM(debit) as total_debit, SUM(credit) as total_credit')
-            ->whereNull('deleted_at')
-            ->whereDate('transaction_date', '<=', $end->toDateString())
-            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
-                $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
-            });
-        $this->applyTransactionScope($ledgerTotalsQuery, $request);
-
-        $ledgerTotals = $ledgerTotalsQuery->first();
-        $ledgerDebits = (float) ($ledgerTotals->total_debit ?? 0);
-        $ledgerCredits = (float) ($ledgerTotals->total_credit ?? 0);
-        $ledgerDifference = $ledgerDebits - $ledgerCredits;
-
-        $imbalancedEntriesQuery = Transaction::withoutGlobalScopes()
-            ->selectRaw('MIN(id) as transaction_id, related_type, related_id, transaction_type, reference, MIN(description) as description, SUM(debit) as total_debit, SUM(credit) as total_credit')
-            ->whereNull('deleted_at')
-            ->whereDate('transaction_date', '<=', $end->toDateString())
-            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
-                $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
-            });
-        $this->applyTransactionScope($imbalancedEntriesQuery, $request);
-
-        $imbalancedEntries = $imbalancedEntriesQuery
-            ->groupBy('related_type', 'related_id', 'transaction_type', 'reference')
-            ->havingRaw('ABS(SUM(debit) - SUM(credit)) > 0.01')
-            ->orderByRaw('ABS(SUM(debit) - SUM(credit)) DESC')
-            ->limit(10)
-            ->get();
+            ->groupBy('account_id')->get()->keyBy('account_id');
+        $ledgerDebits = (float) $txnTotals->sum('total_debit');
+        $ledgerCredits = (float) $txnTotals->sum('total_credit');
+        $ledgerDifference = round($ledgerDebits - $ledgerCredits, 2);
+        $imbalancedEntries = abs($ledgerDifference) >= 0.01
+            ? (clone $ledger)
+                ->selectRaw('MIN(id) as transaction_id, related_type, related_id, transaction_type, reference, MIN(description) as description, SUM(debit) as total_debit, SUM(credit) as total_credit')
+                ->groupBy('related_type', 'related_id', 'transaction_type', 'reference')
+                ->havingRaw('ABS(SUM(debit) - SUM(credit)) >= 0.01')
+                ->orderByRaw('ABS(SUM(debit) - SUM(credit)) DESC')
+                ->limit(10)->get()
+            : collect();
 
         $unpostedOpeningAccounts = $this->unpostedAccountOpenings($request, $end, $activeBranch);
         $accountIds = $txnTotals->keys()->all();
@@ -120,13 +79,9 @@ class TrialBalanceController extends Controller
             $totals = $txnTotals->get($account->id);
             $dr = (float) ($totals->total_debit ?? 0);
             $cr = (float) ($totals->total_credit ?? 0);
-            $isDebitNormal = $this->isDebitNormalAccount($account);
-
-            $net = $isDebitNormal ? $dr - $cr : $cr - $dr;
-
-            $netSide = $this->calculateSideBalances($net, $isDebitNormal);
-            $account->debit_balance = $netSide['debit'];
-            $account->credit_balance = $netSide['credit'];
+            $netDebit = round($dr - $cr, 2);
+            $account->debit_balance = max(0.0, $netDebit);
+            $account->credit_balance = max(0.0, -$netDebit);
             $account->has_activity = $dr != 0 || $cr != 0;
             return $account;
         })

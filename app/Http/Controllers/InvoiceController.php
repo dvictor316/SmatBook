@@ -498,7 +498,8 @@ class InvoiceController extends Controller
             return $activeBranch;
         }
 
-        $branch = $resolver->resolveDefaultBranch(auth()->user());
+        $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
+        $branch = $resolver->resolvePostingBranch($companyId) ?? $resolver->resolveDefaultBranch(auth()->user());
         $branchId = trim((string) ($branch['id'] ?? ''));
         $branchName = trim((string) ($branch['name'] ?? ''));
 

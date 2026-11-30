@@ -60,10 +60,14 @@ class AuditFinancialReports extends Command
             })->whereNull('accounts.id');
             $openings = $this->unpostedOpenings((int) $company->id, $date);
             $negativeAssets = $this->negativeAssetBalances($postings);
+            $missingBranch = (clone $postings)
+                ->whereRaw("TRIM(COALESCE(branch_id, '')) = '' AND TRIM(COALESCE(branch_name, '')) = ''")
+                ->where(fn ($entry) => $entry->whereNull('related_type')
+                    ->orWhere('related_type', '<>', \App\Models\IntercompanyTransaction::class));
             $row = [
                 $company->id, $company->name, number_format((float) $ledger->difference, 2),
                 DB::query()->fromSub($journalGaps, 'journal_gaps')->count(),
-                $invalidAccounts->count(), $openings->count(), $negativeAssets->count(),
+                $invalidAccounts->count(), $openings->count(), $negativeAssets->count(), $missingBranch->count(),
             ];
             if ($companyId || abs((float) $ledger->difference) >= 0.01 || array_sum(array_slice($row, 3)) > 0) {
                 $summary[] = $row;
@@ -78,6 +82,10 @@ class AuditFinancialReports extends Command
                     ->get(['transactions.account_id', 'transactions.reference'])->map(fn ($entry) => [$entry->account_id, $entry->reference]));
                 $this->table(['Unposted opening account', 'Name', 'Saved amount'], $openings->get(['id', 'code', 'name', 'opening_balance'])
                     ->map(fn ($entry) => [$entry->code, $entry->name, number_format((float) $entry->opening_balance, 2)]));
+                $this->table(['Journal reference with missing branch', 'Date', 'Type'], $missingBranch
+                    ->orderByDesc('transaction_date')->orderBy('id')->limit(30)
+                    ->get(['reference', 'transaction_date', 'transaction_type'])
+                    ->map(fn ($entry) => [$entry->reference, $entry->transaction_date, $entry->transaction_type]));
                 $this->table(['Negative asset account', 'Branch', 'Category', 'Posted balance'], $negativeAssets->map(fn ($entry) => [
                     $entry['code'], $entry['branch'], $entry['category'], number_format($entry['balance'], 2),
                 ]));
@@ -85,7 +93,7 @@ class AuditFinancialReports extends Command
         }
 
         $this->info("Checked {$companies->count()} business(es) through {$date}. Negative balances may reflect real overdrafts or inventory movements.");
-        $this->table(['Company ID', 'Business', 'Ledger difference', 'Journal gaps', 'Account scope issues', 'Unposted openings', 'Negative asset balances'], $summary);
+        $this->table(['Company ID', 'Business', 'Ledger difference', 'Journal gaps', 'Account scope issues', 'Unposted openings', 'Negative asset balances', 'Missing branch'], $summary);
         if ($all) {
             $unassigned = DB::table('transactions')->whereNull('deleted_at')->whereDate('transaction_date', '<=', $date)
                 ->where(fn ($query) => $query->whereNull('company_id')

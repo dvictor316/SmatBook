@@ -666,7 +666,7 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
     {{-- ─── Report Page ─────────────────────────────────────────── --}}
     <div class="bs-page">
 
-        @if(($inventoryLedgerBalance ?? 0) < -0.005 || (isset($inventoryStockValue) && abs($inventoryLedgerBalance - $inventoryStockValue) >= 0.01))
+        @if(($negativeInventoryAccounts ?? collect())->isNotEmpty() || (isset($inventoryStockValue) && abs($inventoryLedgerBalance - $inventoryStockValue) >= 0.01))
             <div class="alert alert-warning no-print mb-3">
                 <div class="fw-semibold mb-1">Inventory reconciliation needed</div>
                 <div>Posted inventory {{ $fmt($inventoryLedgerBalance) }}
@@ -675,6 +675,16 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                         · Difference {{ $fmt(abs($inventoryLedgerBalance - $inventoryStockValue)) }}
                     @endisset
                 </div>
+                @if(($negativeInventoryAccounts ?? collect())->isNotEmpty())
+                    <ul class="mb-1">
+                        @foreach($negativeInventoryAccounts as $account)
+                            <li>
+                                <a href="{{ route('general-ledger', $ledgerContext + ['account_id' => $account->id]) }}">{{ $account->name }}</a>
+                                {{ $fmt($account->balance) }}
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
                 <a href="{{ route('reports.stock-valuation') }}">View current stock valuation</a>
             </div>
         @endif

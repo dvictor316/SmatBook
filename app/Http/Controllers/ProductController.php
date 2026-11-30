@@ -722,7 +722,10 @@ class ProductController extends Controller
             return $activeBranch;
         }
 
-        return app(ActiveBranchResolver::class)->resolveDefaultBranch(auth()->user()) ?? $activeBranch;
+        $resolver = app(ActiveBranchResolver::class);
+        return $resolver->resolvePostingBranch($this->tenantCompanyId())
+            ?? $resolver->resolveDefaultBranch(auth()->user())
+            ?? $activeBranch;
     }
 
     private function currentPlanName(): string

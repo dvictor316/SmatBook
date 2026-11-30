@@ -551,7 +551,7 @@ class LedgerService
             $ob = abs($ob);
         }
 
-        // Build base payload without calling validatedBranchContext (branch is optional here)
+        // Transactions inherit the posting branch when the opening account is company-wide.
         $columns = Schema::getColumnListing('transactions');
         $base = [
             'transaction_date' => $date,
@@ -605,8 +605,11 @@ class LedgerService
     ): bool {
         $companyId = (int) ($companyId ?? $product->company_id ?? session('current_tenant_id') ?? Auth::user()?->company_id);
         $amount = round($qty * (float) $product->purchase_price, 2);
-        if (!self::isReady() || $companyId <= 0 || $qty <= 0 || $amount <= 0
-            || (blank($branchId) && blank($branchName))) {
+        if (!self::isReady() || $companyId <= 0 || $qty <= 0 || $amount <= 0) {
+            return false;
+        }
+        [$branchId, $branchName] = self::withPostingBranch($branchId, $branchName, $companyId);
+        if (blank($branchId) && blank($branchName)) {
             return false;
         }
 
@@ -1598,8 +1601,6 @@ class LedgerService
             throw new InvalidArgumentException('The debit and credit accounts must be different.');
         }
 
-        [$branchId, $branchName] = self::validatedBranchContext($branchId, $branchName, $transactionType, $relatedType, $reference);
-
         $payload = [
             'transaction_date' => $date,
             'reference' => $reference,
@@ -1624,6 +1625,11 @@ class LedgerService
                 throw new InvalidArgumentException('The journal must be posted from its own business workspace.');
             }
         }
+        if ($relatedType !== \App\Models\IntercompanyTransaction::class) {
+            [$branchId, $branchName] = self::withPostingBranch($branchId, $branchName, (int) ($payload['company_id'] ?? $companyId));
+        }
+        [$branchId, $branchName] = self::validatedBranchContext($branchId, $branchName, $transactionType, $relatedType, $reference);
+
         if ($branchId !== null && Schema::hasColumn('transactions', 'branch_id')) {
             $payload['branch_id'] = $branchId;
         }
@@ -1644,6 +1650,16 @@ class LedgerService
                 'credit' => $amount,
             ])));
         });
+    }
+
+    private static function withPostingBranch(?string $branchId, ?string $branchName, int $companyId): array
+    {
+        if (blank($branchId) && blank($branchName) && Schema::hasTable('settings')) {
+            $branch = app(ActiveBranchResolver::class)->resolvePostingBranch($companyId);
+            return [$branch['id'] ?? null, $branch['name'] ?? null];
+        }
+
+        return [$branchId, $branchName];
     }
 
     private static function validatedBranchContext(
@@ -1790,8 +1806,9 @@ class LedgerService
         ?string $branchName = null,
         ?int $paymentAccountId = null
     ): Account {
-        $branchId = trim((string) ($branchId ?? session('active_branch_id')));
-        $branchName = trim((string) ($branchName ?? session('active_branch_name')));
+        [$branchId, $branchName] = self::withPostingBranch($branchId, $branchName, (int) self::$currentCompanyId);
+        $branchId = trim((string) $branchId);
+        $branchName = trim((string) $branchName);
         $method = strtolower(trim((string) $paymentMethod));
         $payload = self::resolveTenantPayload('accounts');
 

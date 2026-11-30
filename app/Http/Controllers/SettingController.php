@@ -1849,6 +1849,7 @@ class SettingController extends Controller
 
         // Handle "All Branches" selection
         if (strtolower(trim((string) $validated['branch_id'])) === 'all') {
+            app(ActiveBranchResolver::class)->rememberPostingBranch(Auth::user());
             session(['active_branch_scope' => 'all']);
             $request->session()->forget(['active_branch_id', 'active_branch_name']);
             $request->session()->regenerate(false);
@@ -1877,6 +1878,7 @@ class SettingController extends Controller
             'active_branch_id' => $branch['id'],
             'active_branch_name' => $branch['name'],
         ]);
+        app(ActiveBranchResolver::class)->rememberPostingBranch(Auth::user());
 
         // Regenerate session ID after branch switch to prevent session fixation.
         $request->session()->regenerate(false);

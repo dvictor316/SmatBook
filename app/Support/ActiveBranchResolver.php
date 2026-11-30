@@ -21,6 +21,7 @@ class ActiveBranchResolver
             }
         }
         if ($this->allBranchesScopeIsActive()) {
+            $this->rememberPostingBranch($user);
             session()->forget(['active_branch_id', 'active_branch_name']);
 
             return true;
@@ -143,6 +144,45 @@ class ActiveBranchResolver
             'name' => (string) $branch['name'],
             'is_active' => true,
         ];
+    }
+
+    public function rememberPostingBranch(?Authenticatable $user = null): void
+    {
+        $companyId = $this->resolveCompanyId($user ?? auth()->user());
+        $branchId = trim((string) session('active_branch_id'));
+        if ($companyId > 0 && $branchId !== '') {
+            session(["posting_branch_by_company.{$companyId}" => $branchId]);
+        }
+    }
+
+    public function resolvePostingBranch(int $companyId): ?array
+    {
+        if ($companyId <= 0) {
+            return null;
+        }
+
+        $branches = $this->branchesFromSetting("branches_json_company_{$companyId}");
+        $user = auth()->user();
+        if ($companyId === $this->resolveCompanyId($user)) {
+            $branchId = trim((string) (session('active_branch_id') ?: session("posting_branch_by_company.{$companyId}")));
+            $branchName = trim((string) session('active_branch_name'));
+            if ($branchId !== '') {
+                $branch = $branches->firstWhere('id', $branchId);
+                if ($branch) {
+                    return $branch;
+                }
+
+                if ($branches->isEmpty() && $branchName !== '') {
+                    return ['id' => $branchId, 'name' => $branchName];
+                }
+            }
+
+            if ($branches->isEmpty() && $user) {
+                return $this->seedDefaultBranch($user);
+            }
+        }
+
+        return $branches->firstWhere('is_active', true) ?: $branches->first();
     }
 
     public function resolveCompanyBranch(int $companyId, ?string $branchId = null): ?array
