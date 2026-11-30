@@ -3784,3 +3784,93 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
         overscroll-behavior: contain !important;
     }
 }
+
+/* Dense desktop workspace: preserve all controls while freeing room for stock browsing. */
+@media (min-width: 721px) {
+    body.pos-terminal-workspace .pos-main-stage {
+        margin: 4px 4px 4px 0 !important;
+        gap: 5px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card,
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card {
+        padding: 6px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .product-toolbar,
+    body.pos-terminal-workspace #pos-sell-screen .category-pills-wrap {
+        gap: 5px !important;
+        margin-bottom: 5px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .toolbar-title,
+    body.pos-terminal-workspace #pos-sell-screen .category-pill,
+    body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn {
+        font-size: 10px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .category-pill,
+    body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn {
+        min-height: 26px !important;
+        padding: 3px 7px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
+        grid-auto-rows: 98px !important;
+        gap: 5px !important;
+        padding: 1px 3px 1px 1px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
+        height: 98px !important;
+        min-height: 98px !important;
+        max-height: 98px !important;
+        gap: 3px !important;
+        padding: 5px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card-img {
+        flex: 0 0 50px !important;
+        height: 50px !important;
+        min-height: 50px !important;
+        max-height: 50px !important;
+        border-radius: 6px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card-name {
+        min-height: 15px !important;
+        max-height: 15px !important;
+        font-size: 11px !important;
+        line-height: 1.15 !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-product-meta {
+        gap: 3px !important;
+        line-height: 1 !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-stock-badge,
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-product-meta strong {
+        font-size: 10px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .pos-stock-badge {
+        padding: 3px 5px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading {
+        margin-bottom: 4px !important;
+        padding-bottom: 4px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-heading h2 {
+        font-size: 13px !important;
+    }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-cart-action-grid > .btn,
+    body.pos-terminal-workspace #pos-sell-screen .pos-secondary-actions > * {
+        min-height: 34px !important;
+        padding: 5px 6px !important;
+        font-size: 10px !important;
+    }
+}
