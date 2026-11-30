@@ -66,6 +66,7 @@ $visibleOnly = fn ($items) => $showZeroAccounts
 $processedCurrentAssets = $visibleOnly($currentAssets ?? []);
 $processedFixedAssets = $visibleOnly($fixedAssets ?? []);
 $currentLiabilityLines  = $visibleOnly($currentLiabilities ?? []);
+$overdraftAdminLines = $currentLiabilityLines->filter(fn ($account) => !empty($account->_overdraft))->values();
 $longTermLiabilityLines = $visibleOnly($longTermLiabilities ?? []);
 $equityCapitalLines     = $visibleOnly($equityCapital ?? []);
 $equityRetainedLines    = $visibleOnly($equityRetained ?? []);
@@ -685,7 +686,39 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                         @endforeach
                     </ul>
                 @endif
-                <a href="{{ route('reports.stock-valuation') }}">View current stock valuation</a>
+                <div class="mt-2 small">
+                    <strong>Administrator action required</strong>
+                    <ol class="mb-1 ps-3">
+                        <li>Compare stock valuation with the Inventory ledger for the selected branch and date.</li>
+                        <li>Correct missing or incorrect purchase receipts, stock adjustments, and sales returns using their source records.</li>
+                        <li>Use a dated adjustment journal only after a verified stock count. Do not edit report totals directly.</li>
+                    </ol>
+                    <a href="{{ route('reports.stock-valuation') }}">Review stock valuation</a>
+                    @if(!$consolidate)
+                        <span aria-hidden="true"> · </span><a href="{{ route('general-ledger', $ledgerContext) }}">Review Inventory postings</a>
+                    @endif
+                </div>
+            </div>
+        @endif
+
+        @if($overdraftAdminLines->isNotEmpty())
+            <div class="alert alert-warning no-print mb-3">
+                <div class="fw-semibold mb-1">Bank overdraft requires review</div>
+                <div class="small">A bank or cash account has a credit balance and is presented as a current liability.</div>
+                <div class="mt-2 small">
+                    <strong>Administrator action required</strong>
+                    <ol class="mb-1 ps-3">
+                        <li>Match the account to the bank statement and confirm whether the overdraft is real.</li>
+                        <li>Record any missing deposits, payments, bank charges, or reversals from the source documents.</li>
+                        <li>Keep a confirmed overdraft as a liability. It should only be corrected where the underlying entry is wrong.</li>
+                    </ol>
+                    <a href="{{ route('bank-reconciliation') }}">Open bank reconciliation</a>
+                    @foreach($overdraftAdminLines as $account)
+                        @if($url = $accountLedgerUrl($account))
+                            <span aria-hidden="true"> · </span><a href="{{ $url }}">Review {{ $account->name }} ledger</a>
+                        @endif
+                    @endforeach
+                </div>
             </div>
         @endif
 
