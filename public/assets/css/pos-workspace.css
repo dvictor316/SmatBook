@@ -4108,16 +4108,15 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
         grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-        grid-auto-rows: auto !important;
+        grid-auto-rows: 132px !important;
         gap: 9px !important;
         width: 100% !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
         width: 100% !important;
-        height: auto !important;
-        min-height: 0 !important;
-        max-height: none !important;
-        aspect-ratio: 1 / 1 !important;
+        height: 132px !important;
+        min-height: 132px !important;
+        max-height: 132px !important;
     }
 }
