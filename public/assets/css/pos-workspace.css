@@ -2379,10 +2379,10 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible
     border-color: #c7a24a !important;
 }
 
-/* Keep the POS page light; use the brand navy-to-gold fill only in the header band. */
+/* A clean deep-blue terminal band keeps every header control crisp. */
 body.pos-terminal-workspace #pos-sell-screen .header-stage {
-    background: linear-gradient(110deg, #102b58 0%, #173d77 68%, #b89543 100%) !important;
-    border-bottom: 1px solid #c7a24a !important;
+    background: linear-gradient(110deg, #0b2d5b 0%, #123d76 58%, #1c4d8d 100%) !important;
+    border-bottom: 2px solid #f0c85c !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-header-title,
