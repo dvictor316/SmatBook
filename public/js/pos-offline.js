@@ -166,19 +166,21 @@
         }
     }
 
-    async function pullCatalogue() {
+    async function pullCatalogue(sourceDocument = null) {
         if (!navigator.onLine || !catalogueUrl) return;
-        const response = await fetch(catalogueUrl, {
-            method: 'GET',
-            cache: 'no-store',
-            credentials: 'same-origin',
-            headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
-        });
-        if (!response.ok || response.redirected) {
-            throw new Error('Could not refresh products from the online workspace.');
+        if (!sourceDocument) {
+            const response = await fetch(catalogueUrl, {
+                method: 'GET',
+                cache: 'no-store',
+                credentials: 'same-origin',
+                headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (!response.ok || response.redirected) {
+                throw new Error('Could not refresh products from the online workspace.');
+            }
+            sourceDocument = new DOMParser().parseFromString(await response.text(), 'text/html');
+            replaceCatalogue(sourceDocument);
         }
-        const sourceDocument = new DOMParser().parseFromString(await response.text(), 'text/html');
-        replaceCatalogue(sourceDocument);
 
         const products = new Map();
         sourceDocument.querySelectorAll('.product-card[data-id]').forEach((card) => {
@@ -250,9 +252,13 @@
         }
 
         if (navigator.onLine) {
+            const hasPendingSales = (await all()).some((sale) => belongsToActiveContext(sale)
+                && sale.sync_status !== 'needs_review');
             await sync();
             try {
-                await pullCatalogue();
+                // The rendered page already contains a current catalogue. Fetch again
+                // only when synchronization may have changed server stock.
+                await pullCatalogue(hasPendingSales ? null : document);
             } catch (error) {
                 console.error('POS could not refresh the online product catalogue.', error);
             }
