@@ -26,6 +26,7 @@ use App\Support\BranchInventoryService;
 use App\Support\LedgerService;
 use App\Support\PurchaseSignature;
 use App\Models\Transaction as LedgerTransaction;
+use Illuminate\Database\Eloquent\Builder;
 // -----------------------------
 
 class PurchaseController extends Controller
@@ -83,6 +84,17 @@ private function applyBranchScope($query, string $table = 'purchases')
             if ($branchName !== '' && Schema::hasColumn($table, 'branch_name')) {
                 $sub->orWhere("{$table}.branch_name", $branchName);
             }
+        });
+    }
+
+    private function excludeSyntheticStockReceipts(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query) {
+            $query->whereNull('purchases.purchase_no')
+                ->orWhere(function (Builder $query) {
+                    $query->where('purchases.purchase_no', 'not like', 'AUTO-STK-%')
+                        ->where('purchases.purchase_no', 'not like', 'HIST-INV-%');
+                });
         });
     }
 
@@ -297,6 +309,7 @@ private function applyBranchScope($query, string $table = 'purchases')
         }
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->excludeSyntheticStockReceipts($purchaseQuery);
         $purchases = $purchaseQuery->orderBy('created_at', 'desc')->paginate(\App\Support\PageSize::resolve())->withQueryString();
         $purchases->getCollection()->transform(function (Purchase $purchase) {
             $normalizedTotalAmount = abs((float) ($purchase->total_amount ?? 0));
@@ -352,6 +365,7 @@ private function applyBranchScope($query, string $table = 'purchases')
         }
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->excludeSyntheticStockReceipts($purchaseQuery);
         $purchaseDateColumn = Schema::hasColumn('purchases', 'purchase_date')
             ? DB::raw('COALESCE(purchases.purchase_date, purchases.created_at)')
             : 'purchases.created_at';
@@ -1462,6 +1476,7 @@ public function show($id)
         $ordersQuery = Purchase::with(['vendor', 'supplier', 'bank']);
         $this->applyTenantScope($ordersQuery, 'purchases');
         $this->applyBranchScope($ordersQuery, 'purchases');
+        $this->excludeSyntheticStockReceipts($ordersQuery);
 
         $orders = $ordersQuery
             ->orderByDesc('created_at')
@@ -1516,6 +1531,35 @@ public function show($id)
             'purchase_orders' => $purchase_orders,
             'orders' => $orders,
         ]);
+    }
+
+    public function destroyOrder(int $id)
+    {
+        $order = $this->findScopedPurchase($id, ['items']);
+        abort_if(!$order, 404);
+
+        $purchaseNo = (string) ($order->purchase_no ?? '');
+        if (str_starts_with($purchaseNo, 'AUTO-STK-') || str_starts_with($purchaseNo, 'HIST-INV-')) {
+            return back()->with('error', 'Inventory stock receipts cannot be deleted as purchase orders.');
+        }
+
+        $hasReceivedItems = Schema::hasColumn('purchase_items', 'received_qty')
+            && $order->items->contains(fn ($item) => (float) ($item->received_qty ?? 0) > 0);
+        $hasGoodsReceipts = Schema::hasTable('goods_received_notes')
+            && DB::table('goods_received_notes')->where('purchase_order_id', $order->id)->exists();
+        $hasSupplierPayments = Schema::hasTable('supplier_payments')
+            && $order->supplierPayments()->exists();
+
+        if ($hasReceivedItems || $hasGoodsReceipts || $hasSupplierPayments) {
+            return back()->with('error', 'This purchase order cannot be deleted after goods have been received or payments recorded.');
+        }
+
+        DB::transaction(function () use ($order) {
+            $order->items()->delete();
+            $order->delete();
+        });
+
+        return redirect()->route('purchase-orders')->with('success', 'Purchase order deleted successfully.');
     }
 
     /**

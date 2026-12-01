@@ -75,6 +75,30 @@ class OrderEntryFlowTest extends TestCase
         $this->assertSame(2, $purchase->items()->count());
         $this->assertSame(0, (int) $purchase->items()->sum('received_qty'));
 
+        Purchase::create([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'branch_id' => 'hq',
+            'purchase_no' => 'AUTO-STK-ORDER-TEST',
+            'total_amount' => 30,
+            'status' => 'received',
+        ]);
+        Purchase::create([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'branch_id' => 'hq',
+            'purchase_no' => 'HIST-INV-ORDER-TEST',
+            'total_amount' => 40,
+            'status' => 'received',
+        ]);
+        foreach (['purchases.index', 'purchase-orders', 'purchase-report'] as $route) {
+            $this->get(route($route))
+                ->assertOk()
+                ->assertSee('PO-ENTRY-01')
+                ->assertDontSee('AUTO-STK-ORDER-TEST')
+                ->assertDontSee('HIST-INV-ORDER-TEST');
+        }
+
         $this->get(route('edit-purchases-order', $purchase->id))
             ->assertOk()
             ->assertSee('Edit Purchase Order')
@@ -97,7 +121,18 @@ class OrderEntryFlowTest extends TestCase
         DB::table('purchase_items')->where('purchase_id', $purchase->id)->update(['received_qty' => 1]);
         $this->put(route('purchase-orders.update', $purchase->id), $updatePayload)
             ->assertSessionHasErrors('items');
+        $this->delete(route('purchase-orders.destroy', $purchase->id))
+            ->assertSessionHas('error');
+        $this->assertDatabaseHas('purchases', ['id' => $purchase->id]);
 
+        $this->assertSame(8.0, (float) $firstProduct->fresh()->stock);
+        $this->assertSame(4.0, (float) $secondProduct->fresh()->stock);
+
+        DB::table('purchase_items')->where('purchase_id', $purchase->id)->update(['received_qty' => 0]);
+        $this->delete(route('purchase-orders.destroy', $purchase->id))
+            ->assertRedirect(route('purchase-orders'))
+            ->assertSessionHas('success');
+        $this->assertDatabaseMissing('purchases', ['id' => $purchase->id]);
         $this->assertSame(8.0, (float) $firstProduct->fresh()->stock);
         $this->assertSame(4.0, (float) $secondProduct->fresh()->stock);
     }

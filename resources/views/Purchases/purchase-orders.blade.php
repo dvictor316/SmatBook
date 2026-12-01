@@ -183,9 +183,13 @@
                                                                     </a>
                                                                 </li>
                                                                 <li>
-                                                                    <a class="dropdown-item" href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#delete_modal">
-                                                                        <i class="far fa-trash-alt me-2"></i>Delete
-                                                                    </a>
+                                                                    <form action="{{ route('purchase-orders.destroy', $order['Id']) }}" method="POST" class="m-0" onsubmit="return confirm('Delete this purchase order? Orders with received goods or recorded payments cannot be deleted.');">
+                                                                        @csrf
+                                                                        @method('DELETE')
+                                                                        <button type="submit" class="dropdown-item">
+                                                                            <i class="far fa-trash-alt me-2"></i>Delete
+                                                                        </button>
+                                                                    </form>
                                                                 </li>
                                                             </ul>
                                                         </div>
@@ -210,28 +214,6 @@
                 </div>
             </div>
             </div>
-    </div>
-    <div class="modal custom-modal fade" id="delete_modal" role="dialog">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-body">
-                    <div class="form-header">
-                        <h3>Delete Purchase Order</h3>
-                        <p>Are you sure want to delete?</p>
-                    </div>
-                    <div class="modal-btn delete-action">
-                        <div class="row">
-                            <div class="col-6">
-                                <a href="javascript:void(0);" class="btn btn-primary paid-continue-btn">Delete</a>
-                            </div>
-                            <div class="col-6">
-                                <a href="javascript:void(0);" data-bs-dismiss="modal" class="btn btn-primary paid-cancel-btn">Cancel</a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
     </div>
     <script>
         function printPage() {

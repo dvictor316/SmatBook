@@ -7,6 +7,7 @@ use App\Models\Transaction;
 use App\Support\LedgerService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 class AuditAccountOpenings extends Command
@@ -17,9 +18,11 @@ class AuditAccountOpenings extends Command
         {--account= : Account ID}
         {--date= : Verified effective opening date}
         {--amount= : Verified signed opening amount}
+        {--discard : Clear one incorrect saved opening without posting a journal}
+        {--reason= : Reason for discarding the saved opening}
         {--apply : Post the opening for the selected account}';
 
-    protected $description = 'Find account openings without journals and optionally post one verified opening';
+    protected $description = 'Find account openings without journals and resolve one verified opening';
 
     public function handle(): int
     {
@@ -28,14 +31,18 @@ class AuditAccountOpenings extends Command
         $date = $this->option('date');
         $amount = $this->option('amount');
         $apply = $this->option('apply');
+        $discard = $this->option('discard');
+        $reason = trim((string) $this->option('reason'));
         $all = $this->option('all-companies');
         $validCompany = ctype_digit((string) $company) && (int) $company > 0;
         if (($all ? $company !== null : !$validCompany)
             || ($accountId !== null && (!$validCompany || !ctype_digit((string) $accountId) || !(int) $accountId))
-            || ($apply && (!$validCompany || !(int) $accountId
-                || !preg_match('/^-?[0-9]+(?:\.[0-9]{1,2})?$/', (string) $amount)
-                || Validator::make(['date' => $date], ['date' => 'required|date_format:Y-m-d'])->fails()))) {
-            $this->error('Use --all-companies or --company=ID. To post one opening, specify --company=ID --account=ID --date=YYYY-MM-DD --amount=AMOUNT --apply.');
+            || ($apply && $discard)
+            || (($apply || $discard) && (!$validCompany || !(int) $accountId
+                || !preg_match('/^-?[0-9]+(?:\.[0-9]{1,2})?$/', (string) $amount)))
+            || ($apply && Validator::make(['date' => $date], ['date' => 'required|date_format:Y-m-d'])->fails())
+            || ($discard && ($reason === '' || mb_strlen($reason) > 500 || $date !== null))) {
+            $this->error('Use --all-companies or --company=ID. To resolve one opening, also specify --account=ID --amount=AMOUNT and either --apply --date=YYYY-MM-DD or --discard --reason=REASON.');
 
             return self::FAILURE;
         }
@@ -52,11 +59,11 @@ class AuditAccountOpenings extends Command
                 ->where('transactions.related_type', Account::class)
                 ->whereColumn('transactions.related_id', 'accounts.id'));
 
-        if ($apply) {
-            return DB::transaction(function () use ($candidates, $date, $amount) {
+        if ($apply || $discard) {
+            return DB::transaction(function () use ($candidates, $date, $amount, $discard, $reason) {
                 $account = $candidates->lockForUpdate()->first();
-                if (!$account || !$this->canPost($account)) {
-                    $this->error('No eligible account opening. Check the existing journals before posting.');
+                if (!$account || !$this->canResolve($account)) {
+                    $this->error('No eligible account opening. Check the existing journals before changing it.');
 
                     return self::FAILURE;
                 }
@@ -64,6 +71,27 @@ class AuditAccountOpenings extends Command
                     $this->error('The verified amount differs from the saved opening amount.');
 
                     return self::FAILURE;
+                }
+
+                if ($discard) {
+                    $posted = Transaction::withoutGlobalScope('tenant')
+                        ->where('company_id', $account->company_id)->where('account_id', $account->id)
+                        ->selectRaw('COALESCE(SUM(debit - credit), 0) AS net')->first();
+                    $balance = (float) $posted->net;
+                    $account->forceFill([
+                        'opening_balance' => 0,
+                        'current_balance' => $account->isDebitAccount() ? $balance : -$balance,
+                    ])->save();
+                    Log::notice('Incorrect unposted account opening discarded by CLI.', [
+                        'company_id' => $account->company_id,
+                        'account_id' => $account->id,
+                        'account_code' => $account->code,
+                        'discarded_amount' => $amount,
+                        'reason' => $reason,
+                    ]);
+                    $this->info("Cleared the saved opening for {$account->code} (account #{$account->id}). Posted transactions were preserved.");
+
+                    return self::SUCCESS;
                 }
 
                 LedgerService::postAccountOpeningBalance($account, $date);
@@ -77,14 +105,14 @@ class AuditAccountOpenings extends Command
             $account->company_id, $account->id, $account->code, $account->name,
             $account->branch_name ?: ($account->branch_id ?: 'Unassigned'),
             number_format((float) $account->opening_balance, 2), $account->created_at?->toDateString(),
-            $this->canPost($account) ? 'Verify opening date and amount' : 'Review existing opening history or account type',
+            $this->canResolve($account) ? 'Verify opening amount and source' : 'Review existing opening history or account type',
         ]);
         $this->table(['Company', 'Account', 'Code', 'Name', 'Branch', 'Saved opening', 'Account created', 'Review'], $rows);
 
         return self::SUCCESS;
     }
 
-    private function canPost(Account $account): bool
+    private function canResolve(Account $account): bool
     {
         return in_array($account->type, [Account::TYPE_ASSET, Account::TYPE_LIABILITY, Account::TYPE_EQUITY], true)
             && !Transaction::withoutGlobalScopes()->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)

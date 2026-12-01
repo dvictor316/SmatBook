@@ -1279,6 +1279,7 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         Route::post('/purchase-orders/store', 'storeOrder')->name('purchase-orders.store');
         Route::get('/edit-purchases-order/{id}', 'editOrder')->name('edit-purchases-order');
         Route::put('/purchase-orders/{id}', 'updateOrder')->name('purchase-orders.update');
+        Route::delete('/purchase-orders/{id}', 'destroyOrder')->name('purchase-orders.destroy');
         Route::get('/purchase-details/{id}', 'show')->name('purchase-details');
         Route::get('/purchases/{id}/pdf', 'downloadPDF')->name('purchases.pdf');
         Route::get('/purchases/{id}/excel', 'exportExcel')->name('purchases.excel');
