@@ -488,6 +488,10 @@ class SaleController extends Controller
 
     private function applyBranchScope($query, string $table)
     {
+        if (strtolower(trim((string) session('active_branch_scope', ''))) === 'all') {
+            return $query;
+        }
+
         $activeBranch = $this->getActiveBranchContext();
         $branchId = trim((string) ($activeBranch['id'] ?? ''));
         $branchName = trim((string) ($activeBranch['name'] ?? ''));

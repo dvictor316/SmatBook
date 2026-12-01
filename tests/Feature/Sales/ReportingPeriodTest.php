@@ -68,12 +68,10 @@ class ReportingPeriodTest extends TestCase
         ]));
 
         $response->assertOk()
-            ->assertSee('Unique customers')
-            ->assertSee('Average daily sales')
-            ->assertSee('Vs previous period')
-            ->assertSee('metric-glass metric-theme-primary p-3 spb-header-metric', false)
-            ->assertSee('metric-icon-box spb-metric-icon', false)
-            ->assertSee('<h4 class="fw-bold mb-0 spb-metric-value">', false)
+            ->assertSee('unique customers')
+            ->assertSee('average daily sales')
+            ->assertSee('vs previous period')
+            ->assertSee('aria-label="Additional sales metrics"', false)
             ->assertViewHas('headerSalesMetrics', fn ($metrics) =>
                 $metrics['customers'] === 1
                 && $metrics['average_daily_sales'] === 75.0
@@ -94,13 +92,13 @@ class ReportingPeriodTest extends TestCase
         $response->assertOk()
             ->assertSee('Week to date')
             ->assertSee('Sales performance')
-            ->assertSee('metric-glass metric-theme-dark p-3 spb-period-card', false)
-            ->assertSee('spb-period-title" style="font-size: 0.65rem; letter-spacing: 0.5px;">Today</small>', false)
+            ->assertSee('aria-label="Quick reporting periods"', false)
+            ->assertSee('spb-period-shortcut', false)
             ->assertSee('<div class="spb-period-controls">', false)
             ->assertDontSee('<details class="spb-period-menu">', false)
-            ->assertSee('reporting-period.css?v=9', false)
+            ->assertSee('reporting-period.css?v=10', false)
             ->assertSee('reporting-period.js?v=3', false)
-            ->assertSeeInOrder(['class="spb-period-form"', 'class="spb-header-metrics"', 'class="spb-period-cards"'], false)
+            ->assertSeeInOrder(['class="spb-period-form"', 'class="spb-period-insights"', 'class="spb-period-shortcuts"'], false)
             ->assertDontSee('Weeks start on Monday');
         $this->assertSame(0.0, (float) $response->viewData('metrics')['todayRevenue']);
         $this->assertSame(0.0, (float) $response->viewData('metrics')['totalSales']);

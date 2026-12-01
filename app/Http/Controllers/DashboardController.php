@@ -7,7 +7,7 @@ use App\Models\Customer;
 use App\Support\InventoryQuantity;
 use App\Support\PlanAccess;
 use App\Support\StockValuation;
-use Illuminate\Support\Facades\{DB, Auth, Schema, Cache, Log};
+use Illuminate\Support\Facades\{DB, Auth, Cache, Log};
 use Illuminate\Database\QueryException;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -319,7 +319,7 @@ class DashboardController extends Controller
      * Data fetcher for Global HeatMap (Enterprise Only)
      */
     private function getHeatMapData($company) {
-        if (Schema::hasTable('companies') && Schema::hasColumn('companies', 'country')) {
+        if (app(\App\Support\SchemaColumnCache::class)->hasTable('companies') && app(\App\Support\SchemaColumnCache::class)->hasColumn('companies', 'country')) {
             return $this->scopeByCompany(Company::query(), 'companies', $company)
                 ->whereNotNull('country')
                 ->where('country', '!=', '')
@@ -330,7 +330,7 @@ class DashboardController extends Controller
                 ->toArray();
         }
 
-        if (Schema::hasTable('customers') && Schema::hasColumn('customers', 'country')) {
+        if (app(\App\Support\SchemaColumnCache::class)->hasTable('customers') && app(\App\Support\SchemaColumnCache::class)->hasColumn('customers', 'country')) {
             try {
                 return $this->scopeByCompany(DB::table('customers'), 'customers', $company)
                     ->whereNotNull('country')
@@ -401,30 +401,30 @@ class DashboardController extends Controller
 
     /* --- REST OF SCOPED HELPERS (Kept from your original logic) --- */
     private function getTodayRevenue($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
         return $this->scopeSalesByContext(Sale::query(), $company, $activeBranch)
             ->whereRaw(\App\Support\SalesReportingDate::expression().' = ?', [\App\Support\ReportingPeriod::today()->toDateString()])
             ->sum('total') ?? 0;
     }
 
     private function getTotalSales($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
         return $this->scopePeriodSalesByContext(Sale::query(), $company, $activeBranch)->sum('total') ?? 0;
     }
 
     private function getTotalProfit($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
         $salesQuery = $this->scopePeriodSalesByContext(Sale::query(), $company, $activeBranch);
         $totalRevenue = (clone $salesQuery)->sum('total') ?? 0;
         $totalCost = 0;
 
-        if (Schema::hasColumn('sales', 'purchase_price')) {
+        if (app(\App\Support\SchemaColumnCache::class)->hasColumn('sales', 'purchase_price')) {
             $totalCost = (clone $salesQuery)->sum('purchase_price') ?? 0;
-        } elseif (Schema::hasTable('sale_items') && Schema::hasTable('products')) {
-            $salesTableHasCompany = Schema::hasColumn('sales', 'company_id');
-            $salesTableHasUser = Schema::hasColumn('sales', 'user_id');
+        } elseif (app(\App\Support\SchemaColumnCache::class)->hasTable('sale_items') && app(\App\Support\SchemaColumnCache::class)->hasTable('products')) {
+            $salesTableHasCompany = app(\App\Support\SchemaColumnCache::class)->hasColumn('sales', 'company_id');
+            $salesTableHasUser = app(\App\Support\SchemaColumnCache::class)->hasColumn('sales', 'user_id');
             $companyUserIds = $this->companyUserIds($company);
-            $costColumn = Schema::hasColumn('products', 'purchase_price') ? 'products.purchase_price' : '0';
+            $costColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'purchase_price') ? 'products.purchase_price' : '0';
 
             $costQuery = DB::table('sale_items')
                 ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
@@ -439,7 +439,7 @@ class DashboardController extends Controller
     }
 
     private function getTotalExpenses($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('expenses')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('expenses')) return 0;
         return ($this->reportingPeriod ?? \App\Support\ReportingPeriod::preset('all'))->apply($this->scopeExpensesByContext(Expense::query(), $company, $activeBranch, 'expenses'), \App\Support\SalesReportingDate::timestampExpression('expenses.created_at'), 'expenses.created_at')
             ->where(function ($q) {
                 // Count all expenses except explicitly rejected ones
@@ -449,14 +449,14 @@ class DashboardController extends Controller
     }
 
     private function getTotalStock($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('products')) return 0;
-        if (($activeBranch['scope'] ?? 'branch') === 'all' && Schema::hasTable('product_branch_stocks')) {
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('products')) return 0;
+        if (($activeBranch['scope'] ?? 'branch') === 'all' && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
             return (float) ($this->scopeByCompany(DB::table('product_branch_stocks'), 'product_branch_stocks', $company)
                 ->sum('quantity') ?? 0);
         }
 
-        if (!empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks')) {
-            $stockColumn = Schema::hasColumn('products', 'stock') ? 'products.stock' : (Schema::hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
+        if (!empty($activeBranch['id']) && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
+            $stockColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'products.stock' : (app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
 
             return (float) ($this->scopeByCompany(Product::query(), 'products', $company)
                 ->leftJoin('product_branch_stocks', function ($join) use ($activeBranch) {
@@ -467,7 +467,7 @@ class DashboardController extends Controller
                 ->value('total_stock') ?? 0);
         }
 
-        $stockColumn = Schema::hasColumn('products', 'stock') ? 'stock' : (Schema::hasColumn('products', 'stock_quantity') ? 'stock_quantity' : null);
+        $stockColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'stock' : (app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'stock_quantity' : null);
         if (!$stockColumn) {
             return 0;
         }
@@ -475,12 +475,12 @@ class DashboardController extends Controller
     }
 
     private function getMonthlySalesData($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return collect();
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return collect();
         return $this->calendarMonthlyData($this->scopeSalesByContext(Sale::query(), $company, $activeBranch), \App\Support\SalesReportingDate::expression(), 'SUM(total)', 'total_sales');
     }
 
     private function getTopProducts($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('products') || !Schema::hasTable('sale_items')) return collect();
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('products') || !app(\App\Support\SchemaColumnCache::class)->hasTable('sale_items')) return collect();
         $query = DB::table('sale_items')
             ->join('products', 'products.id', '=', 'sale_items.product_id')
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id');
@@ -494,9 +494,9 @@ class DashboardController extends Controller
     }
 
     private function getLowStockProducts($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('products')) return collect();
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('products')) return collect();
         try {
-            if (($activeBranch['scope'] ?? 'branch') === 'all' && Schema::hasTable('product_branch_stocks')) {
+            if (($activeBranch['scope'] ?? 'branch') === 'all' && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
                 $hasReorderLevel = $this->hasProductReorderLevelColumn();
                 $reorderExpr = $hasReorderLevel ? 'COALESCE(NULLIF(products.reorder_level, 0), 15)' : '15';
                 $groupByCols = $hasReorderLevel
@@ -514,8 +514,8 @@ class DashboardController extends Controller
                     ->get();
             }
 
-            if (!empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks')) {
-                $stockColumn = Schema::hasColumn('products', 'stock') ? 'products.stock' : (Schema::hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
+            if (!empty($activeBranch['id']) && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
+                $stockColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'products.stock' : (app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
                 $reorderColumn = $this->hasProductReorderLevelColumn() ? 'products.reorder_level' : '0';
 
                 return $this->scopeByCompany(Product::query(), 'products', $company)
@@ -538,7 +538,7 @@ class DashboardController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            if (($activeBranch['scope'] ?? 'branch') === 'all' && Schema::hasTable('product_branch_stocks')) {
+            if (($activeBranch['scope'] ?? 'branch') === 'all' && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
                 return $this->scopeByCompany(DB::table('products'), 'products', $company)
                     ->join('product_branch_stocks', 'product_branch_stocks.product_id', '=', 'products.id')
                     ->select('products.id', 'products.name')
@@ -550,8 +550,8 @@ class DashboardController extends Controller
                     ->get();
             }
 
-            if (!empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks')) {
-                $stockColumn = Schema::hasColumn('products', 'stock') ? 'products.stock' : (Schema::hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
+            if (!empty($activeBranch['id']) && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
+                $stockColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'products.stock' : (app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
 
                 return $this->scopeByCompany(Product::query(), 'products', $company)
                     ->leftJoin('product_branch_stocks', function ($join) use ($activeBranch) {
@@ -567,7 +567,7 @@ class DashboardController extends Controller
             }
         }
 
-        $stockColumn = Schema::hasColumn('products', 'stock') ? 'stock' : (Schema::hasColumn('products', 'stock_quantity') ? 'stock_quantity' : null);
+        $stockColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'stock' : (app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'stock_quantity' : null);
         if (!$stockColumn) {
             return collect();
         }
@@ -580,9 +580,9 @@ class DashboardController extends Controller
     }
 
     private function getLowStockCount($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('products')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('products')) return 0;
         try {
-            if (($activeBranch['scope'] ?? 'branch') === 'all' && Schema::hasTable('product_branch_stocks')) {
+            if (($activeBranch['scope'] ?? 'branch') === 'all' && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
                 $hasReorderLevel = $this->hasProductReorderLevelColumn();
                 $reorderExpr = $hasReorderLevel ? 'COALESCE(NULLIF(products.reorder_level, 0), 15)' : '15';
 
@@ -595,8 +595,8 @@ class DashboardController extends Controller
                 return (int) DB::query()->fromSub($lowStockProducts, 'low_stock_products')->count();
             }
 
-            if (!empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks')) {
-                $stockColumn = Schema::hasColumn('products', 'stock') ? 'products.stock' : (Schema::hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
+            if (!empty($activeBranch['id']) && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
+                $stockColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'products.stock' : (app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
                 $reorderColumn = $this->hasProductReorderLevelColumn() ? 'products.reorder_level' : '0';
 
                 return (int) ($this->scopeByCompany(Product::query(), 'products', $company)
@@ -615,7 +615,7 @@ class DashboardController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            if (($activeBranch['scope'] ?? 'branch') === 'all' && Schema::hasTable('product_branch_stocks')) {
+            if (($activeBranch['scope'] ?? 'branch') === 'all' && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
                 $lowStockProducts = $this->scopeByCompany(DB::table('products'), 'products', $company)
                     ->join('product_branch_stocks', 'product_branch_stocks.product_id', '=', 'products.id')
                     ->select('products.id')
@@ -625,8 +625,8 @@ class DashboardController extends Controller
                 return (int) DB::query()->fromSub($lowStockProducts, 'low_stock_products')->count();
             }
 
-            if (!empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks')) {
-                $stockColumn = Schema::hasColumn('products', 'stock') ? 'products.stock' : (Schema::hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
+            if (!empty($activeBranch['id']) && app(\App\Support\SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
+                $stockColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'products.stock' : (app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'products.stock_quantity' : '0');
 
                 return (int) ($this->scopeByCompany(Product::query(), 'products', $company)
                     ->leftJoin('product_branch_stocks', function ($join) use ($activeBranch) {
@@ -638,7 +638,7 @@ class DashboardController extends Controller
             }
         }
 
-        $stockColumn = Schema::hasColumn('products', 'stock') ? 'stock' : (Schema::hasColumn('products', 'stock_quantity') ? 'stock_quantity' : null);
+        $stockColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'stock' : (app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'stock_quantity' : null);
         if (!$stockColumn) {
             return 0;
         }
@@ -649,14 +649,14 @@ class DashboardController extends Controller
 
     private function getExpiringProducts($company, int $daysAhead = 30): array
     {
-        if (! Schema::hasTable('products') || ! Schema::hasColumn('products', 'expiry_date')) {
+        if (! app(\App\Support\SchemaColumnCache::class)->hasTable('products') || ! app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'expiry_date')) {
             return ['expired' => collect(), 'expiring_soon' => collect()];
         }
 
         $base = $this->scopeByCompany(Product::query(), 'products', $company)
             ->whereNotNull('expiry_date')
             ->select('id', 'name', 'expiry_date',
-                DB::raw(Schema::hasColumn('products', 'stock') ? 'stock' : '0 as stock'));
+                DB::raw(app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'stock') ? 'stock' : '0 as stock'));
 
         $expired    = (clone $base)->whereDate('expiry_date', '<', now()->toDateString())
                                     ->orderBy('expiry_date')
@@ -677,12 +677,12 @@ class DashboardController extends Controller
     }
 
     private function getTotalInvoices($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
         return $this->scopePeriodSalesByContext(Sale::query(), $company, $activeBranch)->count();
     }
 
     private function getActiveCustomers($company) {
-        if (Schema::hasTable('customers')) {
+        if (app(\App\Support\SchemaColumnCache::class)->hasTable('customers')) {
             try {
                 return $this->scopeByCompany(DB::table('customers'), 'customers', $company)->count();
             } catch (QueryException $e) {
@@ -692,7 +692,7 @@ class DashboardController extends Controller
                     'company_id' => $company->id ?? null,
                 ]);
 
-                if (Schema::hasColumn('customers', 'user_id')) {
+                if (app(\App\Support\SchemaColumnCache::class)->hasColumn('customers', 'user_id')) {
                     return DB::table('customers')
                         ->whereIn('user_id', $this->companyUserIds($company))
                         ->count();
@@ -701,14 +701,14 @@ class DashboardController extends Controller
                 return 0;
             }
         }
-        if (Schema::hasColumn('users', 'company_id')) {
+        if (app(\App\Support\SchemaColumnCache::class)->hasColumn('users', 'company_id')) {
             return User::where('company_id', $company->id ?? 0)->count();
         }
         return 0;
     }
 
     private function getLatestInvoices($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return collect();
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return collect();
         return $this->scopePeriodSalesByContext(Sale::query(), $company, $activeBranch)
             ->select('id', 'order_number', 'invoice_no', 'customer_name', 'total', 'balance', 'payment_status', 'order_date', 'created_at')
             ->orderByRaw(\App\Support\SalesReportingDate::expression().' DESC')->orderByDesc('id')
@@ -717,7 +717,7 @@ class DashboardController extends Controller
     }
 
     private function getRecentActivity($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return collect();
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return collect();
         return $this->scopePeriodSalesByContext(Sale::query(), $company, $activeBranch)
             ->select('id', 'customer_name', 'invoice_no', 'order_number', 'payment_status', 'created_at', 'total')
             ->latest()
@@ -739,7 +739,7 @@ class DashboardController extends Controller
     }
 
     private function getMonthlyExpensesData($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('expenses')) return collect();
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('expenses')) return collect();
         return $this->calendarMonthlyData($this->scopeExpensesByContext(Expense::query(), $company, $activeBranch, 'expenses'), \App\Support\SalesReportingDate::timestampExpression('expenses.created_at'), 'SUM(amount)', 'total_expenses');
     }
 
@@ -762,19 +762,19 @@ class DashboardController extends Controller
     }
 
     private function getSalesCountByMonth($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return collect();
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return collect();
         return $this->calendarMonthlyData($this->scopeSalesByContext(Sale::query(), $company, $activeBranch), \App\Support\SalesReportingDate::expression(), 'COUNT(*)', 'total_orders');
     }
 
     private function getTopCustomers($company, ?array $activeBranch = null) {
-        if (!Schema::hasTable('sales')) return collect();
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return collect();
         $query = $this->scopePeriodSalesByContext(Sale::query(), $company, $activeBranch)
             ->whereNotNull('customer_name')
             ->select('customer_name', DB::raw('SUM(total) as total_spend'), DB::raw('COUNT(*) as invoices_count'));
 
         if (auth()->user()?->isDemoUser()) {
             $previewCustomerId = (int) session('demo_customer_preview_id', 0);
-            if ($previewCustomerId > 0 && Schema::hasColumn('sales', 'customer_id')) {
+            if ($previewCustomerId > 0 && app(\App\Support\SchemaColumnCache::class)->hasColumn('sales', 'customer_id')) {
                 $query->where('customer_id', $previewCustomerId);
             }
         }
@@ -788,7 +788,7 @@ class DashboardController extends Controller
 
     private function getPendingBalance($company, ?array $activeBranch = null): float
     {
-        if (!Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
 
         return (float) ($this->scopeSalesByContext(Sale::query(), $company, $activeBranch)
             ->where('balance', '>', 0)
@@ -797,7 +797,7 @@ class DashboardController extends Controller
 
     private function getItemsSold($company, ?array $activeBranch = null): int
     {
-        if (!Schema::hasTable('sale_items') || !Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sale_items') || !app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
         $query = DB::table('sale_items')
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->join('products', 'products.id', '=', 'sale_items.product_id')
@@ -810,7 +810,7 @@ class DashboardController extends Controller
 
     private function getTodayOrders($company, ?array $activeBranch = null): int
     {
-        if (!Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
 
         return (int) ($this->scopeSalesByContext(Sale::query(), $company, $activeBranch)
             ->whereRaw(\App\Support\SalesReportingDate::expression().' = ?', [\App\Support\ReportingPeriod::today()->toDateString()])
@@ -819,7 +819,7 @@ class DashboardController extends Controller
 
     private function getPaymentStatusCounts($company, ?array $activeBranch = null): array
     {
-        if (!Schema::hasTable('sales')) {
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) {
             return ['paid' => 0, 'partial' => 0, 'unpaid' => 0];
         }
 
@@ -859,7 +859,7 @@ class DashboardController extends Controller
 
     private function getCurrentMonthSales($company, ?array $activeBranch = null): float
     {
-        if (!Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
         return (float) \App\Support\ReportingPeriod::preset('month_to_date')->apply(
             $this->scopeSalesByContext(Sale::query(), $company, $activeBranch),
             \App\Support\SalesReportingDate::expression()
@@ -868,7 +868,7 @@ class DashboardController extends Controller
 
     private function getPreviousMonthSales($company, ?array $activeBranch = null): float
     {
-        if (!Schema::hasTable('sales')) return 0;
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) return 0;
         $today = \App\Support\ReportingPeriod::today();
         $range = new \App\Support\ReportingPeriod('custom', $today->startOfMonth()->subMonth()->toDateString(), $today->startOfMonth()->subDay()->toDateString());
         return (float) $range->apply($this->scopeSalesByContext(Sale::query(), $company, $activeBranch), \App\Support\SalesReportingDate::expression())->sum('total');
@@ -912,7 +912,7 @@ class DashboardController extends Controller
             $periods[$key] = $period;
         }
 
-        $row = Schema::hasTable('sales')
+        $row = app(\App\Support\SchemaColumnCache::class)->hasTable('sales')
             ? $this->scopeSalesByContext(Sale::query(), $company, $branch)
                 ->selectRaw(implode(', ', $selects), $bindings)
                 ->first()
@@ -932,7 +932,7 @@ class DashboardController extends Controller
     private function salesHeaderMetrics($company, ?array $branch): array
     {
         $period = $this->reportingPeriod ?? \App\Support\ReportingPeriod::preset('today');
-        if (!Schema::hasTable('sales')) {
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable('sales')) {
             return ['customers' => 0, 'average_daily_sales' => 0.0, 'days' => 1, 'change_percent' => null, 'previous_revenue' => null];
         }
 
@@ -940,7 +940,7 @@ class DashboardController extends Controller
         $baseQuery = $this->scopeSalesByContext(Sale::query(), $company, $branch);
         $currentQuery = clone $baseQuery;
         $period->apply($currentQuery, $dateExpression, 'sales.created_at');
-        $customerCount = Schema::hasColumn('sales', 'customer_id')
+        $customerCount = app(\App\Support\SchemaColumnCache::class)->hasColumn('sales', 'customer_id')
             ? 'COUNT(DISTINCT sales.customer_id)'
             : '0';
         $current = $currentQuery
@@ -1139,7 +1139,7 @@ class DashboardController extends Controller
 
     private function scopeByCompany($query, string $table, $company, ?string $column = null)
     {
-        if (!Schema::hasTable($table)) {
+        if (!app(\App\Support\SchemaColumnCache::class)->hasTable($table)) {
             return $query;
         }
 
@@ -1158,8 +1158,8 @@ class DashboardController extends Controller
         $resolvedCompanyId = (int) (($company?->id ?? null) ?? $fallbackCompanyId);
         $targetColumn = $column ?? 'company_id';
         $qualifiedTargetColumn = str_contains($targetColumn, '.') ? $targetColumn : ($table . '.' . $targetColumn);
-        $hasCompanyColumn = Schema::hasColumn($table, 'company_id');
-        $hasUserColumn = Schema::hasColumn($table, 'user_id');
+        $hasCompanyColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn($table, 'company_id');
+        $hasUserColumn = app(\App\Support\SchemaColumnCache::class)->hasColumn($table, 'user_id');
 
         if ($resolvedCompanyId <= 0) {
             if ($hasUserColumn && Auth::id()) {
@@ -1199,6 +1199,11 @@ class DashboardController extends Controller
     {
         $ids = [];
         $resolvedCompanyId = (int) (($company?->id ?? null) ?: $this->resolvedDashboardCompanyId());
+        $cacheKey = 'dashboard.company_user_ids.' . $resolvedCompanyId . '.' . (int) ($company?->user_id ?? 0)
+            . '.' . (int) ($company?->owner_id ?? 0) . '.' . (int) Auth::id();
+        if (request()->attributes->has($cacheKey)) {
+            return request()->attributes->get($cacheKey);
+        }
         
         if (!empty($company?->user_id)) {
             $ids[] = (int) $company->user_id;
@@ -1208,7 +1213,7 @@ class DashboardController extends Controller
             $ids[] = (int) $company->owner_id;
         }
 
-        if ($resolvedCompanyId > 0 && Schema::hasColumn('users', 'company_id')) {
+        if ($resolvedCompanyId > 0 && app(\App\Support\SchemaColumnCache::class)->hasColumn('users', 'company_id')) {
             $memberIds = User::where('company_id', $resolvedCompanyId)->pluck('id')->map(fn ($id) => (int) $id)->toArray();
             $ids = array_merge($ids, $memberIds);
         }
@@ -1217,13 +1222,16 @@ class DashboardController extends Controller
             $ids[] = (int) Auth::id();
         }
 
-        return array_values(array_unique(array_filter($ids)));
+        $ids = array_values(array_unique(array_filter($ids)));
+        request()->attributes->set($cacheKey, $ids);
+
+        return $ids;
     }
 
     private function hasProductReorderLevelColumn(): bool
     {
         try {
-            return Schema::hasTable('products') && Schema::hasColumn('products', 'reorder_level');
+            return app(\App\Support\SchemaColumnCache::class)->hasTable('products') && app(\App\Support\SchemaColumnCache::class)->hasColumn('products', 'reorder_level');
         } catch (\Throwable $e) {
             Log::warning('Failed to inspect products.reorder_level column; defaulting dashboard low-stock threshold.', [
                 'error' => $e->getMessage(),
@@ -1262,7 +1270,7 @@ class DashboardController extends Controller
     private function scopeSalesByContext($query, $company, ?array $activeBranch = null, string $table = 'sales')
     {
         $query = $this->scopeByCompany($query, $table, $company);
-        if ($table === 'sales' && Schema::hasColumn('sales', 'deleted_at')) $query->whereNull('sales.deleted_at');
+        if ($table === 'sales' && app(\App\Support\SchemaColumnCache::class)->hasColumn('sales', 'deleted_at')) $query->whereNull('sales.deleted_at');
 
         if (($activeBranch['scope'] ?? 'branch') === 'all') {
             return $query;
@@ -1277,11 +1285,11 @@ class DashboardController extends Controller
 
         if ($branchId !== '' || $branchName !== '') {
             $query->where(function ($sub) use ($table, $branchId, $branchName) {
-                if ($branchId !== '' && Schema::hasColumn($table, 'branch_id')) {
+                if ($branchId !== '' && app(\App\Support\SchemaColumnCache::class)->hasColumn($table, 'branch_id')) {
                     $sub->where($table . '.branch_id', $branchId);
                     return;
                 }
-                if ($branchName !== '' && Schema::hasColumn($table, 'branch_name')) {
+                if ($branchName !== '' && app(\App\Support\SchemaColumnCache::class)->hasColumn($table, 'branch_name')) {
                     $sub->where($table . '.branch_name', $branchName);
                 }
             });
@@ -1306,11 +1314,11 @@ class DashboardController extends Controller
         $branchName = (string) ($activeBranch['name'] ?? '');
 
         return $query->where(function ($sub) use ($table, $branchId, $branchName) {
-            if ($branchId !== '' && Schema::hasColumn($table, 'branch_id')) {
+            if ($branchId !== '' && app(\App\Support\SchemaColumnCache::class)->hasColumn($table, 'branch_id')) {
                 $sub->where($table . '.branch_id', $branchId);
                 return;
             }
-            if ($branchName !== '' && Schema::hasColumn($table, 'branch_name')) {
+            if ($branchName !== '' && app(\App\Support\SchemaColumnCache::class)->hasColumn($table, 'branch_name')) {
                 $sub->where($table . '.branch_name', $branchName);
             }
         });
