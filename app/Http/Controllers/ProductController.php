@@ -1086,7 +1086,7 @@ class ProductController extends Controller
         return $hasName;
     }
 
-    public function serveImage(string $path)
+    public function serveImage(Request $request, string $path)
     {
         $normalized = str_replace('\\', '/', urldecode($path));
         $normalized = ltrim(preg_replace('#\.\./#', '', $normalized) ?? '', '/');
@@ -1098,7 +1098,7 @@ class ProductController extends Controller
         }
 
         if (Storage::disk('public')->exists($normalized)) {
-            return response()->file(Storage::disk('public')->path($normalized));
+            return $this->cachedPublicMediaResponse($request, Storage::disk('public')->path($normalized));
         }
 
         $publicCandidates = [
@@ -1109,11 +1109,22 @@ class ProductController extends Controller
 
         foreach ($publicCandidates as $candidate) {
             if (is_file($candidate)) {
-                return response()->file($candidate);
+                return $this->cachedPublicMediaResponse($request, $candidate);
             }
         }
 
         abort(404);
+    }
+
+    private function cachedPublicMediaResponse(Request $request, string $path)
+    {
+        $response = response()->file($path);
+        $response->setPublic();
+        $response->setMaxAge(3600);
+        $response->setLastModified(\Carbon\Carbon::createFromTimestamp(filemtime($path)));
+        $response->isNotModified($request);
+
+        return $response;
     }
 
     /**

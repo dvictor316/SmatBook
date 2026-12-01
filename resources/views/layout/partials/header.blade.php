@@ -2379,7 +2379,7 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     const refreshHeaderAttention = async () => {
-        if (!headerSummaryUrl) return;
+        if (!headerSummaryUrl || document.hidden) return;
 
         try {
             const response = await fetch(headerSummaryUrl, {
@@ -2455,7 +2455,10 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     refreshHeaderAttention();
-    window.setInterval(refreshHeaderAttention, 30000);
+    window.setInterval(refreshHeaderAttention, 60000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refreshHeaderAttention();
+    });
 
     /* ════════════════════════════════════════════
        SIDEBAR DETECTION
