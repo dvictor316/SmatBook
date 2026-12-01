@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 trait TenantScoped
 {
@@ -44,10 +43,8 @@ trait TenantScoped
                 return;
             }
 
-            $schema = request()->attributes->get('product_import_cache_schema') ? app(SchemaColumnCache::class) : null;
-            $hasColumn = fn (string $column) => $schema
-                ? $schema->hasColumn($table, $column)
-                : Schema::hasColumn($table, $column);
+            $schema = app(SchemaColumnCache::class);
+            $hasColumn = fn (string $column) => $schema->hasColumn($table, $column);
             $hasCompany = $hasColumn('company_id');
             $hasUser = $hasColumn('user_id');
 
@@ -85,7 +82,7 @@ trait TenantScoped
                     $activeBranchName = $requestBranch['name'];
                 }
             }
-            if ($activeBranchId === '' && $activeBranchName === '' && $companyId > 0 && ($schema ? $schema->hasTable('settings') : Schema::hasTable('settings'))) {
+            if ($activeBranchId === '' && $activeBranchName === '' && $companyId > 0 && $schema->hasTable('settings')) {
                 $branchKey = 'branches_json_company_'.$companyId;
                 $rawBranches = (string) (DB::table('settings')->where('key', $branchKey)->value('value') ?? '');
                 $branches = json_decode($rawBranches, true) ?: [];
@@ -103,9 +100,7 @@ trait TenantScoped
 
                 if ($hasBranchId && $activeBranchId !== '' && ! ctype_digit($activeBranchId)) {
                     try {
-                        $branchColumnType = strtolower((string) ($schema
-                            ? $schema->columnType($table, 'branch_id')
-                            : Schema::getColumnType($table, 'branch_id')));
+                        $branchColumnType = strtolower((string) $schema->columnType($table, 'branch_id'));
                         if (! in_array($branchColumnType, ['string', 'text', 'char', 'varchar'], true)) {
                             $hasBranchId = false;
                         }
@@ -158,8 +153,8 @@ trait TenantScoped
             }
 
             $table = $model->getTable();
-            $schema = request()->attributes->get('product_import_cache_schema') ? app(SchemaColumnCache::class) : null;
-            if (! ($schema ? $schema->hasColumn($table, 'company_id') : Schema::hasColumn($table, 'company_id'))) {
+            $schema = app(SchemaColumnCache::class);
+            if (! $schema->hasColumn($table, 'company_id')) {
                 return;
             }
 
