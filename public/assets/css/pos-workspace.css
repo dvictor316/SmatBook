@@ -4191,6 +4191,18 @@ body.pos-terminal-workspace #pos-sell-screen .pos-receipt-toolbar .form-select {
     text-shadow: none !important;
 }
 
+body.pos-terminal-workspace #pos-sell-screen #pos-cart-clear {
+    color: #a51d22 !important;
+    background: #fff5f5 !important;
+    border: 1px solid #c65b60 !important;
+    font-weight: 700 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen #pos-cart-clear:focus-visible {
+    outline: 2px solid #a51d22;
+    outline-offset: 2px;
+}
+
 body.pos-terminal-workspace #pos-sell-screen .pos-receipt-toolbar .form-control::placeholder {
     color: #536b8f !important;
     font-weight: 650 !important;
