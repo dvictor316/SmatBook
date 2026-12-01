@@ -4,10 +4,10 @@ namespace App\Http\Middleware;
 
 use App\Support\ActiveBranchResolver;
 use App\Support\BusinessWorkspaceResolver;
+use App\Support\SchemaColumnCache;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Schema;
 
 class VerifyTenantSession
 {
@@ -25,7 +25,7 @@ class VerifyTenantSession
                 return $next($request);
             }
 
-            $hasCompaniesTable = Schema::hasTable('companies');
+            $hasCompaniesTable = app(SchemaColumnCache::class)->hasTable('companies');
             $accessibleCompanies = $hasCompaniesTable
                 ? $this->workspaceResolver->accessibleCompanies($user)
                 : null;

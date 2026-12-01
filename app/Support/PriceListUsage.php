@@ -4,13 +4,12 @@ namespace App\Support;
 
 use App\Models\PriceList;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Schema;
 
 class PriceListUsage
 {
     public function activeForCurrentContext(?int $companyId = null): Collection
     {
-        if (!Schema::hasTable('price_lists')) {
+        if (!app(SchemaColumnCache::class)->hasTable('price_lists')) {
             return collect();
         }
 
@@ -23,26 +22,26 @@ class PriceListUsage
             ->with(['items' => fn ($items) => $items->orderBy('min_quantity')])
             ->where('company_id', $companyId);
 
-        if (Schema::hasColumn('price_lists', 'is_active')) {
+        if (app(SchemaColumnCache::class)->hasColumn('price_lists', 'is_active')) {
             $query->where('is_active', true);
         }
-        if (Schema::hasColumn('price_lists', 'valid_from')) {
+        if (app(SchemaColumnCache::class)->hasColumn('price_lists', 'valid_from')) {
             $query->where(fn ($q) => $q->whereNull('valid_from')->orWhereDate('valid_from', '<=', now()->toDateString()));
         }
-        if (Schema::hasColumn('price_lists', 'valid_to')) {
+        if (app(SchemaColumnCache::class)->hasColumn('price_lists', 'valid_to')) {
             $query->where(fn ($q) => $q->whereNull('valid_to')->orWhereDate('valid_to', '>=', now()->toDateString()));
         }
 
         $allBranches = session('active_branch_scope') === 'all'
             || strtolower((string) session('active_branch_id')) === 'all';
 
-        if (!$allBranches && (Schema::hasColumn('price_lists', 'branch_id') || Schema::hasColumn('price_lists', 'branch_name'))) {
+        if (!$allBranches && (app(SchemaColumnCache::class)->hasColumn('price_lists', 'branch_id') || app(SchemaColumnCache::class)->hasColumn('price_lists', 'branch_name'))) {
             $branchId = trim((string) (session('active_branch_id') ?? auth()->user()?->branch_id ?? ''));
             $branchName = trim((string) (session('active_branch_name') ?? ''));
 
             $query->where(function ($q) use ($branchId, $branchName) {
-                $hasBranchId = Schema::hasColumn('price_lists', 'branch_id');
-                $hasBranchName = Schema::hasColumn('price_lists', 'branch_name');
+                $hasBranchId = app(SchemaColumnCache::class)->hasColumn('price_lists', 'branch_id');
+                $hasBranchName = app(SchemaColumnCache::class)->hasColumn('price_lists', 'branch_name');
 
                 if ($hasBranchId) {
                     $q->whereNull('branch_id');
@@ -62,7 +61,7 @@ class PriceListUsage
         }
 
         return $query
-            ->orderByDesc(Schema::hasColumn('price_lists', 'is_default') ? 'is_default' : 'id')
+            ->orderByDesc(app(SchemaColumnCache::class)->hasColumn('price_lists', 'is_default') ? 'is_default' : 'id')
             ->orderBy('name')
             ->get();
     }

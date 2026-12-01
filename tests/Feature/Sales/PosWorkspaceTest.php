@@ -8,11 +8,37 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PosWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_pos_schema_introspection_is_bounded_per_request(): void
+    {
+        $company = Company::create(['name' => 'POS Schema Cache', 'industry' => 'retail', 'plan' => 'Enterprise']);
+        $user = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        $this->actingAs($user)->withoutMiddleware()->withSession([
+            'current_tenant_id' => $company->id,
+            'active_branch_id' => 'hq',
+            'active_branch_name' => 'Headquarters',
+        ]);
+
+        DB::enableQueryLog();
+        try {
+            DB::flushQueryLog();
+            $this->get(route('sales.showPos'))->assertOk();
+            $schemaQueries = collect(DB::getQueryLog())
+                ->filter(fn (array $query) => preg_match('/information_schema|sqlite_master|pragma_(table_info|table_xinfo)/i', $query['query']))
+                ->count();
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertGreaterThan(0, $schemaQueries, 'The POS request should record schema metadata queries.');
+        $this->assertLessThanOrEqual(60, $schemaQueries, "POS schema metadata queries were not effectively cached ({$schemaQueries}).");
+    }
 
     public function test_sell_and_checkout_screens_share_the_existing_payment_controls(): void
     {

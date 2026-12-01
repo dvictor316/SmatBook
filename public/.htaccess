@@ -5,6 +5,12 @@
 
     RewriteEngine On
 
+    <If "%{REQUEST_URI} =~ m#^/(?:assets|js)/#">
+        <IfModule mod_headers.c>
+            Header set Cache-Control "public, max-age=86400"
+        </IfModule>
+    </If>
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

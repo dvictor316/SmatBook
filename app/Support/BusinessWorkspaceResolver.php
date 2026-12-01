@@ -8,7 +8,6 @@ use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class BusinessWorkspaceResolver
@@ -21,13 +20,13 @@ class BusinessWorkspaceResolver
             return $request->attributes->get($cacheKey);
         }
 
-        if (! Schema::hasTable('companies')) {
+        if (! app(SchemaColumnCache::class)->hasTable('companies')) {
             return collect();
         }
 
         $primaryCompanyId = (int) ($user->getRawOriginal('company_id') ?? 0);
 
-        $retiredIds = Schema::hasTable('settings')
+        $retiredIds = app(SchemaColumnCache::class)->hasTable('settings')
             ? Setting::where('key', 'like', 'workspace_retired_company_%')->pluck('key')
                 ->map(fn ($key) => preg_match('/^workspace_retired_company_(\d+)$/', $key, $match) ? (int) $match[1] : 0)->filter()->all()
             : [];
@@ -100,7 +99,7 @@ class BusinessWorkspaceResolver
             );
         }
 
-        if (! Schema::hasTable('companies')) {
+        if (! app(SchemaColumnCache::class)->hasTable('companies')) {
             return $companyId > 0
                 && $companyId === (int) ($user->getRawOriginal('company_id') ?? 0);
         }
@@ -121,8 +120,8 @@ class BusinessWorkspaceResolver
             && $sessionCompanyId > 0
             && $sessionCompanyId === $primaryCompanyId
             && !$isSuperAdmin
-            && (!Schema::hasTable('companies') || Company::withoutGlobalScope('tenant')->whereKey($sessionCompanyId)->exists())
-            && (!Schema::hasTable('settings') || !Setting::where('key', 'workspace_retired_company_'.$sessionCompanyId)->exists())
+            && (!app(SchemaColumnCache::class)->hasTable('companies') || Company::withoutGlobalScope('tenant')->whereKey($sessionCompanyId)->exists())
+            && (!app(SchemaColumnCache::class)->hasTable('settings') || !Setting::where('key', 'workspace_retired_company_'.$sessionCompanyId)->exists())
         ) {
             return $sessionCompanyId;
         }
@@ -169,7 +168,7 @@ class BusinessWorkspaceResolver
             'You do not have access to this business workspace.'
         );
 
-        $subscription = Schema::hasTable('subscriptions')
+        $subscription = app(SchemaColumnCache::class)->hasTable('subscriptions')
             ? Subscription::withoutGlobalScope('tenant')
                 ->where('company_id', $company->id)
                 ->orderByRaw("CASE WHEN LOWER(COALESCE(status, '')) IN ('active', 'trial') THEN 0 ELSE 1 END")

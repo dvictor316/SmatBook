@@ -37,6 +37,7 @@ use App\Support\PlanAccess;
 use App\Support\PriceListUsage;
 use App\Support\SalesPaymentModeFilter;
 use App\Support\PosSalesAccountFilter;
+use App\Support\SchemaColumnCache;
 use App\Services\Hotel\HotelFolioService;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -72,7 +73,7 @@ class SaleController extends Controller
 
     private function hasTableColumn(string $table, string $column): bool
     {
-        return Schema::hasTable($table) && Schema::hasColumn($table, $column);
+        return app(SchemaColumnCache::class)->hasTable($table) && app(SchemaColumnCache::class)->hasColumn($table, $column);
     }
 
     private function customerNameColumn(): ?string
@@ -106,7 +107,7 @@ class SaleController extends Controller
         $customerNameColumn = $this->customerNameColumn();
 
         $query->where(function ($builder) use ($term, $customerNameColumn) {
-            if (Schema::hasColumn('sales', 'customer_name')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sales', 'customer_name')) {
                 $builder->where('customer_name', 'like', '%' . $term . '%');
             }
 
@@ -318,7 +319,7 @@ class SaleController extends Controller
     private function resolvePosSystemUnitPrice(Product $product, array $itemData, Collection $priceLists): float
     {
         $unitType = strtolower(trim((string) ($itemData['unitType'] ?? 'unit')));
-        if (Schema::hasColumn('product_units', 'is_sales_unit')) {
+        if (app(SchemaColumnCache::class)->hasColumn('product_units', 'is_sales_unit')) {
             $activeUnits = $product->productUnits()->where('status', 'active')->get();
             if ($activeUnits->isNotEmpty()) {
                 if (!$activeUnits->contains(fn ($unit) => (bool) ($unit->is_sales_unit ?? true))) {
@@ -405,7 +406,7 @@ class SaleController extends Controller
             'updated_at' => now(),
         ];
 
-        if (Schema::hasColumn('products', 'stock_quantity')) {
+        if (app(SchemaColumnCache::class)->hasColumn('products', 'stock_quantity')) {
             $updates['stock_quantity'] = DB::raw('stock_quantity - ' . $quantity);
         }
 
@@ -420,7 +421,7 @@ class SaleController extends Controller
 
         // Write inventory_history manually (raw-DB update bypasses the Eloquent observer,
         // so no history entry is created automatically for POS sales).
-        if (Schema::hasTable('inventory_history')) {
+        if (app(SchemaColumnCache::class)->hasTable('inventory_history')) {
             $activeBranch = $this->getActiveBranchContext();
             $companyId    = $this->tenantCompanyId();
             $row = [
@@ -432,20 +433,20 @@ class SaleController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
-            if (Schema::hasColumn('inventory_history', 'remarks')) {
+            if (app(SchemaColumnCache::class)->hasColumn('inventory_history', 'remarks')) {
                 $row['remarks'] = json_encode([
                     'sale_item_id' => $saleItem->id,
                     'sale_id' => $saleItem->sale_id,
                     'invoice_no' => $invoiceNumber,
                 ], JSON_THROW_ON_ERROR);
             }
-            if (Schema::hasColumn('inventory_history', 'company_id') && $companyId > 0) {
+            if (app(SchemaColumnCache::class)->hasColumn('inventory_history', 'company_id') && $companyId > 0) {
                 $row['company_id'] = $companyId;
             }
-            if (!empty($activeBranch['id']) && Schema::hasColumn('inventory_history', 'branch_id')) {
+            if (!empty($activeBranch['id']) && app(SchemaColumnCache::class)->hasColumn('inventory_history', 'branch_id')) {
                 $row['branch_id'] = $activeBranch['id'];
             }
-            if (!empty($activeBranch['name']) && Schema::hasColumn('inventory_history', 'branch_name')) {
+            if (!empty($activeBranch['name']) && app(SchemaColumnCache::class)->hasColumn('inventory_history', 'branch_name')) {
                 $row['branch_name'] = $activeBranch['name'];
             }
             DB::table('inventory_history')->insert($row);
@@ -465,11 +466,11 @@ class SaleController extends Controller
         $companyId = $this->tenantCompanyId();
         $userId = (int) (auth()->id() ?? 0);
 
-        if ($companyId > 0 && Schema::hasColumn($table, 'company_id')) {
+        if ($companyId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'company_id')) {
             return $query->where(function ($sub) use ($table, $companyId, $userId) {
                 $sub->where("{$table}.company_id", $companyId);
 
-                if ($userId > 0 && Schema::hasColumn($table, 'user_id')) {
+                if ($userId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'user_id')) {
                     $sub->orWhere(function ($fallback) use ($table, $userId) {
                         $fallback->whereNull("{$table}.company_id")
                             ->where("{$table}.user_id", $userId);
@@ -478,7 +479,7 @@ class SaleController extends Controller
             });
         }
 
-        if ($userId > 0 && Schema::hasColumn($table, 'user_id')) {
+        if ($userId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'user_id')) {
             return $query->where("{$table}.user_id", $userId);
         }
 
@@ -496,11 +497,11 @@ class SaleController extends Controller
         }
 
         return $query->where(function ($sub) use ($table, $branchId, $branchName) {
-            if ($branchId !== '' && Schema::hasColumn($table, 'branch_id')) {
+            if ($branchId !== '' && app(SchemaColumnCache::class)->hasColumn($table, 'branch_id')) {
                 $sub->where("{$table}.branch_id", $branchId);
                 return;
             }
-            if ($branchName !== '' && Schema::hasColumn($table, 'branch_name')) {
+            if ($branchName !== '' && app(SchemaColumnCache::class)->hasColumn($table, 'branch_name')) {
                 $sub->where("{$table}.branch_name", $branchName);
             }
         });
@@ -538,7 +539,7 @@ class SaleController extends Controller
     private function scopedProducts()
     {
         $query = Product::query()
-            ->with(Schema::hasTable('units') ? ['unit', 'baseUnit', 'purchaseUnit'] : [])
+            ->with(app(SchemaColumnCache::class)->hasTable('units') ? ['unit', 'baseUnit', 'purchaseUnit'] : [])
             ->orderBy('name', 'asc');
         $this->applyTenantScope($query, 'products');
         $this->applyBranchScope($query, 'products');
@@ -549,12 +550,12 @@ class SaleController extends Controller
     private function scopedPosProducts()
     {
         $query = Product::query()
-            ->with(Schema::hasTable('units') ? ['unit', 'baseUnit', 'purchaseUnit'] : []);
+            ->with(app(SchemaColumnCache::class)->hasTable('units') ? ['unit', 'baseUnit', 'purchaseUnit'] : []);
         $this->applyTenantScope($query, 'products');
 
         $branch = $this->getActiveBranchContext();
-        $hasBranchStocks = Schema::hasTable('product_branch_stocks')
-            && Schema::hasColumn('product_branch_stocks', 'branch_id');
+        $hasBranchStocks = app(SchemaColumnCache::class)->hasTable('product_branch_stocks')
+            && app(SchemaColumnCache::class)->hasColumn('product_branch_stocks', 'branch_id');
 
         if (!empty($branch['id']) && $hasBranchStocks) {
             $branchId = (string) $branch['id'];
@@ -563,10 +564,10 @@ class SaleController extends Controller
                 $sub->whereHas('branchStocks', fn ($stocks) => $stocks->where('branch_id', $branchId))
                     ->orWhereDoesntHave('branchStocks');
 
-                if (Schema::hasColumn('products', 'branch_id')) {
+                if (app(SchemaColumnCache::class)->hasColumn('products', 'branch_id')) {
                     $sub->orWhere('products.branch_id', $branchId);
                 }
-                if ($branchName !== '' && Schema::hasColumn('products', 'branch_name')) {
+                if ($branchName !== '' && app(SchemaColumnCache::class)->hasColumn('products', 'branch_name')) {
                     $sub->orWhere('products.branch_name', $branchName);
                 }
             });
@@ -598,7 +599,7 @@ class SaleController extends Controller
 
         // Keep the POS deposit dropdown focused on real collection accounts,
         // not operational asset ledgers like inventory or receivables.
-        if (Schema::hasColumn('accounts', 'sub_type')) {
+        if (app(SchemaColumnCache::class)->hasColumn('accounts', 'sub_type')) {
             $query->where(function ($sub) {
                 $sub->whereNull('accounts.sub_type')
                     ->orWhere('accounts.sub_type', '')
@@ -614,7 +615,7 @@ class SaleController extends Controller
             });
         }
 
-        if (Schema::hasColumn('accounts', 'name')) {
+        if (app(SchemaColumnCache::class)->hasColumn('accounts', 'name')) {
             $query->whereRaw(
                 'LOWER(accounts.name) NOT LIKE ? AND LOWER(accounts.name) NOT LIKE ?',
                 ['%inventory%', '%receivable%']
@@ -627,7 +628,7 @@ class SaleController extends Controller
     private function scopedBankDepositAccounts()
     {
         $query = $this->scopedDepositAccounts();
-        if (Schema::hasColumn('accounts', 'sub_type')) {
+        if (app(SchemaColumnCache::class)->hasColumn('accounts', 'sub_type')) {
             $query->where(function ($accounts) {
                 $accounts->whereNull('accounts.sub_type')
                     ->orWhereNotIn(DB::raw('LOWER(accounts.sub_type)'), ['cash', 'cash account']);
@@ -710,7 +711,7 @@ class SaleController extends Controller
         $activeBranch = $this->getActiveBranchContext();
         $this->applyTenantScope($query, 'sales');
         $this->applyBranchScope($query, 'sales');
-        $salesDateColumn = Schema::hasColumn('sales', 'order_date') ? 'order_date' : 'created_at';
+        $salesDateColumn = app(SchemaColumnCache::class)->hasColumn('sales', 'order_date') ? 'order_date' : 'created_at';
 
         // 2. Apply Filters
         if ($request->invoice_no) {
@@ -741,12 +742,12 @@ class SaleController extends Controller
 
     public function report(Request $request)
     {
-        $baseStockExpression = Schema::hasColumn('products', 'stock')
+        $baseStockExpression = app(SchemaColumnCache::class)->hasColumn('products', 'stock')
             ? 'COALESCE(products.stock, 0)'
-            : (Schema::hasColumn('products', 'stock_quantity') ? 'COALESCE(products.stock_quantity, 0)' : '0');
-        $priceExpression = Schema::hasColumn('products', 'product_price')
+            : (app(SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'COALESCE(products.stock_quantity, 0)' : '0');
+        $priceExpression = app(SchemaColumnCache::class)->hasColumn('products', 'product_price')
             ? 'COALESCE(products.product_price, 0)'
-            : (Schema::hasColumn('products', 'price') ? 'COALESCE(products.price, 0)' : '0');
+            : (app(SchemaColumnCache::class)->hasColumn('products', 'price') ? 'COALESCE(products.price, 0)' : '0');
 
         $branchOptions = collect($this->getAvailableBranches())
             ->mapWithKeys(fn ($branch) => [(string) $branch['id'] => (string) $branch['name']])
@@ -758,7 +759,7 @@ class SaleController extends Controller
             : trim((string) ($activeBranch['name'] ?? ''));
 
         $staffOptions = [];
-        if (Schema::hasTable('users')) {
+        if (app(SchemaColumnCache::class)->hasTable('users')) {
             $staffQuery = User::query()->select(['id', 'name', 'email']);
             $this->applyTenantScope($staffQuery, 'users');
             $staffOptions = $staffQuery->orderBy('name')->get()
@@ -794,12 +795,12 @@ class SaleController extends Controller
             $salesAgg->where(function ($builder) use ($selectedBranchId, $selectedBranchName) {
                 $matched = false;
 
-                if ($selectedBranchId !== '' && Schema::hasColumn('sales', 'branch_id')) {
+                if ($selectedBranchId !== '' && app(SchemaColumnCache::class)->hasColumn('sales', 'branch_id')) {
                     $builder->where('sales.branch_id', $selectedBranchId);
                     $matched = true;
                 }
 
-                if ($selectedBranchName !== '' && Schema::hasColumn('sales', 'branch_name')) {
+                if ($selectedBranchName !== '' && app(SchemaColumnCache::class)->hasColumn('sales', 'branch_name')) {
                     $method = $matched ? 'orWhere' : 'where';
                     $builder->{$method}('sales.branch_name', $selectedBranchName);
                 }
@@ -812,19 +813,19 @@ class SaleController extends Controller
             $search = '';
         }
 
-        if ($request->filled('date_from') && Schema::hasColumn('sales', 'created_at')) {
+        if ($request->filled('date_from') && app(SchemaColumnCache::class)->hasColumn('sales', 'created_at')) {
             $salesAgg->whereDate('sales.created_at', '>=', $request->date_from);
         }
 
-        if ($request->filled('date_to') && Schema::hasColumn('sales', 'created_at')) {
+        if ($request->filled('date_to') && app(SchemaColumnCache::class)->hasColumn('sales', 'created_at')) {
             $salesAgg->whereDate('sales.created_at', '<=', $request->date_to);
         }
 
-        if ($request->filled('staff_id') && Schema::hasColumn('sales', 'user_id')) {
+        if ($request->filled('staff_id') && app(SchemaColumnCache::class)->hasColumn('sales', 'user_id')) {
             $salesAgg->where('sales.user_id', (int) $request->staff_id);
         }
 
-        if ($request->filled('payment_status') && Schema::hasColumn('sales', 'payment_status')) {
+        if ($request->filled('payment_status') && app(SchemaColumnCache::class)->hasColumn('sales', 'payment_status')) {
             $salesAgg->where('sales.payment_status', (string) $request->payment_status);
         }
 
@@ -834,14 +835,14 @@ class SaleController extends Controller
         $query = Product::query()
             ->leftJoin('categories', 'products.category_id', '=', 'categories.id');
 
-        if (Schema::hasTable('product_branch_stocks') && ($selectedBranchId !== '' || $selectedBranchName !== '')) {
+        if (app(SchemaColumnCache::class)->hasTable('product_branch_stocks') && ($selectedBranchId !== '' || $selectedBranchName !== '')) {
             $branchStockSub = DB::table('product_branch_stocks')
                 ->selectRaw('product_id, MAX(COALESCE(quantity, 0)) as branch_quantity')
                 ->groupBy('product_id');
 
-            if ($selectedBranchId !== '' && Schema::hasColumn('product_branch_stocks', 'branch_id')) {
+            if ($selectedBranchId !== '' && app(SchemaColumnCache::class)->hasColumn('product_branch_stocks', 'branch_id')) {
                 $branchStockSub->where('branch_id', $selectedBranchId);
-            } elseif ($selectedBranchName !== '' && Schema::hasColumn('product_branch_stocks', 'branch_name')) {
+            } elseif ($selectedBranchName !== '' && app(SchemaColumnCache::class)->hasColumn('product_branch_stocks', 'branch_name')) {
                 $branchStockSub->where('branch_name', $selectedBranchName);
             }
 
@@ -892,8 +893,8 @@ class SaleController extends Controller
     {
         $reportingPeriod = \App\Support\ReportingPeriod::fromRequest($request, 'all');
         $reportRelations = ['customer', 'user', 'items'];
-        if (Schema::hasTable('payments') && Schema::hasTable('accounts')
-            && (Schema::hasColumn('payments', 'payment_account_id') || Schema::hasColumn('payments', 'account_id'))) {
+        if (app(SchemaColumnCache::class)->hasTable('payments') && app(SchemaColumnCache::class)->hasTable('accounts')
+            && (app(SchemaColumnCache::class)->hasColumn('payments', 'payment_account_id') || app(SchemaColumnCache::class)->hasColumn('payments', 'account_id'))) {
             $reportRelations[] = 'payments.account';
         }
         $query = Sale::with($reportRelations)->select('sales.*')->selectRaw(\App\Support\SalesReportingDate::expression().' as reporting_sale_date');
@@ -904,7 +905,7 @@ class SaleController extends Controller
         $branchOptions = collect($this->getAvailableBranches())
             ->mapWithKeys(fn ($branch) => [(string) $branch['id'] => (string) $branch['name']])
             ->all();
-        $paymentAccountOptions = Schema::hasTable('accounts')
+        $paymentAccountOptions = app(SchemaColumnCache::class)->hasTable('accounts')
             ? $this->scopedBankDepositAccounts()->get(['accounts.id', 'accounts.name'])
             : collect();
         $selectedPaymentAccount = null;
@@ -914,13 +915,13 @@ class SaleController extends Controller
             abort_unless(ctype_digit($accountId), 422, 'Select a valid payment account.');
             $selectedPaymentAccount = $paymentAccountOptions->firstWhere('id', (int) $accountId);
             abort_unless($selectedPaymentAccount, 422, 'The selected payment account is unavailable for this business and branch.');
-            if (Schema::hasTable('payments')) {
+            if (app(SchemaColumnCache::class)->hasTable('payments')) {
                 $query->with('payments');
             }
         }
         $staffOptions = [];
 
-        if (Schema::hasTable('users')) {
+        if (app(SchemaColumnCache::class)->hasTable('users')) {
             $staffQuery = User::query()->select(['id', 'name', 'email']);
             $this->applyTenantScope($staffQuery, 'users');
             $staffOptions = $staffQuery->orderBy('name')->get()
@@ -933,9 +934,9 @@ class SaleController extends Controller
                 ->all();
         }
 
-        if (Schema::hasColumn('sales', 'terminal_id')) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'terminal_id')) {
             $query->whereNotNull('terminal_id');
-        } elseif (Schema::hasColumn('sales', 'payment_details')) {
+        } elseif (app(SchemaColumnCache::class)->hasColumn('sales', 'payment_details')) {
             $query->where(function ($builder) {
                 $builder->where('payment_details->source', 'pos')
                     ->orWhere('payment_details', 'like', '%"source":"pos"%');
@@ -948,10 +949,10 @@ class SaleController extends Controller
         if ($request->customer_name) {
             $this->applyCustomerNameFilter($query, (string) $request->customer_name);
         }
-        if ($request->filled('branch_id') && Schema::hasColumn('sales', 'branch_id')) {
+        if ($request->filled('branch_id') && app(SchemaColumnCache::class)->hasColumn('sales', 'branch_id')) {
             $query->where('branch_id', (string) $request->branch_id);
         }
-        if ($request->filled('user_id') && Schema::hasColumn('sales', 'user_id')) {
+        if ($request->filled('user_id') && app(SchemaColumnCache::class)->hasColumn('sales', 'user_id')) {
             $query->where('user_id', (int) $request->user_id);
         }
         if ($request->filled('payment_status')) {
@@ -1022,7 +1023,7 @@ class SaleController extends Controller
             $filteredSalesForTotals = (clone $query)
                 ->setEagerLoads([])
                 ->get(['id', 'total', 'paid', 'amount_paid', 'payment_method', 'payment_status', 'payment_details']);
-            if (Schema::hasTable('payments')) {
+            if (app(SchemaColumnCache::class)->hasTable('payments')) {
                 $filteredSalesForTotals->load('payments');
             }
         } else {
@@ -1308,7 +1309,7 @@ public function customerDetails($id = null)
         $sale = $this->findScopedSale($id, ['customer', 'items.product', 'user']);
         abort_if(!$sale, 404);
         $activeBranch = $this->getActiveBranchContext();
-        $bankAccounts = Schema::hasTable('banks')
+        $bankAccounts = app(SchemaColumnCache::class)->hasTable('banks')
             ? $this->scopedBanks()->get()
             : collect();
 
@@ -1348,7 +1349,7 @@ public function customerDetails($id = null)
 
                 Product::setInventoryContext('Sale Deletion');
                 $product->increment('stock', $quantity);
-                if (Schema::hasColumn('products', 'stock_quantity')) {
+                if (app(SchemaColumnCache::class)->hasColumn('products', 'stock_quantity')) {
                     $product->increment('stock_quantity', $quantity);
                 }
 
@@ -1743,7 +1744,7 @@ private function authorizePosSaleAccess(): void
 private function posSuspenseWorkspaceQuery()
 {
     abort_unless(
-        class_exists(PosSuspendedSale::class) && Schema::hasTable('pos_suspended_sales'),
+        class_exists(PosSuspendedSale::class) && app(SchemaColumnCache::class)->hasTable('pos_suspended_sales'),
         503,
         'Sales Suspense is not fully installed on this server. Deploy the latest code and run php artisan migrate --force.'
     );
@@ -1912,7 +1913,7 @@ public function store(Request $request)
 	    $splitDetails = $this->normalizeSplitDetails($request->input('split_details', []));
 	    $availableWalletAmount = 0.0;
 	    $customerIdForWallet = (int) ($request->input('customer_id') ?? 0);
-	    if ($customerIdForWallet > 0 && Schema::hasColumn('customers', 'wallet_balance')) {
+	    if ($customerIdForWallet > 0 && app(SchemaColumnCache::class)->hasColumn('customers', 'wallet_balance')) {
 	        $availableWalletAmount = round(max(0, (float) $this->scopedCustomers()->whereKey($customerIdForWallet)->value('wallet_balance')), 2);
 	    }
         $walletAmount = min($requestedWalletAmount, $availableWalletAmount, $totalAmount);
@@ -2022,7 +2023,7 @@ public function store(Request $request)
         if ($sourceType === 'quotation' && $sourceId > 0) {
             $sourceQuotation = Quotation::query()
                 ->whereKey($sourceId)
-                ->when(Schema::hasColumn('quotations', 'company_id') && (session('current_tenant_id') ?? auth()->user()?->company_id), function ($query) {
+                ->when(app(SchemaColumnCache::class)->hasColumn('quotations', 'company_id') && (session('current_tenant_id') ?? auth()->user()?->company_id), function ($query) {
                     $query->where('company_id', session('current_tenant_id') ?? auth()->user()?->company_id);
                 })
                 ->lockForUpdate()
@@ -2034,21 +2035,21 @@ public function store(Request $request)
 
             $quotationStatus = strtolower(trim((string) ($sourceQuotation->status ?? '')));
             $alreadyConverted = str_contains($quotationStatus, 'converted')
-                || (Schema::hasColumn('quotations', 'converted_to_type') && filled($sourceQuotation->converted_to_type))
-                || (Schema::hasColumn('quotations', 'converted_sale_id') && filled($sourceQuotation->converted_sale_id))
-                || (Schema::hasColumn('quotations', 'converted_receipt_no') && filled($sourceQuotation->converted_receipt_no))
-                || (Schema::hasColumn('quotations', 'converted_at') && filled($sourceQuotation->converted_at));
+                || (app(SchemaColumnCache::class)->hasColumn('quotations', 'converted_to_type') && filled($sourceQuotation->converted_to_type))
+                || (app(SchemaColumnCache::class)->hasColumn('quotations', 'converted_sale_id') && filled($sourceQuotation->converted_sale_id))
+                || (app(SchemaColumnCache::class)->hasColumn('quotations', 'converted_receipt_no') && filled($sourceQuotation->converted_receipt_no))
+                || (app(SchemaColumnCache::class)->hasColumn('quotations', 'converted_at') && filled($sourceQuotation->converted_at));
 
-            if (!$alreadyConverted && Schema::hasTable('sales')
-                && Schema::hasColumn('sales', 'source_type')
-                && Schema::hasColumn('sales', 'source_id')) {
+            if (!$alreadyConverted && app(SchemaColumnCache::class)->hasTable('sales')
+                && app(SchemaColumnCache::class)->hasColumn('sales', 'source_type')
+                && app(SchemaColumnCache::class)->hasColumn('sales', 'source_id')) {
                 $alreadyConverted = Sale::query()
                     ->where('source_type', 'quotation')
                     ->where('source_id', $sourceQuotation->id)
-                    ->when(Schema::hasColumn('sales', 'company_id') && (session('current_tenant_id') ?? auth()->user()?->company_id), function ($query) {
+                    ->when(app(SchemaColumnCache::class)->hasColumn('sales', 'company_id') && (session('current_tenant_id') ?? auth()->user()?->company_id), function ($query) {
                         $query->where('company_id', session('current_tenant_id') ?? auth()->user()?->company_id);
                     })
-                    ->when(Schema::hasColumn('sales', 'payment_status'), function ($query) {
+                    ->when(app(SchemaColumnCache::class)->hasColumn('sales', 'payment_status'), function ($query) {
                         $query->where('payment_status', 'paid');
                     })
                     ->exists();
@@ -2194,7 +2195,7 @@ $sale = Sale::create([
                 'subtotal'    => $itemSubtotal,
                 'total_price' => $itemTotal, 
             ];
-            if (Schema::hasColumn('sale_items', 'unit_cost')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'unit_cost')) {
                 $itemPayload['unit_cost'] = SaleItem::costPerSaleUnit(
                     $product,
                     $qty,
@@ -2202,25 +2203,25 @@ $sale = Sale::create([
                     $requestedStockUnits
                 );
             }
-            if (Schema::hasColumn('sale_items', 'unit_type')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'unit_type')) {
                 $itemPayload['unit_type'] = strtolower((string) ($itemData['unitType'] ?? $product->unit_type ?? 'unit'));
             }
-            if (Schema::hasColumn('sale_items', 'stock_units')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'stock_units')) {
                 $itemPayload['stock_units'] = $requestedStockUnits;
             }
-            if (Schema::hasColumn('sale_items', 'discount_type')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'discount_type')) {
                 $itemPayload['discount_type'] = $discountType === 'fixed' ? 'fixed' : 'percent';
             }
-            if (Schema::hasColumn('sale_items', 'discount_value')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'discount_value')) {
                 $itemPayload['discount_value'] = $discountValue;
             }
-            if (Schema::hasColumn('sale_items', 'company_id')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'company_id')) {
                 $itemPayload['company_id'] = $sale->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id;
             }
-            if (Schema::hasColumn('sale_items', 'branch_id')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'branch_id')) {
                 $itemPayload['branch_id'] = $sale->branch_id ?? $activeBranch['id'];
             }
-            if (Schema::hasColumn('sale_items', 'branch_name')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'branch_name')) {
                 $itemPayload['branch_name'] = $sale->branch_name ?? $activeBranch['name'];
             }
 
@@ -2296,10 +2297,10 @@ $sale = Sale::create([
                     'discount' => $effectiveDiscountPercent,
                     'total_price' => round($taxableAmount + $lineTax, 2),
                 ];
-                if (Schema::hasColumn('sale_items', 'discount_type')) {
+                if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'discount_type')) {
                     $updates['discount_type'] = 'percent';
                 }
-                if (Schema::hasColumn('sale_items', 'discount_value')) {
+                if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'discount_value')) {
                     $updates['discount_value'] = $effectiveDiscountPercent;
                 }
                 $line['model']->forceFill($updates)->save();
@@ -2417,9 +2418,9 @@ $sale = Sale::create([
                     'receipt_no' => $this->generatePaymentReceiptNo(),
                     'created_by' => auth()->id(),
                 ];
-                if (Schema::hasColumn('payments', 'payment_account_id')) {
+                if (app(SchemaColumnCache::class)->hasColumn('payments', 'payment_account_id')) {
                     $paymentPayload['payment_account_id'] = $account?->id;
-                } elseif (Schema::hasColumn('payments', 'account_id')) {
+                } elseif (app(SchemaColumnCache::class)->hasColumn('payments', 'account_id')) {
                     $paymentPayload['account_id'] = $account?->id;
                 }
 
@@ -2432,16 +2433,16 @@ $sale = Sale::create([
                 'status' => 'Converted to Cash Receipt',
             ];
 
-            if (Schema::hasColumn('quotations', 'converted_to_type')) {
+            if (app(SchemaColumnCache::class)->hasColumn('quotations', 'converted_to_type')) {
                 $quotationUpdate['converted_to_type'] = 'cash_receipt';
             }
-            if (Schema::hasColumn('quotations', 'converted_sale_id')) {
+            if (app(SchemaColumnCache::class)->hasColumn('quotations', 'converted_sale_id')) {
                 $quotationUpdate['converted_sale_id'] = $sale->id;
             }
-            if (Schema::hasColumn('quotations', 'converted_receipt_no')) {
+            if (app(SchemaColumnCache::class)->hasColumn('quotations', 'converted_receipt_no')) {
                 $quotationUpdate['converted_receipt_no'] = $sale->receipt_no;
             }
-            if (Schema::hasColumn('quotations', 'converted_at')) {
+            if (app(SchemaColumnCache::class)->hasColumn('quotations', 'converted_at')) {
                 $quotationUpdate['converted_at'] = now();
             }
 
@@ -2637,7 +2638,7 @@ $sale = Sale::create([
 
     private function applyCustomerWalletToPosSale(Sale $sale, Customer $customer, array $activeBranch, float $requestedAmount): float
     {
-        if ($requestedAmount <= 0 || !Schema::hasColumn('customers', 'wallet_balance') || !Schema::hasTable('payments')) {
+        if ($requestedAmount <= 0 || !app(SchemaColumnCache::class)->hasColumn('customers', 'wallet_balance') || !app(SchemaColumnCache::class)->hasTable('payments')) {
             return 0.0;
         }
 
@@ -2665,22 +2666,22 @@ $sale = Sale::create([
             'created_by' => auth()->id(),
         ];
 
-        if (Schema::hasColumn('payments', 'wallet_amount')) {
+        if (app(SchemaColumnCache::class)->hasColumn('payments', 'wallet_amount')) {
             $paymentPayload['wallet_amount'] = $amount;
         }
-        if (Schema::hasColumn('payments', 'source')) {
+        if (app(SchemaColumnCache::class)->hasColumn('payments', 'source')) {
             $paymentPayload['source'] = 'customer_wallet_application';
         }
-        if (Schema::hasColumn('payments', 'branch_id')) {
+        if (app(SchemaColumnCache::class)->hasColumn('payments', 'branch_id')) {
             $paymentPayload['branch_id'] = $sale->branch_id ?? $activeBranch['id'];
         }
-        if (Schema::hasColumn('payments', 'branch_name')) {
+        if (app(SchemaColumnCache::class)->hasColumn('payments', 'branch_name')) {
             $paymentPayload['branch_name'] = $sale->branch_name ?? $activeBranch['name'];
         }
-        if (Schema::hasColumn('payments', 'company_id')) {
+        if (app(SchemaColumnCache::class)->hasColumn('payments', 'company_id')) {
             $paymentPayload['company_id'] = $sale->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id;
         }
-        if (Schema::hasColumn('payments', 'user_id')) {
+        if (app(SchemaColumnCache::class)->hasColumn('payments', 'user_id')) {
             $paymentPayload['user_id'] = auth()->id();
         }
 
@@ -2951,26 +2952,26 @@ public function create()
 
     private function posProductShelfRankingQuery(array $activeBranch): ?\Illuminate\Database\Query\Builder
     {
-        if (!Schema::hasTable('sale_items') || !Schema::hasTable('sales')) {
+        if (!app(SchemaColumnCache::class)->hasTable('sale_items') || !app(SchemaColumnCache::class)->hasTable('sales')) {
             return null;
         }
 
-        if (!Schema::hasColumn('sale_items', 'product_id')) {
+        if (!app(SchemaColumnCache::class)->hasColumn('sale_items', 'product_id')) {
             return null;
         }
 
-        $saleJoinColumn = Schema::hasColumn('sale_items', 'sale_id')
+        $saleJoinColumn = app(SchemaColumnCache::class)->hasColumn('sale_items', 'sale_id')
             ? 'sale_id'
-            : (Schema::hasColumn('sale_items', 'order_id') ? 'order_id' : null);
+            : (app(SchemaColumnCache::class)->hasColumn('sale_items', 'order_id') ? 'order_id' : null);
         if (!$saleJoinColumn) {
             return null;
         }
 
-        $dateExpression = Schema::hasColumn('sales', 'created_at')
+        $dateExpression = app(SchemaColumnCache::class)->hasColumn('sales', 'created_at')
             ? 'sales.created_at'
-            : (Schema::hasColumn('sales', 'order_date') ? 'sales.order_date' : 'sale_items.created_at');
+            : (app(SchemaColumnCache::class)->hasColumn('sales', 'order_date') ? 'sales.order_date' : 'sale_items.created_at');
 
-        $quantityExpression = Schema::hasTable('products')
+        $quantityExpression = app(SchemaColumnCache::class)->hasTable('products')
             ? InventoryQuantity::saleStockUnitsExpression('sale_items', 'sale_products')
             : InventoryQuantity::saleItemQuantityColumn('sale_items');
 
@@ -2990,12 +2991,12 @@ public function create()
             $ranking->where(function ($query) use ($branchId, $branchName) {
                 $matched = false;
 
-                if ($branchId !== '' && Schema::hasColumn('sales', 'branch_id')) {
+                if ($branchId !== '' && app(SchemaColumnCache::class)->hasColumn('sales', 'branch_id')) {
                     $query->where('sales.branch_id', $branchId);
                     $matched = true;
                 }
 
-                if ($branchName !== '' && Schema::hasColumn('sales', 'branch_name')) {
+                if ($branchName !== '' && app(SchemaColumnCache::class)->hasColumn('sales', 'branch_name')) {
                     $method = $matched ? 'orWhere' : 'where';
                     $query->{$method}('sales.branch_name', $branchName);
                 }
@@ -3077,7 +3078,7 @@ public function create()
         $branchId = session('active_branch_id');
         $branchName = session('active_branch_name');
 
-        if (!$branchId && !$branchName && Schema::hasTable('settings')) {
+        if (!$branchId && !$branchName && app(SchemaColumnCache::class)->hasTable('settings')) {
             $branch = app(\App\Support\ActiveBranchResolver::class)->resolvePostingBranch($this->tenantCompanyId());
             $branchId = $branch['id'] ?? null;
             $branchName = $branch['name'] ?? null;
@@ -3122,9 +3123,9 @@ public function create()
         $this->applyBranchScope($query, 'sales');
 
         // Filter to POS sales only
-        if (Schema::hasColumn('sales', 'terminal_id')) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'terminal_id')) {
             $query->whereNotNull('terminal_id');
-        } elseif (Schema::hasColumn('sales', 'payment_details')) {
+        } elseif (app(SchemaColumnCache::class)->hasColumn('sales', 'payment_details')) {
             $query->where(function ($builder) {
                 $builder->where('payment_details->source', 'pos')
                     ->orWhere('payment_details', 'like', '%"source":"pos"%');
@@ -3269,7 +3270,7 @@ public function create()
                     );
                     Product::setInventoryContext('Stock Return');
                     $product->increment('stock', $stockUnits);
-                    if (Schema::hasColumn('products', 'stock_quantity')) {
+                    if (app(SchemaColumnCache::class)->hasColumn('products', 'stock_quantity')) {
                         $product->increment('stock_quantity', $stockUnits);
                     }
                     $product->refresh();
@@ -3334,15 +3335,15 @@ public function create()
                 $taxAmount = round(($lineSubtotal - $discountAmount) * ($taxPercent / 100), 2);
 
                 $updates = ['qty' => $newQty];
-                if (Schema::hasColumn('sale_items', 'stock_units')) {
+                if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'stock_units')) {
                     $stockUnits = (float) ($item->stock_units ?? 0);
                     $unitStock = $currentQty > 0 ? $stockUnits / $currentQty : 0;
                     $updates['stock_units'] = round(max(0, $stockUnits - ($unitStock * $deductQty)), 2);
                 }
-                if (Schema::hasColumn('sale_items', 'subtotal')) {
+                if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'subtotal')) {
                     $updates['subtotal'] = $lineSubtotal;
                 }
-                if (Schema::hasColumn('sale_items', 'total_price')) {
+                if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'total_price')) {
                     $updates['total_price'] = round(($lineSubtotal - $discountAmount) + $taxAmount, 2);
                 }
 
@@ -3362,7 +3363,7 @@ public function create()
         $items = $sale->items()->get();
 
         $subtotal = round($items->sum(function ($item) {
-            if (Schema::hasColumn('sale_items', 'subtotal') && $item->subtotal !== null) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'subtotal') && $item->subtotal !== null) {
                 return (float) $item->subtotal;
             }
 
@@ -3370,7 +3371,7 @@ public function create()
         }), 2);
 
         $lineTotal = round($items->sum(function ($item) {
-            if (Schema::hasColumn('sale_items', 'total_price')) {
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'total_price')) {
                 return (float) DB::table('sale_items')->where('id', $item->id)->value('total_price');
             }
 
@@ -3388,22 +3389,22 @@ public function create()
         $newBalance = max(0, round($newTotal - $newPaid, 2));
 
         $updates = [];
-        if (Schema::hasColumn('sales', 'subtotal')) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'subtotal')) {
             $updates['subtotal'] = $subtotal;
         }
-        if (Schema::hasColumn('sales', 'total')) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'total')) {
             $updates['total'] = $newTotal;
         }
-        if (Schema::hasColumn('sales', 'amount_paid')) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'amount_paid')) {
             $updates['amount_paid'] = $newPaid;
         }
-        if (Schema::hasColumn('sales', 'paid')) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'paid')) {
             $updates['paid'] = $newPaid;
         }
-        if (Schema::hasColumn('sales', 'balance')) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'balance')) {
             $updates['balance'] = $newBalance;
         }
-        if (Schema::hasColumn('sales', 'payment_status')) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'payment_status')) {
             $updates['payment_status'] = $newBalance <= 0 ? 'paid' : ($newPaid > 0 ? 'partial' : 'unpaid');
         }
 

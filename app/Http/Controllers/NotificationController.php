@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Chat;
+use App\Support\SchemaColumnCache;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 class NotificationController extends Controller
 {
@@ -39,11 +39,11 @@ class NotificationController extends Controller
         $chatCount = 0;
         $mailCount = 0;
 
-        if (Schema::hasTable('notifications')) {
+        if (app(SchemaColumnCache::class)->hasTable('notifications')) {
             $notificationCount = (int) $user->unreadNotifications()->count();
         }
 
-        if (Schema::hasTable('chats')) {
+        if (app(SchemaColumnCache::class)->hasTable('chats')) {
             $chatCount = (int) Chat::query()
                 ->where('receiver_id', $user->id)
                 ->where(function ($query) {
@@ -54,7 +54,7 @@ class NotificationController extends Controller
                 ->count();
         }
 
-        if (Schema::hasTable('messages')) {
+        if (app(SchemaColumnCache::class)->hasTable('messages')) {
             $mailCount = (int) $user->unreadCount();
         }
 

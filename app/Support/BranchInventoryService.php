@@ -6,7 +6,6 @@ use App\Models\Product;
 use App\Models\ProductBranchStock;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 class BranchInventoryService
@@ -59,10 +58,10 @@ class BranchInventoryService
 
     private function hasTransactionalStockRecords(Product $product, array $branch): bool
     {
-        if (Schema::hasTable('inventory_history')) {
+        if (app(SchemaColumnCache::class)->hasTable('inventory_history')) {
             $query = DB::table('inventory_history')->where('product_id', $product->id);
 
-            if (Schema::hasColumn('inventory_history', 'company_id') && !empty($product->company_id)) {
+            if (app(SchemaColumnCache::class)->hasColumn('inventory_history', 'company_id') && !empty($product->company_id)) {
                 $query->where('company_id', $product->company_id);
             }
 
@@ -73,19 +72,19 @@ class BranchInventoryService
             }
         }
 
-        if (Schema::hasTable('purchase_items') && Schema::hasTable('purchases')) {
+        if (app(SchemaColumnCache::class)->hasTable('purchase_items') && app(SchemaColumnCache::class)->hasTable('purchases')) {
             $query = DB::table('purchase_items')
                 ->join('purchases', 'purchase_items.purchase_id', '=', 'purchases.id')
                 ->where('purchase_items.product_id', $product->id);
 
-            if (Schema::hasColumn('purchases', 'purchase_no')) {
+            if (app(SchemaColumnCache::class)->hasColumn('purchases', 'purchase_no')) {
                 $query->where(function ($sub) {
                     $sub->whereNull('purchases.purchase_no')
                         ->orWhere('purchases.purchase_no', 'not like', 'AUTO-STK-%');
                 });
             }
 
-            if (Schema::hasColumn('purchases', 'company_id') && !empty($product->company_id)) {
+            if (app(SchemaColumnCache::class)->hasColumn('purchases', 'company_id') && !empty($product->company_id)) {
                 $query->where('purchases.company_id', $product->company_id);
             }
 
@@ -96,12 +95,12 @@ class BranchInventoryService
             }
         }
 
-        if (Schema::hasTable('sale_items') && Schema::hasTable('sales')) {
+        if (app(SchemaColumnCache::class)->hasTable('sale_items') && app(SchemaColumnCache::class)->hasTable('sales')) {
             $query = DB::table('sale_items')
                 ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
                 ->where('sale_items.product_id', $product->id);
 
-            if (Schema::hasColumn('sales', 'company_id') && !empty($product->company_id)) {
+            if (app(SchemaColumnCache::class)->hasColumn('sales', 'company_id') && !empty($product->company_id)) {
                 $query->where('sales.company_id', $product->company_id);
             }
 
@@ -118,11 +117,11 @@ class BranchInventoryService
     private function calculateTransactionalStock(Product $product, ?array $branch = null): ?float
     {
         if (
-            !Schema::hasTable('products')
+            !app(SchemaColumnCache::class)->hasTable('products')
             || (
-                !Schema::hasTable('inventory_history')
-                && !Schema::hasTable('purchase_items')
-                && !Schema::hasTable('sale_items')
+                !app(SchemaColumnCache::class)->hasTable('inventory_history')
+                && !app(SchemaColumnCache::class)->hasTable('purchase_items')
+                && !app(SchemaColumnCache::class)->hasTable('sale_items')
             )
         ) {
             return null;
@@ -138,7 +137,7 @@ class BranchInventoryService
 
     private function inventoryHistoryNet(Product $product, array $branch): float
     {
-        if (!Schema::hasTable('inventory_history')) {
+        if (!app(SchemaColumnCache::class)->hasTable('inventory_history')) {
             return 0.0;
         }
 
@@ -148,11 +147,11 @@ class BranchInventoryService
         $query = DB::table('inventory_history')
             ->where('product_id', $product->id);
 
-        if (Schema::hasColumn('inventory_history', 'company_id') && !empty($product->company_id)) {
+        if (app(SchemaColumnCache::class)->hasColumn('inventory_history', 'company_id') && !empty($product->company_id)) {
             $query->where('company_id', $product->company_id);
         }
 
-        if (Schema::hasTable('sale_items') && Schema::hasTable('sales') && Schema::hasColumn('inventory_history', 'reference')) {
+        if (app(SchemaColumnCache::class)->hasTable('sale_items') && app(SchemaColumnCache::class)->hasTable('sales') && app(SchemaColumnCache::class)->hasColumn('inventory_history', 'reference')) {
             $query->where(function ($sub) {
                 $sub->whereNull('inventory_history.reference')
                     ->orWhereRaw("LOWER(TRIM(inventory_history.reference)) != 'sales'");
@@ -163,24 +162,24 @@ class BranchInventoryService
             $query->where(function ($sub) use ($branchId, $branchName) {
                 $matched = false;
 
-                if ($branchId !== '' && Schema::hasColumn('inventory_history', 'branch_id')) {
+                if ($branchId !== '' && app(SchemaColumnCache::class)->hasColumn('inventory_history', 'branch_id')) {
                     $sub->where('inventory_history.branch_id', $branchId);
                     $matched = true;
                 }
 
-                if ($branchName !== '' && Schema::hasColumn('inventory_history', 'branch_name')) {
+                if ($branchName !== '' && app(SchemaColumnCache::class)->hasColumn('inventory_history', 'branch_name')) {
                     $method = $matched ? 'orWhere' : 'where';
                     $sub->{$method}('inventory_history.branch_name', $branchName);
                     $matched = true;
                 }
 
-                if (Schema::hasColumn('inventory_history', 'branch_id') || Schema::hasColumn('inventory_history', 'branch_name')) {
+                if (app(SchemaColumnCache::class)->hasColumn('inventory_history', 'branch_id') || app(SchemaColumnCache::class)->hasColumn('inventory_history', 'branch_name')) {
                     $method = $matched ? 'orWhere' : 'where';
                     $sub->{$method}(function ($fallback) {
-                        if (Schema::hasColumn('inventory_history', 'branch_id')) {
+                        if (app(SchemaColumnCache::class)->hasColumn('inventory_history', 'branch_id')) {
                             $fallback->whereNull('inventory_history.branch_id');
                         }
-                        if (Schema::hasColumn('inventory_history', 'branch_name')) {
+                        if (app(SchemaColumnCache::class)->hasColumn('inventory_history', 'branch_name')) {
                             $fallback->whereNull('inventory_history.branch_name');
                         }
                     });
@@ -198,13 +197,13 @@ class BranchInventoryService
 
     private function purchaseNet(Product $product, array $branch): float
     {
-        if (!Schema::hasTable('purchase_items') || !Schema::hasTable('purchases')) {
+        if (!app(SchemaColumnCache::class)->hasTable('purchase_items') || !app(SchemaColumnCache::class)->hasTable('purchases')) {
             return 0.0;
         }
 
-        $qtyColumn = Schema::hasColumn('purchase_items', 'qty')
+        $qtyColumn = app(SchemaColumnCache::class)->hasColumn('purchase_items', 'qty')
             ? 'qty'
-            : (Schema::hasColumn('purchase_items', 'quantity') ? 'quantity' : null);
+            : (app(SchemaColumnCache::class)->hasColumn('purchase_items', 'quantity') ? 'quantity' : null);
 
         if ($qtyColumn === null) {
             return 0.0;
@@ -215,14 +214,14 @@ class BranchInventoryService
             ->join('products', 'purchase_items.product_id', '=', 'products.id')
             ->where('purchase_items.product_id', $product->id);
 
-        if (Schema::hasColumn('purchases', 'purchase_no')) {
+        if (app(SchemaColumnCache::class)->hasColumn('purchases', 'purchase_no')) {
             $query->where(function ($sub) {
                 $sub->whereNull('purchases.purchase_no')
                     ->orWhere('purchases.purchase_no', 'not like', 'AUTO-STK-%');
             });
         }
 
-        if (Schema::hasColumn('purchases', 'company_id') && !empty($product->company_id)) {
+        if (app(SchemaColumnCache::class)->hasColumn('purchases', 'company_id') && !empty($product->company_id)) {
             $query->where('purchases.company_id', $product->company_id);
         }
 
@@ -230,8 +229,8 @@ class BranchInventoryService
 
         $quantityExpression = "COALESCE(purchase_items.{$qtyColumn}, 0)";
         if (
-            Schema::hasColumn('products', 'purchase_unit_id')
-            && Schema::hasColumn('products', 'conversion_rate')
+            app(SchemaColumnCache::class)->hasColumn('products', 'purchase_unit_id')
+            && app(SchemaColumnCache::class)->hasColumn('products', 'conversion_rate')
         ) {
             $quantityExpression = "
                 COALESCE(purchase_items.{$qtyColumn}, 0) *
@@ -249,13 +248,13 @@ class BranchInventoryService
 
     private function saleNet(Product $product, array $branch): float
     {
-        if (!Schema::hasTable('sale_items') || !Schema::hasTable('sales')) {
+        if (!app(SchemaColumnCache::class)->hasTable('sale_items') || !app(SchemaColumnCache::class)->hasTable('sales')) {
             return 0.0;
         }
 
-        $qtyColumn = Schema::hasColumn('sale_items', 'qty')
+        $qtyColumn = app(SchemaColumnCache::class)->hasColumn('sale_items', 'qty')
             ? 'qty'
-            : (Schema::hasColumn('sale_items', 'quantity') ? 'quantity' : null);
+            : (app(SchemaColumnCache::class)->hasColumn('sale_items', 'quantity') ? 'quantity' : null);
 
         if ($qtyColumn === null) {
             return 0.0;
@@ -266,7 +265,7 @@ class BranchInventoryService
             ->join('products', 'sale_items.product_id', '=', 'products.id')
             ->where('sale_items.product_id', $product->id);
 
-        if (Schema::hasColumn('sales', 'company_id') && !empty($product->company_id)) {
+        if (app(SchemaColumnCache::class)->hasColumn('sales', 'company_id') && !empty($product->company_id)) {
             $query->where('sales.company_id', $product->company_id);
         }
 
@@ -287,12 +286,12 @@ class BranchInventoryService
         $query->where(function ($sub) use ($table, $branchId, $branchName) {
             $matched = false;
 
-            if ($branchId !== '' && Schema::hasColumn($table, 'branch_id')) {
+            if ($branchId !== '' && app(SchemaColumnCache::class)->hasColumn($table, 'branch_id')) {
                 $sub->where("{$table}.branch_id", $branchId);
                 $matched = true;
             }
 
-            if ($branchName !== '' && Schema::hasColumn($table, 'branch_name')) {
+            if ($branchName !== '' && app(SchemaColumnCache::class)->hasColumn($table, 'branch_name')) {
                 $method = $matched ? 'orWhere' : 'where';
                 $sub->{$method}("{$table}.branch_name", $branchName);
             }
@@ -312,11 +311,11 @@ class BranchInventoryService
             $matched = false;
 
             if ($branchId !== '') {
-                if (Schema::hasColumn($itemTable, 'branch_id')) {
+                if (app(SchemaColumnCache::class)->hasColumn($itemTable, 'branch_id')) {
                     $sub->where("{$itemTable}.branch_id", $branchId);
                     $matched = true;
                 }
-                if (Schema::hasColumn($parentTable, 'branch_id')) {
+                if (app(SchemaColumnCache::class)->hasColumn($parentTable, 'branch_id')) {
                     $method = $matched ? 'orWhere' : 'where';
                     $sub->{$method}("{$parentTable}.branch_id", $branchId);
                     $matched = true;
@@ -324,12 +323,12 @@ class BranchInventoryService
             }
 
             if ($branchName !== '') {
-                if (Schema::hasColumn($itemTable, 'branch_name')) {
+                if (app(SchemaColumnCache::class)->hasColumn($itemTable, 'branch_name')) {
                     $method = $matched ? 'orWhere' : 'where';
                     $sub->{$method}("{$itemTable}.branch_name", $branchName);
                     $matched = true;
                 }
-                if (Schema::hasColumn($parentTable, 'branch_name')) {
+                if (app(SchemaColumnCache::class)->hasColumn($parentTable, 'branch_name')) {
                     $method = $matched ? 'orWhere' : 'where';
                     $sub->{$method}("{$parentTable}.branch_name", $branchName);
                 }
@@ -405,7 +404,7 @@ class BranchInventoryService
     {
         $branch = $branch ?: $this->getActiveBranchContext();
 
-        if (!Schema::hasTable('product_branch_stocks') || empty($branch['id'])) {
+        if (!app(SchemaColumnCache::class)->hasTable('product_branch_stocks') || empty($branch['id'])) {
             return null;
         }
 
@@ -421,7 +420,7 @@ class BranchInventoryService
         $branchStock->company_id = $resolvedCompanyId > 0 ? $resolvedCompanyId : null;
         $branchStock->branch_name = $branch['name'];
         $branchStock->quantity = round($quantity, 6);
-        if (Schema::hasColumn('product_branch_stocks', 'is_available')) {
+        if (app(SchemaColumnCache::class)->hasColumn('product_branch_stocks', 'is_available')) {
             $branchStock->is_available = true;
         }
         $branchStock->save();
@@ -485,13 +484,13 @@ class BranchInventoryService
         $branchId = trim((string) ($branch['id'] ?? ''));
         $branchName = trim((string) ($branch['name'] ?? ''));
 
-        if ($branchId === '' || !Schema::hasTable('product_branch_stocks') || !Schema::hasTable('products')) {
+        if ($branchId === '' || !app(SchemaColumnCache::class)->hasTable('product_branch_stocks') || !app(SchemaColumnCache::class)->hasTable('products')) {
             return 0;
         }
 
-        $stockColumn = Schema::hasColumn('products', 'stock')
+        $stockColumn = app(SchemaColumnCache::class)->hasColumn('products', 'stock')
             ? 'stock'
-            : (Schema::hasColumn('products', 'stock_quantity') ? 'stock_quantity' : null);
+            : (app(SchemaColumnCache::class)->hasColumn('products', 'stock_quantity') ? 'stock_quantity' : null);
 
         if ($stockColumn === null) {
             return 0;
@@ -501,18 +500,18 @@ class BranchInventoryService
 
         Product::query()
             ->when(
-                $companyId && Schema::hasColumn('products', 'company_id'),
+                $companyId && app(SchemaColumnCache::class)->hasColumn('products', 'company_id'),
                 fn (Builder $query) => $query->where('company_id', $companyId)
             )
             ->whereDoesntHave('branchStocks', fn (Builder $query) => $query->where('branch_id', $branchId))
             ->where(function (Builder $query) use ($branchId, $branchName) {
                 $query->doesntHave('branchStocks');
 
-                if (Schema::hasColumn('products', 'branch_id')) {
+                if (app(SchemaColumnCache::class)->hasColumn('products', 'branch_id')) {
                     $query->orWhere('branch_id', $branchId);
                 }
 
-                if ($branchName !== '' && Schema::hasColumn('products', 'branch_name')) {
+                if ($branchName !== '' && app(SchemaColumnCache::class)->hasColumn('products', 'branch_name')) {
                     $query->orWhere('branch_name', $branchName);
                 }
             })

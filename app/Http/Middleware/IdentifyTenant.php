@@ -5,7 +5,8 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use App\Models\{Company, Domain, DeploymentManager, StorefrontSetting};
-use Illuminate\Support\Facades\{View, Auth, Log, Schema};
+use App\Support\SchemaColumnCache;
+use Illuminate\Support\Facades\{View, Auth, Log};
 
 class IdentifyTenant
 {
@@ -42,7 +43,7 @@ class IdentifyTenant
 
         // A mapped storefront host is public commerce traffic, not a private
         // tenant workspace. Resolve the full host before subdomain handling.
-        if (Schema::hasTable('storefront_settings')) {
+        if (app(SchemaColumnCache::class)->hasTable('storefront_settings')) {
             $storefront = StorefrontSetting::query()
                 ->where('custom_domain', strtolower($host))
                 ->where('is_enabled', true)
@@ -87,11 +88,11 @@ class IdentifyTenant
         // 3. Identify workspace via Domain model for standard customers
         $tenant = null;
         try {
-            if (Schema::hasTable('domains')) {
+            if (app(SchemaColumnCache::class)->hasTable('domains')) {
                 $query = Domain::withoutGlobalScope('tenant');
-                if (Schema::hasColumn('domains', 'domain_name')) {
+                if (app(SchemaColumnCache::class)->hasColumn('domains', 'domain_name')) {
                     $query->where('domain_name', $subdomain);
-                } elseif (Schema::hasColumn('domains', 'domain')) {
+                } elseif (app(SchemaColumnCache::class)->hasColumn('domains', 'domain')) {
                     $query->where('domain', $subdomain);
                 } else {
                     Log::warning('IdentifyTenant: domains table missing domain column', [

@@ -13,6 +13,7 @@ use App\Livewire\InboxComponent;
 use Livewire\Livewire; 
 use Carbon\Carbon;
 use App\Support\GeoCurrency;
+use App\Support\SchemaColumnCache;
 use Throwable;
 
 class AppServiceProvider extends ServiceProvider
@@ -136,30 +137,30 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $categories = Cache::remember('ui:categories:minimal:v2:' . $cacheKey, now()->addMinutes(10), function () use ($companyId, $userId, $branchId, $branchName) {
-                if (!Schema::hasTable('categories')) {
+                if (!app(SchemaColumnCache::class)->hasTable('categories')) {
                     return collect();
                 }
                 $query = DB::table('categories')->select('id', 'name');
 
-                if ($companyId > 0 && Schema::hasColumn('categories', 'company_id')) {
+                if ($companyId > 0 && app(SchemaColumnCache::class)->hasColumn('categories', 'company_id')) {
                     $query->where(function ($scoped) use ($companyId, $userId) {
                         $scoped->where('company_id', $companyId);
 
-                        if ($userId > 0 && Schema::hasColumn('categories', 'user_id')) {
+                        if ($userId > 0 && app(SchemaColumnCache::class)->hasColumn('categories', 'user_id')) {
                             $scoped->orWhere(function ($fallback) use ($userId) {
                                 $fallback->whereNull('company_id')
                                     ->where('user_id', $userId);
                             });
                         }
                     });
-                } elseif ($userId > 0 && Schema::hasColumn('categories', 'user_id')) {
+                } elseif ($userId > 0 && app(SchemaColumnCache::class)->hasColumn('categories', 'user_id')) {
                     $query->where('user_id', $userId);
                 } else {
                     $query->whereRaw('1 = 0');
                 }
 
-                $hasBranchId = Schema::hasColumn('categories', 'branch_id');
-                $hasBranchName = Schema::hasColumn('categories', 'branch_name');
+                $hasBranchId = app(SchemaColumnCache::class)->hasColumn('categories', 'branch_id');
+                $hasBranchName = app(SchemaColumnCache::class)->hasColumn('categories', 'branch_name');
 
                 if (($branchId !== '' || $branchName !== '') && ($hasBranchId || $hasBranchName)) {
                     $query->where(function ($scoped) use ($branchId, $branchName, $hasBranchId, $hasBranchName) {
@@ -178,7 +179,7 @@ class AppServiceProvider extends ServiceProvider
                 // forms, so keep it limited to product categories (plus legacy
                 // untyped rows) to avoid suggesting expense categories in
                 // unrelated product fields.
-                if (Schema::hasColumn('categories', 'type')) {
+                if (app(SchemaColumnCache::class)->hasColumn('categories', 'type')) {
                     $query->where(function ($typed) {
                         $typed->where('type', 'product')
                             ->orWhereNull('type')
@@ -195,7 +196,7 @@ class AppServiceProvider extends ServiceProvider
 
         // COMPOSER 2: Company Dashboard Stats (Only for company-related views)
         View::composer('companies.*', function ($view) {
-            if (Schema::hasTable('companies')) {
+            if (app(SchemaColumnCache::class)->hasTable('companies')) {
                 $counts = Company::query()
                     ->selectRaw('COUNT(*) as total_companies')
                     ->selectRaw("SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as active_companies")
