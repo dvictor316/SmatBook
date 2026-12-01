@@ -4405,6 +4405,13 @@ body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-gr
     display: none !important;
 }
 
+/* Continue a cart scroll gesture into the order panel or page at the edge. */
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .cart-wrapper,
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card,
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-column {
+    overscroll-behavior-y: auto !important;
+}
+
 /* Complete tiles stay consistent on tablets too. The grid changes count, never stretches a tile. */
 @media (min-width: 721px) and (max-width: 1023.98px) {
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
