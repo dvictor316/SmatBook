@@ -153,6 +153,20 @@
 .pal-amber{background:#fffbeb;color:#d97706;}
 .pal-slate{background:#f8fafc;color:#475569;}
 .pal-indigo{background:#eef2ff;color:#4f46e5;}
+@media (max-width:700px){
+    .rh-page .rh-body{padding:12px 8px;}
+    .rh-page .rh-toolbar{padding:10px;}
+    .rh-page .rh-search-wrap{min-width:0;max-width:none;flex:1 1 180px;}
+    .rh-page .rh-col-grid{grid-template-columns:minmax(0,1fr);}
+    .rh-page .rl-row{min-width:0;gap:4px;padding:4px 8px;}
+    .rh-page .rl-star{width:32px;}
+    .rh-page .rl-name{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:4px 0;}
+    .rh-page .rl-run{min-height:40px;justify-content:center;margin-right:0;padding:6px 9px;}
+    .rh-page .rl-badge{margin-right:0;}
+    .rh-page .rh-sec-head{min-width:0;padding:10px;}
+    .rh-page .rh-sec-title{min-width:0;overflow-wrap:anywhere;}
+    .rh-page .rh-sec-count{white-space:nowrap;}
+}
 </style>
 
 <div class="page-wrapper rh-page">

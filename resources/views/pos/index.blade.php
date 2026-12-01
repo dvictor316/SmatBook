@@ -5861,7 +5861,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                 <button type="button" class="category-pill" data-category="{{ strtolower($categoryName) }}">{{ $categoryName }}</button>
                 @endforeach
             </div>
-            <button type="button" class="category-toggle-btn" id="category-toggle">Show More</button>
+            <button type="button" class="category-toggle-btn" id="category-toggle" aria-controls="category-pills" aria-expanded="false">Show More</button>
         </div>
 
         <div class="product-grid" id="product-grid">
@@ -7038,11 +7038,11 @@ $(document).ready(function() {
         const pillsCount = $('#category-pills .category-pill').length;
         if (pillsCount <= 7) {
             $('#category-pills').removeClass('collapsed');
-            $('#category-toggle').hide();
+            $('#category-toggle').hide().attr('aria-expanded', 'true');
             return;
         }
 
-        $('#category-toggle').show().text(
+        $('#category-toggle').show().attr('aria-expanded', String(!$('#category-pills').hasClass('collapsed'))).text(
             $('#category-pills').hasClass('collapsed') ? 'Show More' : 'Show Less'
         );
     }
@@ -8044,6 +8044,7 @@ window.POS_ENABLE_FALLBACK = function () {
     if (window.jQuery) {
         window.jQuery('#add-btn').off('click');
         window.jQuery('#process-btn').off('click');
+        window.jQuery('#category-toggle').off('click');
     }
 
     let productCards = document.querySelectorAll('.product-card');
@@ -10775,6 +10776,7 @@ window.POS_ENABLE_FALLBACK = function () {
     categoryToggle?.addEventListener('click', function () {
         categoryPillsWrap?.classList.toggle('collapsed');
         categoryToggle.textContent = categoryPillsWrap?.classList.contains('collapsed') ? 'Show More' : 'Show Less';
+        categoryToggle.setAttribute('aria-expanded', String(!categoryPillsWrap?.classList.contains('collapsed')));
     });
 
     unitTypeInputs.forEach((input) => {

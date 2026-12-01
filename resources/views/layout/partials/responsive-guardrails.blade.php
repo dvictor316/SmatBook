@@ -109,6 +109,21 @@
     }
 
     @media (max-width: 767.98px) {
+        .page-wrapper :is(.card, .card-body, .card-header, .content, .container-fluid) {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .page-wrapper :is(.page-actions, .filter-actions, .card-header.d-flex) > * {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .page-wrapper :is(.page-actions, .filter-actions) .btn {
+            height: auto;
+            overflow-wrap: anywhere;
+        }
+
         .page-wrapper .content,
         .page-wrapper .content.container-fluid,
         .sb-shell,

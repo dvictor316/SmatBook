@@ -4336,6 +4336,58 @@ body.pos-terminal-workspace #pos-sell-screen .btn-add-cart {
     color: #ffffff !important;
 }
 
+/* Swipe the collapsed category strip; expand it to see every category at once. */
+@media (max-width: 720px) {
+    body.pos-terminal-workspace #pos-sell-screen .category-pills-wrap {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: flex-start !important;
+        gap: 6px !important;
+        overflow: visible !important;
+    }
+    body.pos-terminal-workspace #pos-sell-screen .category-pills {
+        order: 0 !important;
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        width: auto !important;
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        max-height: none !important;
+        height: auto !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+        touch-action: pan-x pan-y !important;
+    }
+    body.pos-terminal-workspace #pos-sell-screen .category-pills.collapsed .category-pill:nth-child(n) {
+        display: inline-flex !important;
+    }
+    body.pos-terminal-workspace #pos-sell-screen .category-pill {
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+    }
+    body.pos-terminal-workspace #pos-sell-screen .category-pills:not(.collapsed) {
+        flex-wrap: wrap !important;
+        overflow: visible !important;
+    }
+    body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn {
+        order: 1 !important;
+        position: static !important;
+        flex: 0 0 auto !important;
+        width: auto !important;
+        min-width: 78px !important;
+        height: auto !important;
+        min-height: 40px !important;
+        padding: 6px 9px !important;
+        font-size: 11px !important;
+        white-space: nowrap !important;
+    }
+    body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn::after {
+        display: none !important;
+        content: none !important;
+    }
+}
+
 /* Complete tiles stay consistent on tablets too. The grid changes count, never stretches a tile. */
 @media (min-width: 721px) and (max-width: 1023.98px) {
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid {
