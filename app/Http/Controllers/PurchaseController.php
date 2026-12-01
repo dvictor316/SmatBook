@@ -292,6 +292,9 @@ private function applyBranchScope($query, string $table = 'purchases')
         $activeBranch = $this->getActiveBranchContext();
         // 1. Fetch Purchases (using 'vendor' or 'supplier' based on your model relation)
         $purchaseQuery = Purchase::with(['supplier', 'items.product']);
+        if (app(\App\Support\SchemaColumnCache::class)->hasTable('supplier_payments')) {
+            $purchaseQuery->with('supplierPayments');
+        }
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
         $purchases = $purchaseQuery->orderBy('created_at', 'desc')->paginate(\App\Support\PageSize::resolve())->withQueryString();
@@ -344,6 +347,9 @@ private function applyBranchScope($query, string $table = 'purchases')
             ->paginate(\App\Support\PageSize::resolve())->withQueryString();
 
         $purchaseQuery = Purchase::with(['supplier', 'items.product']);
+        if (app(\App\Support\SchemaColumnCache::class)->hasTable('supplier_payments')) {
+            $purchaseQuery->with('supplierPayments');
+        }
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
         $purchaseDateColumn = Schema::hasColumn('purchases', 'purchase_date')
@@ -1115,12 +1121,13 @@ public function show($id)
 
     private function resolvePurchasePaidAmount(Purchase $purchase): float
     {
-        $paidFromColumn = Schema::hasColumn('purchases', 'paid_amount')
+        $schema = app(\App\Support\SchemaColumnCache::class);
+        $paidFromColumn = $schema->hasColumn('purchases', 'paid_amount')
             ? (float) ($purchase->paid_amount ?? 0)
             : 0.0;
 
         $paidFromPayments = 0.0;
-        if (Schema::hasTable('supplier_payments')) {
+        if ($schema->hasTable('supplier_payments')) {
             if ($purchase->relationLoaded('supplierPayments')) {
                 $paidFromPayments = (float) $purchase->supplierPayments->sum('amount');
             } else {
