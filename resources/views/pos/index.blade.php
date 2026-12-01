@@ -7037,8 +7037,7 @@ $(document).ready(function() {
     function syncCategoryToggle() {
         const pillsCount = $('#category-pills .category-pill').length;
         if (pillsCount <= 7) {
-            $('#category-pills').removeClass('collapsed');
-            $('#category-toggle').hide().attr('aria-expanded', 'true');
+            $('#category-toggle').hide().attr('aria-expanded', 'false');
             return;
         }
 

@@ -1341,6 +1341,16 @@ body.pos-terminal-workspace #pos-checkout-screen .pos-cashier-suspense-actions .
         overflow-x: auto !important;
         overflow-y: hidden !important;
         touch-action: pan-x pan-y !important;
+        scrollbar-width: thin !important;
+        scrollbar-color: #8298b7 transparent !important;
+    }
+    body.pos-terminal-workspace #pos-sell-screen .category-pills::-webkit-scrollbar {
+        display: block !important;
+        height: 4px !important;
+    }
+    body.pos-terminal-workspace #pos-sell-screen .category-pills::-webkit-scrollbar-thumb {
+        background: #8298b7 !important;
+        border-radius: 4px !important;
     }
 
     body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn {
