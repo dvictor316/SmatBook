@@ -160,7 +160,6 @@ class ReportController extends Controller
         $query = DB::table('transactions')
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->whereNull('transactions.deleted_at')
-            ->whereNull('accounts.deleted_at')
             ->select([
                 'transactions.transaction_date',
                 'transactions.reference',
@@ -171,7 +170,8 @@ class ReportController extends Controller
                 DB::raw('COALESCE(accounts.type, "") as account_type'),
                 DB::raw('COALESCE(accounts.sub_type, "") as account_sub_type'),
             ])
-            ->whereBetween('transactions.transaction_date', [$from, $to]);
+            ->where('transactions.transaction_date', '>=', $from)
+            ->where('transactions.transaction_date', '<', Carbon::parse($to)->addDay()->toDateString());
 
         $this->applyTenantScope($query, 'transactions');
         $this->applyGenericBranchFilter($query, 'transactions');

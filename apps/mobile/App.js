@@ -49,10 +49,19 @@ export default function App() {
   }, [appUrl]);
 
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => goBack());
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (loadFailed) {
+        setLoadFailed(false);
+        return true;
+      }
+      if (!goBack()) {
+        goHome();
+      }
+      return true;
+    });
 
     return () => subscription.remove();
-  }, [goBack]);
+  }, [goBack, goHome, loadFailed]);
 
   if (loadFailed) {
     return (
