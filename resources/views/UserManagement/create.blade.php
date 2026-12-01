@@ -653,6 +653,14 @@
             @unless($isPartnerRole)
             <div class="col-lg-8" id="permissionWorkbench">
                 <input type="hidden" name="permissions_submitted" value="1">
+                <div class="mb-3">
+                    <label for="permissionMode" class="form-label fw-bold">Permission source</label>
+                    <select id="permissionMode" name="permission_mode" class="form-select">
+                        <option value="role" @selected(old('permission_mode', 'role') === 'role')>Use assigned role permissions</option>
+                        <option value="custom" @selected(old('permission_mode') === 'custom')>Use custom permissions below</option>
+                    </select>
+                    <small class="text-muted">Role permissions update automatically when the role changes. Choose custom to save the selections below for this user only.</small>
+                </div>
 
                 <div class="perm-toolbar">
                     <div class="perm-toolbar-left">

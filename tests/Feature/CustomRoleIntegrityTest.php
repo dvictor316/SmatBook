@@ -86,6 +86,45 @@ class CustomRoleIntegrityTest extends TestCase
             'role' => 'warehouse_assistant', 'company_id' => $company->id]);
     }
 
+    public function test_staff_can_follow_role_changes_without_creating_a_separate_company(): void
+    {
+        [$company] = $this->workspace();
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Stock Clerk']);
+        $permission = Permission::create(['name' => 'inventory.products.view']);
+
+        $this->post(route('users.store'), [
+            'first_name' => 'Stock', 'email' => 'stock.staff@example.test', 'role' => $role->name,
+            'password' => 'test-password', 'confirm_password' => 'test-password',
+            'permissions_submitted' => '1', 'permission_mode' => 'role',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $staff = User::where('email', 'stock.staff@example.test')->firstOrFail();
+        $this->assertNull($staff->permissions_override);
+        $this->assertFalse($staff->hasPermissionTo($permission->name));
+        $role->permissions()->attach($permission);
+        $this->assertTrue($staff->fresh()->hasPermissionTo($permission->name));
+        $this->assertSame(0, Company::withoutGlobalScopes()->where('user_id', $staff->id)->count());
+    }
+
+    public function test_existing_custom_restrictions_are_preserved_until_role_inheritance_is_selected(): void
+    {
+        [$company] = $this->workspace();
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Limited Clerk']);
+        $permission = Permission::create(['name' => 'inventory.products.view']);
+        $role->permissions()->attach($permission);
+        $staff = User::factory()->create([
+            'company_id' => $company->id, 'role_id' => $role->id,
+            'role' => 'limited_clerk', 'permissions_override' => [],
+        ]);
+        $payload = ['name' => $staff->name, 'email' => $staff->email, 'role' => $role->name,
+            'permissions_submitted' => '1', 'permission_mode' => 'custom'];
+        $this->put(route('users.update', $staff->id), $payload)->assertSessionHasNoErrors();
+        $this->assertFalse($staff->fresh()->hasPermissionTo($permission->name));
+        $payload['permission_mode'] = 'role';
+        $this->put(route('users.update', $staff->id), $payload)->assertSessionHasNoErrors();
+        $this->assertTrue($staff->fresh()->hasPermissionTo($permission->name));
+    }
+
     public function test_assigned_role_is_authoritative_even_when_legacy_role_string_or_loaded_relation_disagrees(): void
     {
         [$company] = $this->workspace();

@@ -110,7 +110,12 @@
                                 <details class="mb-3">
                                     <summary class="form-label">User permissions</summary>
                                     <input type="hidden" name="permissions_submitted" value="1">
-                                    <p class="text-muted small">Checked permissions define this user's access. Uncheck a permission to revoke it.</p>
+                                    <label for="permissionMode" class="form-label">Permission source</label>
+                                    <select id="permissionMode" name="permission_mode" class="form-select mb-2">
+                                        <option value="role" @selected(old('permission_mode', $user->permissions_override === null ? 'role' : 'custom') === 'role')>Use assigned role permissions</option>
+                                        <option value="custom" @selected(old('permission_mode', $user->permissions_override === null ? 'role' : 'custom') === 'custom')>Use custom permissions below</option>
+                                    </select>
+                                    <p class="text-muted small">Choose role to follow future role changes, or custom to use only the checked permissions.</p>
                                     <div class="row">
                                         @foreach(\App\Models\Permission::orderBy('name')->get() as $permission)
                                             <label class="col-md-6 mb-2">

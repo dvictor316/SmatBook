@@ -128,6 +128,7 @@ class UserController extends Controller
             'email'          => ['required', 'email', Rule::unique('users', 'email')->whereNull('deleted_at')],
             'role'           => 'required|string|max:255',
             'permissions' => 'nullable|array',
+            'permission_mode' => 'nullable|in:role,custom',
             'permissions.*' => 'string|max:255',
             'perm_radio' => 'nullable|array',
             'perm_radio.*' => 'nullable|string|max:255',
@@ -263,7 +264,7 @@ class UserController extends Controller
         $checkPerms = $request->input('permissions', []);
         $radioPerms = array_filter(array_values($request->input('perm_radio', [])));
         $allPerms   = array_values(array_unique(array_filter(array_merge($checkPerms, $radioPerms))));
-        if (!in_array($legacyRole, ['state_manager', 'agent'], true)
+        if ($request->input('permission_mode') !== 'role' && !in_array($legacyRole, ['state_manager', 'agent'], true)
             && ($request->has('permissions') || $request->has('perm_radio') || $request->boolean('permissions_submitted'))) {
             $user->permissions_override = $allPerms;
         }
@@ -352,6 +353,7 @@ class UserController extends Controller
             'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($user->id)->whereNull('deleted_at')],
             'role'  => 'required|string|max:255',
             'permissions' => 'nullable|array',
+            'permission_mode' => 'nullable|in:role,custom',
             'permissions.*' => 'string|max:255',
             'perm_radio' => 'nullable|array',
             'perm_radio.*' => 'nullable|string|max:255',
@@ -420,7 +422,7 @@ class UserController extends Controller
             $user->profile_photo = $request->file('profile_photo')->store('profiles', 'public');
         }
 
-        if (in_array($selectedRole['legacy'], ['state_manager', 'agent'], true)) {
+        if ($request->input('permission_mode') === 'role' || in_array($selectedRole['legacy'], ['state_manager', 'agent'], true)) {
             $user->permissions_override = null;
         } elseif ($request->has('permissions') || $request->has('perm_radio') || $request->boolean('permissions_submitted')) {
             $user->permissions_override = array_values(array_unique(array_filter(array_merge(

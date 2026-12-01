@@ -56,7 +56,7 @@ class UserObserver
      */
     public function created(User $user)
     {
-        if (!Schema::hasTable('companies')) {
+        if (!Schema::hasTable('companies') || (int) $user->company_id > 0) {
             return;
         }
 
