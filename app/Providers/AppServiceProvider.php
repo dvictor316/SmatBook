@@ -103,9 +103,6 @@ class AppServiceProvider extends ServiceProvider
     {
         // COMPOSER 1: Global Categories (Only if table exists)
         View::composer('*', function ($view) {
-            static $categoriesLoaded = [];
-            static $categoriesCache = [];
-
             if (array_key_exists('categories', $view->getData())) {
                 return;
             }
@@ -121,19 +118,16 @@ class AppServiceProvider extends ServiceProvider
             $branchName = trim((string) session('active_branch_name', ''));
             $cacheKey = 'company:' . $companyId . ':user:' . $userId . ':branch:' . ($branchId !== '' ? $branchId : 'default') . ':branch_name:' . ($branchName !== '' ? md5($branchName) : 'default');
 
-            if (($categoriesLoaded[$cacheKey] ?? false) === true) {
-                $view->with('categories', $categoriesCache[$cacheKey] ?? collect());
+            $requestKey = 'view_categories.' . $cacheKey;
+            if (request()->attributes->has($requestKey)) {
+                $view->with('categories', request()->attributes->get($requestKey));
                 return;
             }
 
-            if (!Schema::hasTable('categories')) {
-                $categoriesLoaded[$cacheKey] = true;
-                $categoriesCache[$cacheKey] = collect();
-                $view->with('categories', $categoriesCache[$cacheKey]);
-                return;
-            }
-
-            $categoriesCache[$cacheKey] = Cache::remember('ui:categories:minimal:v2:' . $cacheKey, now()->addMinutes(10), function () use ($companyId, $userId, $branchId, $branchName) {
+            $categories = Cache::remember('ui:categories:minimal:v2:' . $cacheKey, now()->addMinutes(10), function () use ($companyId, $userId, $branchId, $branchName) {
+                if (!Schema::hasTable('categories')) {
+                    return collect();
+                }
                 $query = DB::table('categories')->select('id', 'name');
 
                 if ($companyId > 0 && Schema::hasColumn('categories', 'company_id')) {
@@ -184,8 +178,8 @@ class AppServiceProvider extends ServiceProvider
                 return $query->orderBy('name')->get();
             });
 
-            $categoriesLoaded[$cacheKey] = true;
-            $view->with('categories', $categoriesCache[$cacheKey]);
+            request()->attributes->set($requestKey, $categories);
+            $view->with('categories', $categories);
         });
 
         // COMPOSER 2: Company Dashboard Stats (Only for company-related views)
