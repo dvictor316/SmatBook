@@ -4168,6 +4168,14 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
         min-height: 190px !important;
         max-height: 190px !important;
     }
+
+    body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card-img {
+        flex-basis: 96px !important;
+        height: 96px !important;
+        min-height: 96px !important;
+        max-height: 96px !important;
+    }
+
 }
 
 /* Improve legibility in the order and customer controls without increasing their footprint. */
