@@ -4367,6 +4367,8 @@ body.pos-terminal-workspace #pos-sell-screen .btn-add-cart {
         white-space: nowrap !important;
     }
     body.pos-terminal-workspace #pos-sell-screen .category-pills:not(.collapsed) {
+        flex: 1 0 100% !important;
+        width: 100% !important;
         flex-wrap: wrap !important;
         overflow: visible !important;
     }
@@ -4386,6 +4388,11 @@ body.pos-terminal-workspace #pos-sell-screen .btn-add-cart {
         display: none !important;
         content: none !important;
     }
+}
+
+/* Filtering must win over responsive card display rules at every screen size. */
+body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid .product-card[hidden] {
+    display: none !important;
 }
 
 /* Complete tiles stay consistent on tablets too. The grid changes count, never stretches a tile. */
