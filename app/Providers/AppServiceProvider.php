@@ -54,6 +54,17 @@ class AppServiceProvider extends ServiceProvider
                     (float) $request->attributes->get(\App\Http\Middleware\MeasureRequestPerformance::QUERY_TIME, 0)
                         + (float) $query->time
                 );
+                if (config('performance.slow_query_summary', false)) {
+                    $sql = ltrim($query->sql);
+                    preg_match('/^(select|insert|update|delete|show|pragma|with)\b/i', $sql, $operation);
+                    preg_match('/\b(?:from|into|update|table)\s+[`"\[]?([a-zA-Z_][a-zA-Z0-9_]*)/i', $sql, $table);
+                    $key = strtolower(($operation[1] ?? 'other') . ':' . ($table[1] ?? 'unknown'));
+                    $groups = $request->attributes->get(\App\Http\Middleware\MeasureRequestPerformance::QUERY_GROUPS, []);
+                    $groups[$key] ??= ['count' => 0, 'duration_ms' => 0.0];
+                    $groups[$key]['count']++;
+                    $groups[$key]['duration_ms'] = round($groups[$key]['duration_ms'] + (float) $query->time, 2);
+                    $request->attributes->set(\App\Http\Middleware\MeasureRequestPerformance::QUERY_GROUPS, $groups);
+                }
             });
         }
 

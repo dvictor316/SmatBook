@@ -15,6 +15,8 @@ class MeasureRequestPerformance
 
     public const QUERY_TIME = 'spb.performance.query_time';
 
+    public const QUERY_GROUPS = 'spb.performance.query_groups';
+
     public function handle(Request $request, Closure $next)
     {
         $serverTiming = config('performance.server_timing_enabled', false);
@@ -26,6 +28,7 @@ class MeasureRequestPerformance
         $request->attributes->set(self::STARTED_AT, hrtime(true));
         $request->attributes->set(self::QUERY_COUNT, 0);
         $request->attributes->set(self::QUERY_TIME, 0.0);
+        $request->attributes->set(self::QUERY_GROUPS, []);
 
         $response = $next($request);
 
@@ -34,12 +37,18 @@ class MeasureRequestPerformance
         $queryCount = (int) $request->attributes->get(self::QUERY_COUNT, 0);
 
         if ($slowRequestThreshold > 0 && $appMilliseconds >= $slowRequestThreshold && $request->route()?->getName()) {
-            Log::warning('Slow request', [
+            $context = [
                 'route' => $request->route()->getName(),
                 'duration_ms' => round($appMilliseconds, 2),
                 'database_ms' => round($databaseMilliseconds, 2),
                 'database_queries' => $queryCount,
-            ]);
+            ];
+            if (config('performance.slow_query_summary', false)) {
+                $groups = $request->attributes->get(self::QUERY_GROUPS, []);
+                uasort($groups, fn ($a, $b) => $b['count'] <=> $a['count']);
+                $context['query_groups'] = array_slice($groups, 0, 12, true);
+            }
+            Log::warning('Slow request', $context);
         }
 
         if ($serverTiming && $response instanceof Response) {
