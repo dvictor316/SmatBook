@@ -1121,23 +1121,23 @@ public function customerDetails($id = null)
 
         try {
             $products = collect();
-            if (Schema::hasTable('products')) {
+            $schema = app(\App\Support\SchemaColumnCache::class);
+            if ($schema->hasTable('products')) {
                 $this->branchInventory->backfillMissingBranchStocks($activeBranch, $this->tenantCompanyId());
 
-                $hasCategories = Schema::hasTable('categories') && Schema::hasColumn('products', 'category_id');
-                $hasBranchStocksBranchId = Schema::hasTable('product_branch_stocks')
-                    && Schema::hasColumn('product_branch_stocks', 'branch_id');
+                $hasCategories = $schema->hasTable('categories') && $schema->hasColumn('products', 'category_id');
+                $hasBranchStocksBranchId = $schema->hasColumn('product_branch_stocks', 'branch_id');
                 $productsQuery = Product::query();
                 if ($hasCategories) {
                     $productsQuery->with('category');
                 }
-                if (Schema::hasTable('product_barcodes')) {
+                if ($schema->hasTable('product_barcodes')) {
                     $productsQuery->with('barcodes');
                 }
-                if (Schema::hasTable('product_units')) {
+                if ($schema->hasTable('product_units')) {
                     $productsQuery->with('activeProductUnits');
                 }
-                if (Schema::hasTable('units')) {
+                if ($schema->hasTable('units')) {
                     $productsQuery->with(['unit', 'baseUnit', 'purchaseUnit']);
                 }
 
@@ -1152,9 +1152,9 @@ public function customerDetails($id = null)
                         ->selectRaw('pos_sales_rank.last_sold_at as pos_last_sold_at');
                 }
 
-                $orderColumn = Schema::hasColumn('products', 'name')
+                $orderColumn = $schema->hasColumn('products', 'name')
                     ? 'name'
-                    : (Schema::hasColumn('products', 'id') ? 'id' : null);
+                    : ($schema->hasColumn('products', 'id') ? 'id' : null);
                 if ($salesRankingQuery) {
                     $productsQuery
                         ->orderByRaw('CASE WHEN pos_sales_rank.last_sold_at IS NULL THEN 1 ELSE 0 END ASC')
@@ -1169,13 +1169,13 @@ public function customerDetails($id = null)
                 if (!empty($activeBranch['id']) && $hasBranchStocksBranchId) {
                     $branchId = (string) $activeBranch['id'];
                     $branchName = (string) ($activeBranch['name'] ?? '');
-                    $productsQuery->where(function ($q) use ($branchId, $branchName) {
+                    $productsQuery->where(function ($q) use ($branchId, $branchName, $schema) {
                         $q->whereHas('branchStocks', fn ($sub) => $sub->where('branch_id', $branchId));
                         $q->orWhereDoesntHave('branchStocks');
-                        if (Schema::hasColumn('products', 'branch_id')) {
+                        if ($schema->hasColumn('products', 'branch_id')) {
                             $q->orWhere('products.branch_id', $branchId);
                         }
-                        if ($branchName !== '' && Schema::hasColumn('products', 'branch_name')) {
+                        if ($branchName !== '' && $schema->hasColumn('products', 'branch_name')) {
                             $q->orWhere('products.branch_name', $branchName);
                         }
                     });
@@ -1222,7 +1222,7 @@ public function customerDetails($id = null)
                     ->values();
 
                 // Attach earliest upcoming expiry date per product (from product_lots)
-                if (Schema::hasTable('product_lots')) {
+                if ($schema->hasTable('product_lots')) {
                     $companyId = $this->tenantCompanyId();
                     $expiryByProduct = \App\Models\ProductLot::query()
                         ->where('company_id', $companyId)
@@ -1252,7 +1252,7 @@ public function customerDetails($id = null)
             }
 
             $customers = collect();
-            if (Schema::hasTable('customers')) {
+            if ($schema->hasTable('customers')) {
                 $customerOrderColumn = $this->customerNameColumn() ?? 'id';
                 $customers = Customer::query()
                     ->orderBy($customerOrderColumn, 'asc')
@@ -1261,7 +1261,7 @@ public function customerDetails($id = null)
                     ->get();
             }
 
-            $sales = Schema::hasTable('sales')
+            $sales = $schema->hasTable('sales')
                 ? Sale::with('customer')
                     ->tap(fn ($query) => $this->applyTenantScope($query, 'sales'))
                     ->tap(fn ($query) => $this->applyBranchScope($query, 'sales'))
@@ -1270,16 +1270,16 @@ public function customerDetails($id = null)
                     ->get()
                 : collect();
 
-            $bankAccounts = Schema::hasTable('banks')
+            $bankAccounts = $schema->hasTable('banks')
                 ? $this->scopedBanks()->get()
                 : collect();
 
             // Active Asset accounts from Chart of Accounts — used as deposit/collection accounts
             // These drive journal entries (Moniepoint, First Bank, Petty Cash, etc.)
-            $depositAccounts = Schema::hasTable('accounts')
+            $depositAccounts = $schema->hasTable('accounts')
                 ? $this->scopedBankDepositAccounts()->get()
                 : collect();
-            $cashDepositAccount = Schema::hasTable('accounts')
+            $cashDepositAccount = $schema->hasTable('accounts')
                 ? $this->scopedCashDepositAccount()
                 : null;
 

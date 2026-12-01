@@ -5899,6 +5899,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                 $variantLabel = $p->variantLabel();
                 $posProductName = trim($p->name . ($variantLabel !== '' ? ' · ' . $variantLabel : ''));
                 $isOutOfStock = $availableStock <= 0;
+                $posImageUrl = $p->image_url;
                 $barcodeList = collect($p->barcodes ?? [])
                     ->pluck('barcode')
                     ->push($p->barcode ?? null)
@@ -5936,13 +5937,13 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                 data-sales-units-configured="{{ $salesUnitSelectionConfigured ? '1' : '0' }}"
                 data-measurement="{{ $measurementLabel }}"
                 data-min-stock="{{ $minStockLevel }}"
-                data-img="{{ $p->image_url }}"
+                data-img="{{ $posImageUrl }}"
                 data-out-of-stock="{{ $isOutOfStock ? '1' : '0' }}" tabindex="0" role="button" aria-label="Select {{ $posProductName }}"
                 data-expiry="{{ $p->earliest_expiry ?? '' }}"
                 @if($isOutOfStock) aria-disabled="true" style="opacity:.55; filter:grayscale(.15);" @endif>
                 <div class="product-card-img">
-                    @if($p->image_url)
-                        <img src="{{ $p->image_url }}" alt="{{ $posProductName }}" onerror="this.style.display='none'; var fallback = this.parentElement.querySelector('.product-fallback-icon'); if (fallback) fallback.classList.remove('d-none');">
+                    @if($posImageUrl)
+                        <img src="{{ $posImageUrl }}" alt="{{ $posProductName }}" loading="lazy" decoding="async" onerror="this.style.display='none'; var fallback = this.parentElement.querySelector('.product-fallback-icon'); if (fallback) fallback.classList.remove('d-none');">
                     @else
                         <div class="d-flex align-items-center justify-content-center h-100 w-100 text-primary bg-light product-fallback-icon">
                             <i class="fas fa-box-open"></i>
