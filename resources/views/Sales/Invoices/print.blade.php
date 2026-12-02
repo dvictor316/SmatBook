@@ -827,7 +827,7 @@
 
     if (autoPrintReceipt) {
         const requestReceiptPrint = () => {
-            window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.setTimeout(printCompactInvoice, 50)));
+            window.setTimeout(printCompactInvoice, 0);
         };
         if (document.readyState !== 'loading') {
             requestReceiptPrint();

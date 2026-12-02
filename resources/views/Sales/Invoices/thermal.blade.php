@@ -213,7 +213,7 @@
     }
     if (@json(request()->boolean('autoprint'))) {
         const requestThermalPrint = () => {
-            window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.setTimeout(printThermalReceipt, 50)));
+            window.setTimeout(printThermalReceipt, 0);
         };
         if (document.readyState !== 'loading') requestThermalPrint();
         else document.addEventListener('DOMContentLoaded', requestThermalPrint, { once: true });
