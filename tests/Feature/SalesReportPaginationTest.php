@@ -70,6 +70,42 @@ class SalesReportPaginationTest extends TestCase
         $this->getJson(route('reports.sales', ['start_date' => '2026-10-21', 'end_date' => '2026-10-01']))->assertUnprocessable();
     }
 
+    public function test_sales_report_filters_by_customer_name_or_phone(): void
+    {
+        [$user, $company] = $this->business();
+        $this->records($user, $company, 2);
+        $customerId = DB::table('customers')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'customer_name' => 'Chidinma Okafor',
+            'phone' => '08012345678',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('sales')->where('invoice_no', 'PAGE-'.$company->id.'-hq')->update([
+            'customer_id' => $customerId,
+            'customer_name' => 'Chidinma Okafor',
+        ]);
+        $this->login($user, $company);
+
+        $byName = $this->get(route('reports.sales', ['customer' => 'chidINma']))
+            ->assertOk()
+            ->assertSee('Search Customer')
+            ->assertSee('name="customer"', false)
+            ->viewData('salesreports');
+        $this->assertSame(2, $byName->total());
+
+        $byPhone = $this->get(route('reports.sales', ['customer' => '08012345678']))
+            ->assertOk()
+            ->viewData('salesreports');
+        $this->assertSame(2, $byPhone->total());
+
+        $noMatch = $this->get(route('reports.sales', ['customer' => 'No Such Customer']))
+            ->assertOk()
+            ->viewData('salesreports');
+        $this->assertSame(0, $noMatch->total());
+    }
+
     private function business(): array
     {
         $user = User::factory()->create(['role' => 'admin']);

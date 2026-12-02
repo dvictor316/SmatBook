@@ -2618,6 +2618,7 @@ class ReportController extends Controller
     {
         $request->validate([
             'search' => 'nullable|string|max:200',
+            'customer' => 'nullable|string|max:120',
             'start_date' => 'nullable|date_format:Y-m-d', 'end_date' => 'nullable|date_format:Y-m-d',
             'from_date' => 'nullable|date_format:Y-m-d', 'to_date' => 'nullable|date_format:Y-m-d',
             'payment_method' => 'nullable|string|max:50',
@@ -2681,6 +2682,34 @@ class ReportController extends Controller
                 $builder->where('products.name', 'like', "%{$search}%")
                     ->orWhere('products.sku', 'like', "%{$search}%")
                     ->orWhere('categories.name', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('customer')) {
+            $customerSearch = '%'.mb_strtolower(trim((string) $request->input('customer'))).'%';
+            $query->where(function ($customerQuery) use ($customerSearch) {
+                if (Schema::hasColumn('sales', 'customer_name')) {
+                    $customerQuery->whereRaw("LOWER(COALESCE(sales.customer_name, '')) LIKE ?", [$customerSearch]);
+                } else {
+                    $customerQuery->whereRaw('1 = 0');
+                }
+
+                if (Schema::hasColumn('sales', 'customer_id') && Schema::hasTable('customers')) {
+                    $customerNameColumn = Schema::hasColumn('customers', 'customer_name')
+                        ? 'customer_name'
+                        : (Schema::hasColumn('customers', 'name') ? 'name' : null);
+                    $customerIds = DB::table('customers')->select('id');
+                    $this->applyTenantScope($customerIds, 'customers');
+                    $customerIds->where(function ($customerDetails) use ($customerSearch, $customerNameColumn) {
+                        if ($customerNameColumn) {
+                            $customerDetails->whereRaw("LOWER({$customerNameColumn}) LIKE ?", [$customerSearch]);
+                        }
+                        if (Schema::hasColumn('customers', 'phone')) {
+                            $customerDetails->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$customerSearch]);
+                        }
+                    });
+                    $customerQuery->orWhereIn('sales.customer_id', $customerIds);
+                }
             });
         }
 

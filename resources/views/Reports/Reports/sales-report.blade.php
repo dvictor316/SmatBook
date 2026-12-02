@@ -136,19 +136,23 @@
                 <div class="card-body pb-0">
                     <form action="{{ route('reports.sales') }}" method="GET" class="pb-3">
                         <div class="row gx-2 align-items-end">
-                            <div class="col-md-2">
+                            <div class="col-12 col-sm-6 col-xl">
                                 <label class="form-label small fw-bold">{{ __('Search Product / SKU') }}</label>
                                 <input type="text" name="search" class="form-control" placeholder="Search product or SKU" value="{{ request('search') }}">
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-12 col-sm-6 col-xl">
+                                <label class="form-label small fw-bold">{{ __('Search Customer') }}</label>
+                                <input type="search" name="customer" class="form-control" placeholder="{{ __('Customer name or phone') }}" value="{{ request('customer') }}" aria-label="{{ __('Filter sales by customer name or phone') }}">
+                            </div>
+                            <div class="col-12 col-sm-6 col-xl">
                                 <label class="form-label small fw-bold">{{ __('From Date') }}</label>
                                 <input type="date" name="start_date" class="form-control" value="{{ request('start_date') }}">
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-12 col-sm-6 col-xl">
                                 <label class="form-label small fw-bold">{{ __('To Date') }}</label>
                                 <input type="date" name="end_date" class="form-control" value="{{ request('end_date') }}">
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-12 col-sm-6 col-xl">
                                 <label class="form-label small fw-bold">{{ __('Payment Mode') }}</label>
                                 <select name="payment_method" class="form-select">
                                     <option value="">{{ __('All payment modes') }}</option>
@@ -161,7 +165,7 @@
                                     <option value="web" @selected(request('payment_method') === 'web')>{{ __('Online / Web') }}</option>
                                 </select>
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-12 col-sm-6 col-xl">
                                 <label class="form-label small fw-bold">{{ __('Sales Channel') }}</label>
                                 <select name="source" class="form-select">
                                     <option value="">{{ __('All channels') }}</option>
@@ -170,7 +174,7 @@
                                     <option value="other" @selected(request('source') === 'other')>{{ __('Other') }}</option>
                                 </select>
                             </div>
-                            <div class="col-md-2">
+                            <div class="col-12 col-sm-6 col-xl">
                                 <div class="d-flex gap-2">
                                     <button type="submit" class="btn btn-primary w-100">
                                         <i class="feather-filter me-1"></i> {{ __('Apply') }}
