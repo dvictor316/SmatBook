@@ -15,6 +15,7 @@
 .sbc-details summary::-webkit-details-marker{display:none;}
 .sbc-item-table thead th{font-size:.62rem;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;}
 .sbc-item-table tbody td{font-size:.72rem;vertical-align:middle;}
+.sbc-category-summary{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding:.45rem .65rem;background:#f8fafc;border:1px solid #e2e8f0;border-radius:.35rem;font-size:.78rem;font-weight:600;}
 @media(max-width:768px){.content-page-header{flex-direction:column;align-items:flex-start;gap:.5rem;}.list-btn{width:100%;}.list-btn .filter-list{flex-wrap:wrap;}}
 @media(max-width:576px){.sbc-table thead th,.sbc-table tbody td{font-size:.65rem;}}
 @media print{.no-print{display:none!important;}}
@@ -153,30 +154,38 @@
                                                         <tr class="table-light">
                                                             <td colspan="7" class="py-1">
                                                                 <details class="sbc-details">
-                                                                    <summary class="small text-primary">View {{ number_format($invoice['items']->count()) }} product(s)</summary>
+                                                                    <summary class="small text-primary">View products by category ({{ number_format($invoice['items']->count()) }})</summary>
                                                                     @if($invoice['items']->isNotEmpty())
-                                                                        <div class="table-responsive mt-1">
-                                                                            <table class="table table-sm sbc-item-table mb-0">
-                                                                                <thead><tr>
-                                                                                    <th>Product</th>
-                                                                                    <th>SKU</th>
-                                                                                    <th class="text-end">Quantity</th>
-                                                                                    <th class="text-end">Unit price</th>
-                                                                                    <th class="text-end">Line total</th>
-                                                                                </tr></thead>
-                                                                                <tbody>
-                                                                                    @foreach($invoice['items'] as $item)
-                                                                                        <tr>
-                                                                                            <td class="fw-semibold">{{ $item['product_name'] }}</td>
-                                                                                            <td>{{ $item['sku'] !== '' ? $item['sku'] : '—' }}</td>
-                                                                                            <td class="text-end">{{ \App\Support\CompactNumber::format($item['quantity'], 4) }}{{ $item['unit_type'] !== '' ? ' '.$item['unit_type'] : '' }}</td>
-                                                                                            <td class="text-end">{{ $fmt($item['unit_price']) }}</td>
-                                                                                            <td class="text-end fw-semibold">{{ $fmt($item['line_total']) }}</td>
-                                                                                        </tr>
-                                                                                    @endforeach
-                                                                                </tbody>
-                                                                            </table>
-                                                                        </div>
+                                                                        @foreach($invoice['items']->groupBy('category_name') as $categoryName => $categoryItems)
+                                                                            <details class="sbc-details mt-2">
+                                                                                <summary class="sbc-category-summary">
+                                                                                    <span>{{ $categoryName }}</span>
+                                                                                    <span class="text-muted">{{ number_format($categoryItems->count()) }} product(s) · {{ $fmt($categoryItems->sum('line_total')) }}</span>
+                                                                                </summary>
+                                                                                <div class="table-responsive mt-1">
+                                                                                    <table class="table table-sm sbc-item-table mb-0">
+                                                                                        <thead><tr>
+                                                                                            <th>Product</th>
+                                                                                            <th>SKU</th>
+                                                                                            <th class="text-end">Quantity</th>
+                                                                                            <th class="text-end">Unit price</th>
+                                                                                            <th class="text-end">Line total</th>
+                                                                                        </tr></thead>
+                                                                                        <tbody>
+                                                                                            @foreach($categoryItems as $item)
+                                                                                                <tr>
+                                                                                                    <td class="fw-semibold">{{ $item['product_name'] }}</td>
+                                                                                                    <td>{{ $item['sku'] !== '' ? $item['sku'] : '—' }}</td>
+                                                                                                    <td class="text-end">{{ \App\Support\CompactNumber::format($item['quantity'], 4) }}{{ $item['unit_type'] !== '' ? ' '.$item['unit_type'] : '' }}</td>
+                                                                                                    <td class="text-end">{{ $fmt($item['unit_price']) }}</td>
+                                                                                                    <td class="text-end fw-semibold">{{ $fmt($item['line_total']) }}</td>
+                                                                                                </tr>
+                                                                                            @endforeach
+                                                                                        </tbody>
+                                                                                    </table>
+                                                                                </div>
+                                                                            </details>
+                                                                        @endforeach
                                                                     @else
                                                                         <div class="small text-muted mt-1">No product lines are recorded for this invoice.</div>
                                                                     @endif

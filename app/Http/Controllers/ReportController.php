@@ -4800,7 +4800,7 @@ class ReportController extends Controller
         $salesDateExpression = SalesReportingDate::expression('sales');
         $query = Sale::with(['payments', 'customer']);
         if (Schema::hasTable('sale_items')) {
-            $query->with('items.product');
+            $query->with('items.product.category');
         }
         $query
             ->whereRaw("{$salesDateExpression} >= ?", [$from])
@@ -4857,6 +4857,7 @@ class ReportController extends Controller
                                     ?? ($quantity * $unitPrice);
 
                                 return [
+                                    'category_name' => trim((string) ($item->product?->category?->name ?: 'Uncategorized')),
                                     'product_name' => trim((string) ($item->product?->name ?: $item->product_name ?: 'Removed product')),
                                     'sku' => trim((string) ($item->product?->sku ?? '')),
                                     'quantity' => $quantity,

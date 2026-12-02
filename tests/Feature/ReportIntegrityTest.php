@@ -136,12 +136,18 @@ class ReportIntegrityTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $categoryId = DB::table('categories')->insertGetId([
+            'name' => 'Beverages',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $sale = $this->sale($user, $company, 'INV-BY-CUSTOMER-1', 350, 'completed');
         $productId = DB::table('products')->insertGetId([
             'company_id' => $company->id,
             'user_id' => $user->id,
             'name' => 'Customer Sale Product',
             'sku' => 'CUSTOMER-SALE-SKU',
+            'category_id' => $categoryId,
             'price' => 100,
             'purchase_price' => 50,
             'stock' => 10,
@@ -178,9 +184,10 @@ class ReportIntegrityTest extends TestCase
             ->assertSee('INV-BY-CUSTOMER-1')
             ->assertSee('Invoice History Customer')
             ->assertSee($phone)
+            ->assertSee('Beverages')
             ->assertSee('Customer Sale Product')
             ->assertSee('CUSTOMER-SALE-SKU')
-            ->assertSee('View 1 product(s)');
+            ->assertSee('View products by category (1)');
 
         $rows = $response->viewData('rows');
         $this->assertCount(1, $rows);
