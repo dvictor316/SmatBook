@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Receipt {{ $sale->receipt_no ?? $sale->invoice_no ?? $sale->id }}</title>
     <style>
-        :root { --paper-width: {{ $paperWidth }}mm; }
         * { box-sizing: border-box; }
         html, body { margin: 0; padding: 0; background: #edf0f4; color: #000; }
         body {
@@ -25,7 +24,7 @@
         .receipt-toolbar .primary { background: #164e9b; color: #fff; }
         .receipt-toolbar .whatsapp { background: #15803d; border-color: #15803d; color: #fff; }
         .thermal-receipt {
-            width: var(--paper-width); margin: 0 auto 24px; padding: {{ $paperWidth === 58 ? '3mm 2mm 6mm' : '4mm 3mm 6mm' }};
+            width: {{ $paperWidth }}mm; margin: 0 auto 24px; padding: {{ $paperWidth === 58 ? '3mm 2mm 6mm' : '4mm 3mm 6mm' }};
             background: #fff; color: #000; box-shadow: 0 4px 24px rgba(15, 23, 42, .16); overflow: visible;
         }
         .center { text-align: center; }
@@ -53,7 +52,7 @@
         @page { margin: 0; }
         @media print {
             html, body {
-                width: var(--paper-width);
+                width: {{ $paperWidth }}mm;
                 margin: 0 !important;
                 padding: 0 !important;
                 background: #fff !important;
@@ -103,6 +102,7 @@
     $money = fn ($amount) => $currencySymbol . \App\Support\CompactNumber::format((float) $amount, 2);
 @endphp
 
+@unless($pdfMode ?? false)
 <div class="receipt-toolbar">
     <button type="button" class="primary" onclick="printThermalReceipt()">Print {{ $paperWidth }}mm</button>
     <a href="{{ route('sales.invoice.print', $sale->id) }}?format=thermal&amp;paper=58">58mm</a>
@@ -111,6 +111,7 @@
     @include('Sales.Invoices.partials.whatsapp-share', ['buttonClass' => 'whatsapp'])
     <button type="button" onclick="closePrintPage()">Close</button>
 </div>
+@endunless
 
 <main class="thermal-receipt">
     <header class="center">
@@ -213,7 +214,7 @@
         window.focus();
         window.print();
     }
-    if (@json(request()->boolean('autoprint'))) {
+    if (!@json($pdfMode ?? false) && @json(request()->boolean('autoprint'))) {
         const requestThermalPrint = () => {
             window.setTimeout(printThermalReceipt, 0);
         };

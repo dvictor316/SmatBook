@@ -1113,6 +1113,7 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         Route::get('/reports', 'report')->middleware('plan.access:basic,professional,enterprise')->name('reports');
         Route::get('/invoice/{id}', 'showInvoice')->name('invoice.show');
         Route::get('/invoice/{id}/print', 'printInvoice')->name('invoice.print');
+        Route::get('/invoice/{id}/receipt.pdf', 'receiptPdf')->name('invoice.receipt-pdf');
         Route::get('/{id}/pdf', 'downloadPDF')->name('pdf');
         Route::get('/{sale}/edit', 'edit')->middleware('permission:sales.sales.edit')->name('edit');
         Route::put('/{sale}', 'update')->middleware('permission:sales.sales.edit')->name('update');

@@ -1,48 +1,75 @@
 @php
-    $sharePhone = trim((string) ($sale->customer?->phone ?? ''));
-    $hasInternationalPhone = str_starts_with($sharePhone, '+') || str_starts_with($sharePhone, '00');
-    $sharePhone = preg_replace('/\D+/', '', $sharePhone) ?? '';
-    if (str_starts_with($sharePhone, '00')) {
-        $sharePhone = substr($sharePhone, 2);
-    }
-    if (! $hasInternationalPhone || strlen($sharePhone) < 8 || strlen($sharePhone) > 15) {
-        $sharePhone = '';
-    }
-
-    $shareCurrency = \App\Support\GeoCurrency::currentSymbol();
-    $shareItems = collect($sale->items ?? [])->map(function ($item) use ($shareCurrency) {
-        $name = $item->product?->name ?? $item->product_name ?? 'Item';
-        $quantity = (float) ($item->qty ?? $item->quantity ?? 0);
-        $quantityLabel = rtrim(rtrim(\App\Support\CompactNumber::format($quantity, 2), '0'), '.');
-        $amount = (float) ($item->total_price ?? $item->subtotal ?? ($quantity * (float) ($item->unit_price ?? 0)));
-
-        return '• '.$name.' × '.$quantityLabel.' — '.$shareCurrency.\App\Support\CompactNumber::format($amount, 2);
-    })->all();
-
-    $sharePaid = (float) ($sale->effective_paid ?? $sale->amount_paid ?? $sale->paid ?? 0);
-    $shareTotal = (float) ($sale->total ?? 0);
-    $shareMessage = implode("\n", array_merge([
-        'Sales receipt / invoice',
-        'Invoice: '.($sale->invoice_no ?? $sale->id),
-        'Receipt: '.($sale->receipt_no ?? $sale->invoice_no ?? $sale->id),
-        'Customer: '.($sale->display_customer_name ?? $sale->customer_name ?? 'Customer'),
-        'Date: '.optional($sale->created_at)->format('d M Y'),
-        'Items:',
-    ], $shareItems ?: ['No item lines recorded.'], [
-        'Total: '.$shareCurrency.\App\Support\CompactNumber::format($shareTotal, 2),
-        'Paid: '.$shareCurrency.\App\Support\CompactNumber::format($sharePaid, 2),
-        'Balance due: '.$shareCurrency.\App\Support\CompactNumber::format(max(0, $shareTotal - $sharePaid), 2),
-        'Thank you for your business.',
-    ]));
-    $shareUrl = 'https://wa.me/'.($sharePhone !== '' ? $sharePhone : '').'?text='.rawurlencode($shareMessage);
     $shareButtonClass = $buttonClass ?? 'btn btn-success';
 @endphp
 
-<a href="{{ $shareUrl }}"
-   target="_blank"
-   rel="noopener noreferrer"
-   class="{{ $shareButtonClass }}"
-   aria-label="Share receipt with customer on WhatsApp"
-   title="{{ $sharePhone !== '' ? 'Open WhatsApp with the saved customer number' : 'Open WhatsApp and choose the customer' }}">
+<button type="button"
+        class="{{ $shareButtonClass }}"
+        data-share-receipt-pdf
+        data-pdf-url="{{ route('sales.invoice.receipt-pdf', $sale->id) }}"
+        data-filename="receipt-{{ $sale->id }}.pdf"
+        aria-label="Share receipt PDF on WhatsApp"
+        title="Share the receipt as a PDF">
     WhatsApp
-</a>
+</button>
+<span class="visually-hidden" data-receipt-share-status role="status" aria-live="polite"></span>
+
+<script>
+(() => {
+    if (window.receiptPdfShareBound) return;
+    window.receiptPdfShareBound = true;
+
+    document.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-share-receipt-pdf]');
+        if (!button || button.disabled) return;
+
+        const status = button.parentElement.querySelector('[data-receipt-share-status]');
+        const originalLabel = button.textContent.trim();
+        button.disabled = true;
+        button.textContent = 'Preparing PDF…';
+        if (status) status.textContent = '';
+
+        try {
+            const response = await fetch(button.dataset.pdfUrl, {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/pdf' },
+            });
+            if (!response.ok) {
+                throw new Error('The receipt PDF could not be generated. Please try again.');
+            }
+
+            const pdf = await response.blob();
+            if (pdf.type !== 'application/pdf') {
+                throw new Error('The server did not return a receipt PDF. Please try again.');
+            }
+
+            const file = new File([pdf], button.dataset.filename, { type: 'application/pdf' });
+            if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                    files: [file],
+                    title: 'Sales receipt / invoice',
+                });
+                if (status) status.textContent = 'Receipt PDF shared.';
+            } else {
+                const downloadUrl = URL.createObjectURL(pdf);
+                const link = document.createElement('a');
+                link.href = downloadUrl;
+                link.download = button.dataset.filename;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60000);
+                if (status) status.textContent = 'Receipt PDF downloaded. Attach it in the customer’s WhatsApp chat.';
+                window.alert('Receipt PDF downloaded. Attach it in the customer’s WhatsApp chat.');
+            }
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                if (status) status.textContent = error.message || 'Unable to share the receipt PDF.';
+                window.alert(error.message || 'Unable to share the receipt PDF.');
+            }
+        } finally {
+            button.disabled = false;
+            button.textContent = originalLabel;
+        }
+    });
+})();
+</script>

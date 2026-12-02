@@ -39,6 +39,7 @@ use App\Support\SalesPaymentModeFilter;
 use App\Support\PosSalesAccountFilter;
 use App\Support\SchemaColumnCache;
 use App\Services\Hotel\HotelFolioService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -2637,6 +2638,43 @@ $sale = Sale::create([
             'paperWidth' => $paperWidth,
             'previousCustomerBalance' => $previousCustomerBalance,
             'backUrl' => route('sales.invoice.show', $sale->id),
+        ]);
+    }
+
+    public function receiptPdf($id)
+    {
+        $saleQuery = Sale::with([
+            'items.product:id,name',
+            'customer',
+            'user:id,name',
+        ]);
+        $this->applyTenantScope($saleQuery, 'sales');
+        $sale = $saleQuery->findOrFail($id);
+
+        $balanceQuery = Sale::query();
+        $this->applyTenantScope($balanceQuery, 'sales');
+        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->outstandingBalance(
+            (int) $sale->customer_id,
+            $sale->customer,
+            $balanceQuery,
+            (int) $sale->id
+        );
+        $company = Company::find($sale->company_id) ?? auth()->user()?->company;
+        $paperHeightMm = min(1500, max(170, 150 + ($sale->items->count() * 18)));
+        $paperHeightPoints = $paperHeightMm * 72 / 25.4;
+
+        $pdf = Pdf::loadView('Sales.Invoices.thermal', [
+            'sale' => $sale,
+            'company' => $company,
+            'paperWidth' => 80,
+            'previousCustomerBalance' => $previousCustomerBalance,
+            'pdfMode' => true,
+        ])->setPaper([0, 0, 80 * 72 / 25.4, $paperHeightPoints]);
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="receipt-'.$sale->id.'.pdf"',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 

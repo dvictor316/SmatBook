@@ -85,8 +85,8 @@ class ReceiptAndBarcodeTest extends TestCase
             ->get(route('sales.invoice.print', $sale->id))
             ->assertOk()
             ->assertSee('WhatsApp')
-            ->assertSee('https://wa.me/2348064646306?text=', false)
-            ->assertSee('Balance%20Test%20Product', false)
+            ->assertSee(route('sales.invoice.receipt-pdf', $sale->id), false)
+            ->assertDontSee('wa.me')
             ->assertSee('Previous Customer Balance')
             ->assertSee('1,000,000')
             ->assertSee('Customer Balance Due')
@@ -95,7 +95,8 @@ class ReceiptAndBarcodeTest extends TestCase
         $this->get(route('sales.invoice.print', ['id' => $sale->id, 'format' => 'thermal', 'paper' => 80]))
             ->assertOk()
             ->assertSee('WhatsApp')
-            ->assertSee('https://wa.me/2348064646306?text=', false)
+            ->assertSee(route('sales.invoice.receipt-pdf', $sale->id), false)
+            ->assertDontSee('wa.me')
             ->assertSee('Previous Balance')
             ->assertSee('Current Invoice Balance')
             ->assertSee('Total Customer Balance')
@@ -104,7 +105,8 @@ class ReceiptAndBarcodeTest extends TestCase
         $this->withViewErrors([])->get(route('sales.show', $sale->id))
             ->assertOk()
             ->assertSee('WhatsApp')
-            ->assertSee('https://wa.me/2348064646306?text=', false);
+            ->assertSee(route('sales.invoice.receipt-pdf', $sale->id), false)
+            ->assertDontSee('wa.me');
         $this->get(route('invoice-details', ['id' => $sale->id]))
             ->assertOk()
             ->assertSee('WhatsApp');
@@ -117,6 +119,12 @@ class ReceiptAndBarcodeTest extends TestCase
             ->assertSee('Previous Customer Balance')
             ->assertSee('Customer Balance Due')
             ->assertSee('1,500,000');
+
+        $pdfResponse = $this->get(route('sales.invoice.receipt-pdf', $sale->id));
+        $pdfResponse->assertOk()
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="receipt-'.$sale->id.'.pdf"');
+        $this->assertStringStartsWith('%PDF-', $pdfResponse->getContent());
     }
 
     public function test_payment_receipt_shows_customer_balance_after_payment_across_invoices(): void
