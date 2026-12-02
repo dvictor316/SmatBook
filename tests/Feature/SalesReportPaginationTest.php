@@ -56,7 +56,10 @@ class SalesReportPaginationTest extends TestCase
         $this->assertSame('cash', $next['payment_method']);
         $this->assertSame('Product', $next['search']);
         $this->assertSame('10', $next['per_page']);
-        $single = $this->get(route('reports.sales', ['search' => 'SKU-'.$company->id.'-hq-0000', 'per_page' => 25]));
+        $single = $this->get(route('reports.sales', ['search' => 'SKU-'.$company->id.'-hq-0000', 'per_page' => 25]))
+            ->assertSee('>3</td>', false)
+            ->assertDontSee('3.000000', false)
+            ->assertDontSee('10.000000', false);
         $single->assertOk();
         $this->assertSame(1, $single->viewData('salesreports')->total());
         $this->assertSame(3.0, (float) $single->viewData('reportSummary')->quantity);

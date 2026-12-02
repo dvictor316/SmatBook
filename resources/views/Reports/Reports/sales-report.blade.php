@@ -219,10 +219,10 @@
                                                 <td>{{ $report->Category }}</td>
                                                 <td>{{ \App\Support\GeoCurrency::format($report->SoldAmount, 'NGN', $currencyCode, $currencyLocale) }}</td>
                                                 <td class="fw-bold text-primary">{{ \App\Support\GeoCurrency::format($runningTotal, 'NGN', $currencyCode, $currencyLocale) }}</td>
-                                                <td class="text-center">{{ $report->SoldQty }}</td>
+                                                <td class="text-center">{{ \App\Support\CompactNumber::format((float) $report->SoldQty, 2) }}</td>
                                                 <td class="text-center">
                                                     <span class="badge {{ ($report->InstockQty <= 10) ? 'bg-danger-light text-danger' : 'bg-success-light text-success' }}">
-                                                        {{ $report->InstockQty }}
+                                                        {{ \App\Support\CompactNumber::format((float) $report->InstockQty, 2) }}
                                                     </span>
                                                 </td>
                                                 <td>{{ $report->DueDate ? \Carbon\Carbon::parse($report->DueDate)->format('d M Y') : 'No sales yet' }}</td>
