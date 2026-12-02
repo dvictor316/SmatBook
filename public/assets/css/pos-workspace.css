@@ -4470,30 +4470,28 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-panel {
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary {
-    border: 1px solid rgba(240, 200, 92, 0.52) !important;
+    border: 1px solid #9bb2d0 !important;
     border-bottom: 2px solid #f0c85c !important;
-    background: #3c6eaa !important;
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-    opacity: 1 !important;
+    background: #dfe8f4 !important;
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
     filter: none !important;
-    box-shadow: 0 3px 8px rgba(11, 45, 91, 0.26) !important;
+    box-shadow: 0 2px 5px rgba(22, 61, 120, 0.14) !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn > i,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary > i {
     background: #ffffff !important;
-    border-color: #f0c85c !important;
+    border-color: #d7a928 !important;
     color: #164b8d !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn > span,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary > span {
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
     font-weight: 800 !important;
-    opacity: 1 !important;
-    text-shadow: 0 1px 1px rgba(5, 24, 50, 0.72) !important;
+    text-shadow: none !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:hover,
@@ -4501,9 +4499,10 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:focus-visible,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn.active,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:hover,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible {
-    background: #f0c85c !important;
-    border-color: #ffe49a !important;
-    color: #0b2d5b !important;
+    background: #d2deed !important;
+    border-color: #7896bc !important;
+    color: #12355f !important;
+    -webkit-text-fill-color: #12355f !important;
     transform: translateY(-1px) !important;
 }
 
@@ -4512,9 +4511,9 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:focus-visible > i,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn.active > i,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:hover > i,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible > i {
-    background: #0b2d5b !important;
-    border-color: #0b2d5b !important;
-    color: #f0c85c !important;
+    background: #ffffff !important;
+    border-color: #d7a928 !important;
+    color: #164b8d !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:hover > span,
@@ -4522,7 +4521,8 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:focus-visible > span,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn.active > span,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:hover > span,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible > span {
-    color: #0b2d5b !important;
+    color: #12355f !important;
+    -webkit-text-fill-color: #12355f !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-card {
