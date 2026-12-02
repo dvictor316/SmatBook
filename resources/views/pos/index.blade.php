@@ -1063,6 +1063,53 @@ body.pos-terminal-workspace.mini-sidebar #toggle_btn .bar-icon:nth-child(3) {
     padding: 12px 16px; color: rgba(6,26,68,.50); font-size: .875rem;
     text-align: center; list-style: none;
 }
+#pos-product-search-suggestions,
+#pos-customer-search-suggestions {
+    display: none;
+    position: fixed;
+    z-index: 100000;
+    max-height: min(420px, calc(100vh - 24px));
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid #cbd6e4;
+    border-top: 2px solid #d7a928;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 14px 36px rgba(6, 26, 68, .2);
+}
+#pos-product-search-suggestions:not([hidden]),
+#pos-customer-search-suggestions:not([hidden]) { display: block !important; }
+#pos-product-search-suggestions .pos-live-search-option,
+#pos-customer-search-suggestions .pos-live-search-option {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 9px 11px;
+    border: 0;
+    border-bottom: 1px solid #edf1f6;
+    border-radius: 5px;
+    background: #fff;
+    color: #12355f;
+    text-align: left;
+}
+#pos-product-search-suggestions .pos-live-search-option:last-child,
+#pos-customer-search-suggestions .pos-live-search-option:last-child { border-bottom: 0; }
+#pos-product-search-suggestions .pos-live-search-option:hover,
+#pos-product-search-suggestions .pos-live-search-option:focus-visible,
+#pos-customer-search-suggestions .pos-live-search-option:hover,
+#pos-customer-search-suggestions .pos-live-search-option:focus-visible {
+    outline: 0;
+    background: #fff4d1;
+}
+#pos-product-search-suggestions .pos-live-search-name,
+#pos-customer-search-suggestions .pos-live-search-name { font-size: .88rem; font-weight: 700; }
+#pos-product-search-suggestions .pos-live-search-meta,
+#pos-customer-search-suggestions .pos-live-search-meta { margin-top: 2px; color: #64748b; font-size: .73rem; }
+#pos-product-search-suggestions .pos-live-search-empty,
+#pos-customer-search-suggestions .pos-live-search-empty { padding: 10px 11px; color: #64748b; font-size: .8rem; }
+.pos-search-guide { margin: -4px 0 12px; color: #475569; font-size: .76rem; }
+.pos-search-guide summary { color: #173f78; cursor: pointer; font-weight: 700; }
+.pos-search-guide ol { padding-left: 1.25rem; margin: 7px 0 0; line-height: 1.6; }
 
 @media (max-width: 1199px) {
     .product-grid {
@@ -5644,6 +5691,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
 
 <link rel="stylesheet" href="{{ asset('assets/css/pos-workspace.css') }}?v={{ filemtime(public_path('assets/css/pos-workspace.css')) }}">
 <script src="{{ asset('js/pos-product-search.js') }}?v={{ filemtime(public_path('js/pos-product-search.js')) }}"></script>
+<script src="{{ asset('js/pos-live-search.js') }}?v={{ filemtime(public_path('js/pos-live-search.js')) }}"></script>
 <div class="pos-full-page-wrapper">
     @php
         $rawPlan = strtolower(
@@ -5835,7 +5883,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                     <div class="search-icon-wrapper">
                         <i class="fas fa-search search-icon"></i>
                     </div>
-                    <input type="text" id="quick-search" class="form-control search-input" placeholder="Search by product name…" autocomplete="off" aria-label="Search products by name">
+                    <input type="text" id="quick-search" class="form-control search-input" placeholder="Type product name or SKU..." autocomplete="off" aria-label="Search products by name or SKU" aria-autocomplete="list" aria-controls="pos-product-search-suggestions" aria-expanded="false">
                     <button type="button" class="pos-search-reset" id="pos-search-reset">Clear</button>
                 </div>
 
@@ -5856,6 +5904,14 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
         @php
             $shelfCategories = collect($products ?? [])->pluck('category.name')->filter()->unique()->values();
         @endphp
+        <details id="pos-search-guide" class="pos-search-guide">
+            <summary>How to find products and customers</summary>
+            <ol>
+                <li>Type part of a product name or SKU in the top search and choose a result to add it to the cart.</li>
+                <li>Type a customer name in the Customer search and choose the matching name and phone number.</li>
+                <li>Leave the customer as Walk-in Customer if no customer should be linked to this sale.</li>
+            </ol>
+        </details>
         <div class="category-pills-wrap">
             <div class="category-pills collapsed" id="category-pills">
                 <button type="button" class="category-pill active" data-category="all">All</button>
@@ -6214,11 +6270,11 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                                 </button>
                             @endif
                         </div>
-                        <input type="text" id="customer-search-input" class="form-control" placeholder="Search customer..." aria-label="Search customer">
+                        <input type="text" id="customer-search-input" class="form-control" placeholder="Type customer name to see matches..." aria-label="Search customer name" autocomplete="off" aria-autocomplete="list" aria-controls="pos-customer-search-suggestions" aria-expanded="false">
                         <select id="customer-select" class="form-select">
                             <option value="">Walk-in Customer</option>
                             @foreach(($customers ?? []) as $c)
-                            <option value="{{ $c->id }}" data-wallet="{{ (float) ($c->wallet_balance ?? 0) }}">{{ $c->name ?? $c->customer_name ?? ('Customer #' . $c->id) }}</option>
+                                <option value="{{ $c->id }}" data-wallet="{{ (float) ($c->wallet_balance ?? 0) }}" data-phone="{{ $c->phone ?? '' }}">{{ $c->name ?? $c->customer_name ?? ('Customer #' . $c->id) }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -9189,6 +9245,7 @@ window.POS_ENABLE_FALLBACK = function () {
             value: option.value,
             label: option.textContent || '',
             wallet: option.dataset.wallet || '0',
+	            phone: option.dataset.phone || '',
         }))
         : [];
 
@@ -9213,6 +9270,7 @@ window.POS_ENABLE_FALLBACK = function () {
             node.value = option.value;
             node.textContent = option.label;
             node.dataset.wallet = String(option.wallet || '0');
+            node.dataset.phone = String(option.phone || '');
             if (option.value === selectedValue) {
                 node.selected = true;
             }
@@ -9233,6 +9291,7 @@ window.POS_ENABLE_FALLBACK = function () {
             value: String(customer.id),
             label: String(customer.name),
             wallet: String(customer.wallet_balance || '0'),
+            phone: String(customer.phone || ''),
         };
         const existing = customerOptionsSnapshot.find((option) => option.value === entry.value);
         if (existing) Object.assign(existing, entry);
@@ -9255,7 +9314,9 @@ window.POS_ENABLE_FALLBACK = function () {
             return false;
         }
 
-        const matches = filterCustomerOptions(query).filter((option) => option.value !== '');
+        const matches = customerOptionsSnapshot.filter((option) =>
+            option.value !== '' && option.label.toLowerCase().includes(query)
+        );
         if (!matches.length) {
             customerSelect.value = '';
             return false;
@@ -9271,6 +9332,9 @@ window.POS_ENABLE_FALLBACK = function () {
 
         customerSelect.value = selectedMatch.value;
         customerSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        if (customerSearchInput) {
+            customerSearchInput.value = selectedMatch.label;
+        }
 
         return true;
     }
@@ -9818,12 +9882,7 @@ window.POS_ENABLE_FALLBACK = function () {
     }
 
     customerSearchInput?.addEventListener('input', function () {
-        const query = customerSearchInput.value;
-        filterCustomerOptions(query);
-
-        if (query.trim() !== '') {
-            selectCustomerMatch(query);
-        } else if (customerSelect) {
+        if (customerSelect?.value) {
             customerSelect.value = '';
             customerSelect.dispatchEvent(new Event('change', { bubbles: true }));
         }

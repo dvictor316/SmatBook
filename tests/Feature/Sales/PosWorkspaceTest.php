@@ -50,7 +50,12 @@ class PosWorkspaceTest extends TestCase
             'active_branch_name' => 'Headquarters',
         ]);
         $walletCustomer = new Customer();
-        $walletCustomer->forceFill(['company_id' => $company->id, 'user_id' => $user->id, 'customer_name' => 'Wallet Customer', 'wallet_balance' => 750, 'balance' => 0])->save();
+        $walletCustomer->forceFill([
+            'company_id' => $company->id, 'user_id' => $user->id,
+            'branch_id' => 'hq', 'branch_name' => 'Headquarters',
+            'customer_name' => 'Wallet Customer', 'phone' => '08055550123',
+            'wallet_balance' => 750, 'balance' => 0,
+        ])->save();
         Account::create([
             'company_id' => $company->id, 'name' => 'Cash Drawer', 'code' => 'CASH',
             'type' => Account::TYPE_ASSET, 'sub_type' => 'Cash', 'is_active' => true,
@@ -69,9 +74,13 @@ class PosWorkspaceTest extends TestCase
         $dom = new \DOMDocument();
         @$dom->loadHTML($html);
         $xpath = new \DOMXPath($dom);
-        foreach (['amount-paid', 'process-btn', 'customer-select', 'product-select', 'grand-total'] as $id) {
+        foreach (['amount-paid', 'process-btn', 'customer-select', 'customer-search-input', 'product-select', 'quick-search', 'grand-total', 'pos-search-guide'] as $id) {
             $this->assertSame(1, $xpath->query('//*[@id="'.$id.'"]')->length, $id.' must remain unique');
         }
+        $this->assertSame('pos-product-search-suggestions', $xpath->query('//*[@id="quick-search"]')->item(0)->getAttribute('aria-controls'));
+        $this->assertSame('pos-customer-search-suggestions', $xpath->query('//*[@id="customer-search-input"]')->item(0)->getAttribute('aria-controls'));
+        $this->assertSame(1, $xpath->query('//*[@id="customer-select"]/option[@data-phone="08055550123"]')->length);
+        $this->assertStringContainsString('pos-live-search.js', $html);
         $this->assertSame(1, $xpath->query('//*[@id="pos-checkout-screen"]//*[@id="process-btn"]')->length);
         $this->assertSame(0, $xpath->query('//*[@id="pos-sell-screen"]//*[@id="amount-paid"]')->length);
         $this->assertSame(6, $xpath->query('//*[@id="product-grid"]/*[@role="button"]')->length);
