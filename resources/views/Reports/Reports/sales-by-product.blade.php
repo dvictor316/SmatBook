@@ -108,7 +108,13 @@
                             </td>
                         </tr>
                         @empty
-                        <tr><td colspan="{{ $groupBy === 'product' ? 8 : 9 }}" class="text-center text-muted py-4">No sales data available for this period.</td></tr>
+                        <tr><td colspan="{{ $groupBy === 'product' ? 8 : 9 }}" class="text-center text-muted small py-3">
+                            @if($customerSearch !== '')
+                                No sales found for customer "{{ $customerSearch }}" with the selected filters.
+                            @else
+                                No sales data available for the selected filters.
+                            @endif
+                        </td></tr>
                         @endforelse
                     </tbody>
                     @if(count($rows))

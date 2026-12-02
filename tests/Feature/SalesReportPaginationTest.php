@@ -100,9 +100,11 @@ class SalesReportPaginationTest extends TestCase
             ->viewData('salesreports');
         $this->assertSame(2, $byPhone->total());
 
-        $noMatch = $this->get(route('reports.sales', ['customer' => 'No Such Customer']))
+        $noMatchResponse = $this->get(route('reports.sales', ['customer' => 'No Such Customer']))
             ->assertOk()
-            ->viewData('salesreports');
+            ->assertSee('No sales found for customer search')
+            ->assertSee('No Such Customer');
+        $noMatch = $noMatchResponse->viewData('salesreports');
         $this->assertSame(0, $noMatch->total());
     }
 

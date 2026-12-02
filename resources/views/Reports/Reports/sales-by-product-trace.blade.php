@@ -94,7 +94,13 @@
                             <td class="no-print"><a class="btn btn-sm btn-outline-primary" href="{{ route('sales.show', $row->sale_id) }}">View sale</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="text-center text-muted py-4">No sales found for this product and date range.</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted small py-3">
+                            @if($customerSearch !== '')
+                                No sales found for customer "{{ $customerSearch }}" for this product and selected filters.
+                            @else
+                                No sales found for this product and selected filters.
+                            @endif
+                        </td></tr>
                     @endforelse
                 </tbody>
             </table>

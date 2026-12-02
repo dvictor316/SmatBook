@@ -210,7 +210,7 @@
                                     </thead>
                                     <tbody>
                                         @php $runningTotal = (float) $reportRunningTotal; @endphp
-                                        @foreach ($salesreports as $report)
+                                        @forelse ($salesreports as $report)
                                             @php $runningTotal += (float) $report->SoldAmount; @endphp
                                             <tr>
                                                 <td>{{ ($salesreports->firstItem() ?? 1) + $loop->index }}</td>
@@ -227,7 +227,20 @@
                                                 </td>
                                                 <td>{{ $report->DueDate ? \Carbon\Carbon::parse($report->DueDate)->format('d M Y') : 'No sales yet' }}</td>
                                             </tr>
-                                        @endforeach
+                                        @empty
+                                            <tr>
+                                                <td colspan="9" class="py-2">
+                                                    <div class="alert alert-light border py-2 px-3 mb-0 small text-muted" role="status">
+                                                        <i class="feather-info me-1" aria-hidden="true"></i>
+                                                        @if(request()->filled('customer'))
+                                                            No sales found for customer search "{{ request('customer') }}" with the selected filters. Try another name, phone number, date range, or branch.
+                                                        @else
+                                                            No sales found for the selected filters. Try another product, customer, date range, or branch.
+                                                        @endif
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
 
