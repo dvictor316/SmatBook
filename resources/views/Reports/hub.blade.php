@@ -14,6 +14,12 @@
     $canUseCashFlow = $reportAccess === 'basic' || $canUseMidTierFinancialReports;
     $visibleSections = collect($tabSections)->flatten()->unique()->values()->all();
     $isStarterReportAccess = $reportAccess === 'starter';
+    $reportUser = auth()->user();
+    $canViewPurchaseOrderReports = !$isStarterReportAccess && $reportUser && (
+        $reportUser->isSuperAdmin()
+        || ($reportUser->permissions_override === null && ($reportUser->hasRole('administrator') || $reportUser->hasRole('admin')))
+        || $reportUser->hasPermissionTo('purchase_orders.purchase_orders.view')
+    );
 @endphp
 <style>
 /* ══════════════════════════════════════════════════════════
@@ -381,7 +387,7 @@
                 <div class="rh-sec-head" onclick="toggleSection(this)">
                     <span class="rh-sec-icon pal-teal"><i class="fas fa-shopping-bag"></i></span>
                     <span class="rh-sec-title">Sales &amp; Purchases</span>
-                    <span class="rh-sec-count">12 reports</span>
+                    <span class="rh-sec-count">{{ $canViewPurchaseOrderReports ? 14 : 12 }} reports</span>
                     <i class="fas fa-chevron-down rh-sec-chevron"></i>
                 </div>
                 <div class="rh-col-grid">
@@ -489,6 +495,19 @@
                         <a href="{{ route('reports.purchase-summary') }}" class="rl-run"><i class="fas fa-play"></i> Run</a>
                     </div>
                     @endunless
+
+                    @if($canViewPurchaseOrderReports)
+                        @foreach([
+                            'outstanding-purchase-orders' => 'Outstanding Purchase Orders',
+                            'received-purchase-orders-by-vendor' => 'Received Purchase Orders by Vendor',
+                        ] as $reportId => $reportLabel)
+                            <div class="rl-row" data-section="sales" data-tab="sales" data-id="{{ $reportId }}" data-url="{{ route('reports.'.$reportId) }}" data-keywords="purchase orders suppliers vendor receipts">
+                                <button class="rl-star" data-id="{{ $reportId }}" title="Favourite"><i class="far fa-star"></i></button>
+                                <a href="{{ route('reports.'.$reportId) }}" class="rl-name">{{ $reportLabel }}</a>
+                                <a href="{{ route('reports.'.$reportId) }}" class="rl-run"><i class="fas fa-play"></i> Run</a>
+                            </div>
+                        @endforeach
+                    @endif
 
                 </div>
             </div>

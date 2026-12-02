@@ -33,6 +33,7 @@ class Purchase extends Model
         'paid_at',      // Added this based on your tinker output
         'notes',
         'status',
+        'is_purchase_order',
         'purchase_type',
         'asset_account_id',
     ];
@@ -89,6 +90,11 @@ class Purchase extends Model
     public function returns()
     {
         return $this->hasMany(PurchaseReturn::class, 'purchase_id');
+    }
+
+    public function goodsReceivedNotes(): HasMany
+    {
+        return $this->hasMany(GoodsReceivedNote::class, 'purchase_order_id');
     }
 
     public function supplierPayments(): HasMany

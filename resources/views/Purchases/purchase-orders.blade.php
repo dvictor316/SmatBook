@@ -110,6 +110,10 @@
                     Purchase Orders
                 @endslot
             @endcomponent
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <a href="{{ route('reports.outstanding-purchase-orders') }}" class="btn btn-outline-primary">Outstanding Purchase Orders</a>
+                <a href="{{ route('reports.received-purchase-orders-by-vendor') }}" class="btn btn-outline-primary">Received Purchase Orders by Vendor</a>
+            </div>
             <div class="alert alert-info border-0 shadow-sm">
                 Purchase orders are for not-yet-fully-received goods or for businesses that want to track the full procurement chain. If goods already arrived, use <a href="{{ route('purchases.create') }}" class="alert-link">Direct Purchase</a>.
             </div>

@@ -1342,6 +1342,16 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         ->middleware('plan.access:starter,basic,professional,enterprise')
         ->name('reports.profit-loss');
 
+    Route::prefix('reports')->name('reports.')->middleware([
+        'plan.access:basic,professional,enterprise',
+        'permission:purchase_orders.purchase_orders.view',
+    ])->group(function () {
+        Route::get('/outstanding-purchase-orders', \App\Http\Controllers\PurchaseOrderReportController::class)
+            ->defaults('report', 'outstanding')->name('outstanding-purchase-orders');
+        Route::get('/received-purchase-orders-by-vendor', \App\Http\Controllers\PurchaseOrderReportController::class)
+            ->defaults('report', 'received')->name('received-purchase-orders-by-vendor');
+    });
+
     // Reports
     Route::controller(ReportController::class)->prefix('reports')->name('reports.')->middleware('plan.access:basic,professional,enterprise')->group(function () {
         Route::get('/expense-report', 'expense_report')->middleware('plan.access:basic,professional,enterprise')->name('expense');

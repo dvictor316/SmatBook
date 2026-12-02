@@ -586,6 +586,7 @@ private function applyBranchScope($query, string $table = 'purchases')
                 'total_amount' => $totals['total_amount'],
                 'tax_amount' => $totals['vat_amount'],
                 'status' => 'received',
+                'is_purchase_order' => false,
             ];
 
             if (Schema::hasColumn('purchases', 'branch_id')) {
@@ -1670,6 +1671,7 @@ public function show($id)
             DB::beginTransaction();
             $purchase = new Purchase();
             $purchase->purchase_no = $purchaseNo;
+            $purchase->is_purchase_order = true;
             if (Schema::hasColumn('purchases', 'vendor_id')) {
                 $purchase->vendor_id = $validated['vendor_id'] ?? null;
             }
