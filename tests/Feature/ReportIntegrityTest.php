@@ -867,6 +867,17 @@ class ReportIntegrityTest extends TestCase
             ->assertOk()->assertViewHas('totalOpen', 100.0);
     }
 
+    public function test_profit_and_loss_does_not_count_opening_receivables_as_sales(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $this->sale($user, $company, 'OPENING-BAL-123', 500, 'completed');
+        $this->sale($user, $company, 'NORMAL-SALE', 120, 'completed');
+
+        $this->withoutReportAccessMiddleware()->actingAs($user)->withSession($this->branchSession($company))
+            ->get(route('reports.profit-loss'))->assertOk()
+            ->assertViewHas('totals', fn ($totals) => (float) $totals->total_income === 120.0);
+    }
+
     public function test_read_only_report_catalogue_renders_without_server_errors(): void
     {
         $this->withoutExceptionHandling();

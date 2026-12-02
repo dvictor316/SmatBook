@@ -3896,6 +3896,10 @@ class ReportController extends Controller
             ->when($companyId > 0 && Schema::hasColumn('sales', 'company_id'),
                 fn ($q) => $q->where('sales.company_id', $companyId))
             ->whereBetween(DB::raw($salesDateExpr), [$startDate, $endDate]);
+        if (Schema::hasColumn('sales', 'invoice_no')) {
+            $salesQuery->where(fn ($query) => $query->whereNull('sales.invoice_no')
+                ->orWhere('sales.invoice_no', 'not like', 'OPENING-BAL-%'));
+        }
         if ($salesHasDeletedAt) {
             $salesQuery->whereNull('sales.deleted_at');
         }
@@ -3969,6 +3973,11 @@ class ReportController extends Controller
                 ->when($companyId > 0 && Schema::hasColumn('sales', 'company_id'),
                     fn ($q) => $q->where('sales.company_id', $companyId))
                 ->whereBetween(DB::raw($salesDateExpr), [$startDate, $endDate]);
+
+            if (Schema::hasColumn('sales', 'invoice_no')) {
+                $cogsQuery->where(fn ($query) => $query->whereNull('sales.invoice_no')
+                    ->orWhere('sales.invoice_no', 'not like', 'OPENING-BAL-%'));
+            }
 
             if ($salesHasDeletedAt) {
                 $cogsQuery->whereNull('sales.deleted_at');
