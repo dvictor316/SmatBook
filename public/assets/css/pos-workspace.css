@@ -4254,11 +4254,11 @@ body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab {
     font-size: 13px !important;
     font-weight: 750 !important;
 }
-body.pos-terminal-workspace #pos-checkout-screen #pos-pay-cash:not(.active) { background: #eaf7ef !important; border-color: #c5e4d1 !important; }
-body.pos-terminal-workspace #pos-checkout-screen #pos-pay-card:not(.active) { background: #eaf2ff !important; border-color: #cbdcf5 !important; }
-body.pos-terminal-workspace #pos-checkout-screen #pos-pay-transfer:not(.active) { background: #e8f7f6 !important; border-color: #c0e3df !important; }
-body.pos-terminal-workspace #pos-checkout-screen #pos-pay-credit:not(.active) { background: #fff5e2 !important; border-color: #eddcb7 !important; }
-body.pos-terminal-workspace #pos-checkout-screen #pos-pay-split:not(.active) { background: #f3edfb !important; border-color: #ded0ef !important; }
+body.pos-terminal-workspace #pos-checkout-screen #pos-pay-cash:not(.active) { background: #eaf7ef !important; border: 2px solid #76bd92 !important; }
+body.pos-terminal-workspace #pos-checkout-screen #pos-pay-card:not(.active) { background: #eaf2ff !important; border: 2px solid #83aee4 !important; }
+body.pos-terminal-workspace #pos-checkout-screen #pos-pay-transfer:not(.active) { background: #e8f7f6 !important; border: 2px solid #67bdb4 !important; }
+body.pos-terminal-workspace #pos-checkout-screen #pos-pay-credit:not(.active) { background: #fff5e2 !important; border: 2px solid #d9b266 !important; }
+body.pos-terminal-workspace #pos-checkout-screen #pos-pay-split:not(.active) { background: #f3edfb !important; border: 2px solid #ac8ed3 !important; }
 body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab:hover,
 body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab:focus-visible {
     border-color: #7da5d4 !important;
