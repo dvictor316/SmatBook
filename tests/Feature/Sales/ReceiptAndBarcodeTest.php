@@ -127,6 +127,57 @@ class ReceiptAndBarcodeTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdfResponse->getContent());
     }
 
+    public function test_sale_details_preserve_trailing_zero_quantities_and_show_saved_cost_price(): void
+    {
+        $company = Company::create(['name' => 'Sale Details Company', 'industry' => 'retail', 'plan' => 'Enterprise']);
+        $user = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        $sale = Sale::create([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'invoice_no' => 'DETAILS-QUANTITY-001',
+            'subtotal' => 730000,
+            'total' => 730000,
+            'paid' => 0,
+            'amount_paid' => 0,
+            'balance' => 730000,
+            'payment_status' => 'unpaid',
+        ]);
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'name' => 'Carton Quantity Product',
+            'sku' => 'DETAILS-QUANTITY-001',
+            'price' => 14600,
+            'purchase_price' => 10000,
+            'stock' => 100,
+            'stock_quantity' => 100,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'product_name' => 'Carton Quantity Product',
+            'qty' => 50,
+            'unit_type' => 'carton',
+            'stock_units' => 50,
+            'unit_price' => 14600,
+            'unit_cost' => 10000,
+            'subtotal' => 730000,
+            'total_price' => 730000,
+        ]);
+
+        $this->actingAs($user)->withoutMiddleware()->withViewErrors([])
+            ->get(route('sales.show', $sale->id))
+            ->assertOk()
+            ->assertSee('Qty')
+            ->assertSee('Cost Price')
+            ->assertSee('50')
+            ->assertSee('ctn')
+            ->assertSee('₦10,000')
+            ->assertSee('₦730,000');
+    }
+
     public function test_payment_receipt_shows_customer_balance_after_payment_across_invoices(): void
     {
         $company = Company::create(['name' => 'Balance Receipt Company', 'industry' => 'retail', 'plan' => 'Enterprise']);

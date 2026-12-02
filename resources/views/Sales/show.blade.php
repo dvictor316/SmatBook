@@ -78,6 +78,10 @@
         letter-spacing: .04em;
     }
 
+    .sale-details-items-table { min-width: 700px; }
+    .sale-details-items-table .quantity-column { width: 140px; min-width: 140px; white-space: nowrap; }
+    .sale-details-items-table .cost-column { width: 160px; min-width: 160px; }
+
     .badge-soft-branch {
         background: #f8fafc;
         color: #334155;
@@ -199,11 +203,12 @@
                 </div>
 
                 <div class="table-responsive mb-4 shadow-sm rounded">
-                    <table class="table table-bordered align-middle mb-0">
+                    <table class="table table-bordered align-middle mb-0 sale-details-items-table">
                         <thead>
                             <tr>
                                 <th class="ps-3">Item Name</th>
-                                <th class="text-center">Qty</th>
+                                <th class="text-center quantity-column">Qty</th>
+                                <th class="text-end cost-column">Cost Price</th>
                                 <th class="text-end pe-3">Subtotal</th>
                             </tr>
                         </thead>
@@ -221,8 +226,15 @@
                             <tr>
                                 <td class="ps-3 fw-bold text-dark">{{ $item->product->name }}</td>
                                 <td class="text-center">
-                                    <span class="fw-bold">{{ rtrim(rtrim(\App\Support\CompactNumber::format((float) $item->qty, 2), '0'), '.') }}</span>
+                                    <span class="fw-bold">{{ \App\Support\CompactNumber::format((float) $item->qty, 2) }}</span>
                                     <span class="text-muted text-uppercase ms-1">{{ $soldUnitLabel }}</span>
+                                </td>
+                                <td class="text-end cost-column">
+                                    @if($item->unit_cost !== null)
+                                        {{ $currencySymbol }}{{ \App\Support\CompactNumber::format((float) $item->unit_cost, 2) }}
+                                    @else
+                                        <span class="text-muted">Not recorded</span>
+                                    @endif
                                 </td>
                                 <td class="text-end pe-3 fw-bold">{{ $currencySymbol }}{{ \App\Support\CompactNumber::format($item->total_price, 2) }}</td>
                             </tr>
