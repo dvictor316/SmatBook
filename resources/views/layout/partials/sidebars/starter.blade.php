@@ -46,7 +46,7 @@
         </a>
     </li>
 
-    @if(auth()->user()?->isSuperAdmin() || auth()->user()?->hasRole('administrator'))
+    @if(auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermissionTo('user_management.users.view'))
         <li class="{{ Request::routeIs('users.index') ? 'active' : '' }}">
             <a href="{{ route('users.index') }}">
                 <i class="fe fe-user-plus"></i>
@@ -55,7 +55,7 @@
         </li>
     @endif
 
-    @if(auth()->user()?->canManageRoles())
+    @if(auth()->user()?->isSuperAdmin() || (auth()->user()?->canManageRoles() && auth()->user()?->hasPermissionTo('roles.roles.view')))
         <li class="{{ Request::routeIs('roles.index') ? 'active' : '' }}">
             <a href="{{ route('roles.index') }}">
                 <i class="fe fe-shield"></i>

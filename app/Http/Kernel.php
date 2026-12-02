@@ -78,6 +78,7 @@ class Kernel extends HttpKernel
             \App\Http\Middleware\VerifyTenantSession::class,
             \App\Http\Middleware\BlockExpiredDemoUser::class,
             \App\Http\Middleware\DemoRestrictions::class,
+            \App\Http\Middleware\EnforceAssignedRoutePermissions::class,
             // Add subdomain detection for local dev routing
             // \App\Http\Middleware\SubdomainRouting::class, // Uncomment if created
         ],
@@ -110,6 +111,7 @@ class Kernel extends HttpKernel
             \App\Http\Middleware\VerifyTenantSession::class,
             // Enforce tenant and branch required for all tenant routes
             \App\Http\Middleware\RequireTenantAndBranch::class,
+            \App\Http\Middleware\EnforceAssignedRoutePermissions::class,
         ],
 
         /*
@@ -122,6 +124,7 @@ class Kernel extends HttpKernel
         'api' => [
             \Illuminate\Routing\Middleware\ThrottleRequests::class.':api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            \App\Http\Middleware\EnforceAssignedRoutePermissions::class,
         ],
     ];
 
@@ -177,6 +180,7 @@ class Kernel extends HttpKernel
         'role' => \App\Http\Middleware\CheckRole::class,
         'business.owner' => \App\Http\Middleware\EnsureBusinessOwner::class,
         'permission' => \App\Http\Middleware\CheckPermission::class,
+        'assigned.permissions' => \App\Http\Middleware\EnforceAssignedRoutePermissions::class,
 
         // Deployment Manager Verification
         'manager.verified' => \App\Http\Middleware\ManagerVerified::class,

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\CheckPlanAccess;
 use App\Http\Middleware\EnforceDeviceSessionLimit;
+use App\Http\Middleware\EnsureHotelTenant;
 use App\Http\Middleware\ForceLogoutExpiredSession;
 use App\Http\Middleware\RequireActiveBranch;
 use App\Http\Middleware\SubscriptionActive;
@@ -14,10 +15,13 @@ use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Purchase;
+use App\Models\Quotation;
 use App\Models\Role;
 use App\Models\Sale;
+use App\Models\Vendor;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Tests\TestCase;
 
 class PermissionsAndOpeningBalanceTest extends TestCase
@@ -29,7 +33,7 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware([
             CheckPlanAccess::class, EnforceDeviceSessionLimit::class, ForceLogoutExpiredSession::class,
-            RequireActiveBranch::class, SubscriptionActive::class, VerifyTenantSession::class,
+            RequireActiveBranch::class, SubscriptionActive::class, VerifyTenantSession::class, EnsureHotelTenant::class,
         ]);
     }
 
@@ -106,7 +110,59 @@ class PermissionsAndOpeningBalanceTest extends TestCase
 
         [$admin, $company] = $this->workspace('admin', null);
         $company->update(['user_id' => $admin->id, 'owner_id' => $admin->id]);
+        $this->getJson(route('purchases.index'))->assertForbidden();
+        $admin->update(['permissions_override' => ['purchases.purchases.view_all']]);
         $this->getJson(route('purchases.index'))->assertOk();
+    }
+
+    public function test_business_owner_and_staff_need_their_assigned_route_permissions(): void
+    {
+        [$owner, $company] = $this->workspace('admin', null);
+        $company->update(['user_id' => $owner->id, 'owner_id' => $owner->id]);
+        $this->getJson(route('customers.index'))->assertForbidden();
+
+        $owner->update(['permissions_override' => ['customers.customers.view_all']]);
+        $this->getJson(route('customers.index'))->assertOk();
+
+        $this->workspace('cashier', []);
+        $this->getJson(route('customers.create'))->assertForbidden();
+        $this->workspace('cashier', ['customers.customers.create']);
+        $this->getJson(route('customers.create'))->assertOk();
+    }
+
+    public function test_unannotated_expense_routes_use_the_assigned_action_permission(): void
+    {
+        $this->workspace('cashier', []);
+        $this->postJson(route('expenses.store'), [])->assertForbidden();
+
+        $this->workspace('cashier', ['finance.expenses.create']);
+        $this->postJson(route('expenses.store'), [])->assertRedirect();
+    }
+
+    public function test_hotel_and_deployment_manager_routes_enforce_catalog_permissions(): void
+    {
+        $this->workspace('cashier', []);
+        $this->getJson(route('hotel.dashboard'))->assertForbidden();
+        $this->getJson(route('deployment.crm.agents'))->assertForbidden();
+
+        $this->workspace('cashier', ['hotel.frontdesk.manage']);
+        $this->getJson(route('hotel.dashboard'))->assertOk();
+    }
+
+    public function test_super_admin_remains_the_emergency_access_exception(): void
+    {
+        $this->workspace('super_admin', []);
+        $this->getJson(route('purchases.index'))->assertOk();
+    }
+
+    public function test_role_names_do_not_grant_named_gates_without_permissions(): void
+    {
+        [$owner, $company] = $this->workspace('admin', null);
+        $company->update(['user_id' => $owner->id, 'owner_id' => $owner->id]);
+        $this->assertFalse(Gate::forUser($owner)->allows('manage_products'));
+
+        $owner->update(['permissions_override' => ['inventory.products.view']]);
+        $this->assertTrue(Gate::forUser($owner->fresh())->allows('manage_products'));
     }
 
     public function test_purchase_view_own_permission_limits_results_to_the_current_user(): void
@@ -135,6 +191,59 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->assertSame('OWN-PURCHASE-ACCESS', $purchases->first()->purchase_no);
     }
 
+    public function test_view_own_permissions_limit_customers_sales_and_vendors(): void
+    {
+        [$user, $company] = $this->workspace('cashier', [
+            'customers.customers.view_own',
+            'sales.invoices.view_own',
+            'sales.quotations.view_own',
+            'vendors.vendors.view_own',
+        ]);
+        $otherUser = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']);
+
+        $ownCustomer = Customer::create([
+            'company_id' => $company->id, 'user_id' => $user->id, 'customer_name' => 'Own Customer',
+        ]);
+        Customer::create([
+            'company_id' => $company->id, 'user_id' => $otherUser->id, 'customer_name' => 'Other Customer',
+        ]);
+        $sales = [];
+        foreach ([
+            [$user->id, 'OWN-SALE', $ownCustomer->id],
+            [$otherUser->id, 'OTHER-SALE', $ownCustomer->id],
+        ] as [$userId, $invoiceNo, $customerId]) {
+            $sales[] = Sale::create([
+                'company_id' => $company->id, 'user_id' => $userId, 'customer_id' => $customerId,
+                'invoice_no' => $invoiceNo, 'subtotal' => 100, 'total' => 100, 'balance' => 100,
+            ]);
+        }
+        Quotation::create([
+            'company_id' => $company->id, 'user_id' => $user->id, 'quotation_id' => 'OWN-QUOTE',
+        ]);
+        Quotation::create([
+            'company_id' => $company->id, 'user_id' => $otherUser->id, 'quotation_id' => 'OTHER-QUOTE',
+        ]);
+        Vendor::create([
+            'company_id' => $company->id, 'user_id' => $user->id,
+            'name' => 'Own Vendor', 'email' => 'own.vendor@example.test',
+        ]);
+        Vendor::create([
+            'company_id' => $company->id, 'user_id' => $otherUser->id,
+            'name' => 'Other Vendor', 'email' => 'other.vendor@example.test',
+        ]);
+
+        $this->get(route('customers.index'))->assertOk()
+            ->assertViewHas('customers', fn ($customers) => $customers->getCollection()->pluck('customer_name')->all() === ['Own Customer']);
+        $this->get(route('sales.index'))->assertOk()
+            ->assertViewHas('sales', fn ($sales) => $sales->getCollection()->pluck('invoice_no')->all() === ['OWN-SALE']);
+        $this->get(route('sales.invoice.show', $sales[0]->id))->assertOk();
+        $this->getJson(route('sales.invoice.show', $sales[1]->id))->assertNotFound();
+        $this->get(route('quotations'))->assertOk()
+            ->assertViewHas('quotations', fn ($quotations) => $quotations->getCollection()->pluck('quotation_id')->all() === ['OWN-QUOTE']);
+        $vendors = $this->get(route('vendors.index'))->assertOk()->viewData('vendors');
+        $this->assertSame(['Own Vendor'], $vendors->getCollection()->pluck('name')->all());
+    }
+
     public function test_revoked_purchase_permissions_hide_purchase_navigation(): void
     {
         $this->workspace('cashier', ['dashboard.overview.view']);
@@ -161,7 +270,8 @@ class PermissionsAndOpeningBalanceTest extends TestCase
 
     public function test_both_payment_delete_routes_restore_the_original_customer_opening_debt(): void
     {
-        [$user, $company] = $this->workspace('admin', null);
+        [$user, $company] = $this->workspace('admin', ['finance.payments.edit', 'reports.reports.view']);
+        $company->update(['user_id' => $user->id, 'owner_id' => $user->id]);
         foreach (['payments.report-destroy', 'payments.destroy'] as $route) {
             $customer = Customer::create(['company_id' => $company->id, 'user_id' => $user->id, 'customer_name' => 'Opening Customer', 'balance' => 3000000]);
             $sale = Sale::create([
@@ -183,7 +293,8 @@ class PermissionsAndOpeningBalanceTest extends TestCase
 
     public function test_report_recalculates_a_previously_stale_opening_balance(): void
     {
-        [$user, $company] = $this->workspace('admin', null);
+        [$user, $company] = $this->workspace('admin', ['reports.reports.view']);
+        $company->update(['user_id' => $user->id, 'owner_id' => $user->id]);
         $customer = Customer::create(['company_id' => $company->id, 'user_id' => $user->id, 'customer_name' => 'Stale Customer', 'balance' => 3000000]);
         Sale::create(['company_id' => $company->id, 'user_id' => $user->id, 'customer_id' => $customer->id,
             'invoice_no' => 'OPENING-BAL-'.$customer->id, 'total' => 5000000, 'subtotal' => 5000000,
@@ -193,8 +304,8 @@ class PermissionsAndOpeningBalanceTest extends TestCase
 
     public function test_user_edit_can_revoke_every_permission(): void
     {
-        [$admin, $company] = $this->workspace('admin', null);
-        $company->update(['user_id' => $admin->id]);
+        [$admin, $company] = $this->workspace('admin', ['user_management.users.edit']);
+        $company->update(['user_id' => $admin->id, 'owner_id' => $admin->id]);
         $staff = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier',
             'permissions_override' => ['dashboard.overview.view', 'inventory.products.add_opening_stock']]);
         $this->put(route('users.update', $staff->id), [
@@ -206,7 +317,8 @@ class PermissionsAndOpeningBalanceTest extends TestCase
 
     public function test_receipt_shows_only_mode_while_report_shows_the_bank(): void
     {
-        [$user, $company] = $this->workspace('admin', null);
+        [$user, $company] = $this->workspace('admin', ['finance.payments.view', 'reports.reports.view']);
+        $company->update(['user_id' => $user->id, 'owner_id' => $user->id]);
         $account = Account::create(['company_id' => $company->id, 'name' => 'Selected Bank Plc', 'code' => 'BANK-TEST', 'type' => 'Asset', 'is_active' => true]);
         $sale = Sale::create(['company_id' => $company->id, 'user_id' => $user->id, 'invoice_no' => 'TEST-BANK',
             'subtotal' => 200, 'total' => 200, 'paid' => 200, 'amount_paid' => 200, 'balance' => 0,

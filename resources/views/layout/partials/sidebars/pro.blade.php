@@ -13,8 +13,7 @@
         if (!$user) {
             return false;
         }
-        if ($user->isSuperAdmin()
-            || ($user->permissions_override === null && ($user->hasRole('administrator') || $user->hasRole('admin')))) {
+        if ($user->isSuperAdmin()) {
             return true;
         }
 

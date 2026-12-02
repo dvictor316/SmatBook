@@ -17,8 +17,7 @@ class CheckPermission
 
         $user = Auth::user();
 
-        if ((method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin())
-            || ($user->permissions_override === null && method_exists($user, 'hasRole') && ($user->hasRole('administrator') || $user->hasRole('admin')))) {
+        if (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
             return $next($request);
         }
 

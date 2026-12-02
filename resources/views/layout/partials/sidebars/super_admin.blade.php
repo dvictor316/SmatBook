@@ -904,8 +904,8 @@
                 @php
                     $planNameForTax = strtolower((string) (optional($user->company)->plan ?? 'basic'));
                     $canViewTaxation = $isSidebarSuperAdmin
-                        || $user?->email === 'donvictorlive@gmail.com'
-                        || in_array($planNameForTax, ['enterprise'], true);
+                        || ($user?->hasPermissionTo('tax.filings.view')
+                            && in_array($planNameForTax, ['enterprise'], true));
                 @endphp
                 @if($canViewTaxation)
 
@@ -1018,16 +1018,18 @@
                 </li>
 
                 <li class="menu-title"><span>Settings &amp; Control</span></li>
-                @if(Route::has('users.index'))
+                @if(Route::has('users.index') && ($isSidebarSuperAdmin || $user?->hasPermissionTo('user_management.users.view')))
                     <li><a href="{{ route('users.index') }}"><i class="fas fa-user-gear"></i><span>Users</span></a></li>
                 @endif
+                @if($isSidebarSuperAdmin || $user?->hasPermissionTo('branches.branches.view'))
                 <li class="{{ request()->routeIs('branches.index') ? 'active' : '' }}">
                     <a href="{{ route('branches.index') }}" class="{{ request()->routeIs('branches.index') ? 'active' : '' }}">
                         <i class="fas fa-code-branch"></i><span>Branches</span>
                     </a>
                 </li>
+                @endif
 
-@if(auth()->user()?->canManageRoles())
+@if($isSidebarSuperAdmin || (auth()->user()?->canManageRoles() && auth()->user()?->hasPermissionTo('roles.roles.view')))
                 <li><a href="{{ route('roles.index') }}"><i class="fas fa-shield-halved"></i><span>Roles & Permission</span></a></li>
 @endif
 
@@ -1035,7 +1037,9 @@
                     <li><a href="{{ route('profile') }}"><i class="fas fa-id-badge"></i><span>Profile</span></a></li>
                 @endif
 
-                <li><a href="{{ route('settings.index') }}"><i class="fas fa-gear"></i><span>Settings</span></a></li>
+                @if($isSidebarSuperAdmin || $user?->hasPermissionTo('settings.settings.view'))
+                    <li><a href="{{ route('settings.index') }}"><i class="fas fa-gear"></i><span>Settings</span></a></li>
+                @endif
 
             </ul>
         </div>

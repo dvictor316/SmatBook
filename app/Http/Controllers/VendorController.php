@@ -36,7 +36,16 @@ class VendorController extends Controller
             $query->where("{$table}.user_id", $userId);
         }
 
-        if ($branchId !== '' || $branchName !== '') {
+        $user = auth()->user();
+        if ($table === 'vendors' && $user && !$user->hasPermissionTo('vendors.vendors.view_all')
+            && !$user->hasPermissionTo('vendors.vendors.view')
+            && $user->hasPermissionTo('vendors.vendors.view_own')) {
+            abort_unless(Schema::hasColumn('vendors', 'user_id'), 403);
+            $query->where('vendors.user_id', $user->id);
+        }
+
+        if (strtolower(trim((string) session('active_branch_scope', ''))) !== 'all'
+            && ($branchId !== '' || $branchName !== '')) {
             $query->where(function ($sub) use ($table, $branchId, $branchName) {
                 if ($branchId !== '' && Schema::hasColumn($table, 'branch_id')) {
                     $sub->where("{$table}.branch_id", $branchId);

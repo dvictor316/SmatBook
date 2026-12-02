@@ -468,7 +468,7 @@ class SaleController extends Controller
         $userId = (int) (auth()->id() ?? 0);
 
         if ($companyId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'company_id')) {
-            return $query->where(function ($sub) use ($table, $companyId, $userId) {
+            $query->where(function ($sub) use ($table, $companyId, $userId) {
                 $sub->where("{$table}.company_id", $companyId);
 
                 if ($userId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'user_id')) {
@@ -478,10 +478,16 @@ class SaleController extends Controller
                     });
                 }
             });
+        } elseif ($userId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'user_id')) {
+            $query->where("{$table}.user_id", $userId);
         }
 
-        if ($userId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'user_id')) {
-            return $query->where("{$table}.user_id", $userId);
+        $user = auth()->user();
+        if ($table === 'sales' && $user && !$user->hasPermissionTo('sales.invoices.view_all')
+            && !$user->hasPermissionTo('sales.invoices.view')
+            && $user->hasPermissionTo('sales.invoices.view_own')) {
+            abort_unless(app(SchemaColumnCache::class)->hasColumn('sales', 'user_id'), 403);
+            $query->where('sales.user_id', $user->id);
         }
 
         return $query;
@@ -2026,11 +2032,19 @@ public function store(Request $request)
         $sourceQuotation = null;
 
         if ($sourceType === 'quotation' && $sourceId > 0) {
+            $viewOwnQuotations = auth()->user()?->hasPermissionTo('sales.quotations.view_own')
+                && !auth()->user()?->hasPermissionTo('sales.quotations.view_all')
+                && !auth()->user()?->hasPermissionTo('sales.quotations.view');
+            if ($viewOwnQuotations) {
+                abort_unless(app(SchemaColumnCache::class)->hasColumn('quotations', 'user_id'), 403);
+            }
+
             $sourceQuotation = Quotation::query()
                 ->whereKey($sourceId)
                 ->when(app(SchemaColumnCache::class)->hasColumn('quotations', 'company_id') && (session('current_tenant_id') ?? auth()->user()?->company_id), function ($query) {
                     $query->where('company_id', session('current_tenant_id') ?? auth()->user()?->company_id);
                 })
+                ->when($viewOwnQuotations, fn ($query) => $query->where('quotations.user_id', auth()->id()))
                 ->lockForUpdate()
                 ->first();
 
@@ -2598,7 +2612,8 @@ $sale = Sale::create([
 
     public function showInvoice($id)
     {
-        $sale = Sale::with(['items.product', 'customer'])->findOrFail($id);
+        $sale = $this->findScopedSale($id, ['items.product', 'customer']);
+        abort_if(!$sale, 404);
         $company = Company::find($sale->company_id)
             ?? auth()->user()?->company
             ?? new Company();
@@ -3178,7 +3193,7 @@ public function create()
 
         $selectedSale = null;
         if ($request->filled('sale_id')) {
-            $selectedSale = Sale::with('items.product')->find((int) $request->sale_id);
+            $selectedSale = $this->findScopedSale((int) $request->sale_id, ['items.product']);
         }
 
         return view('pos.return', compact('sales', 'selectedSale'));

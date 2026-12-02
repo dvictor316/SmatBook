@@ -14,25 +14,36 @@ class AuthServiceProvider extends ServiceProvider
     public function boot()
     {
         $this->registerPolicies();
+        $hasAnyPermission = static function ($user, array $permissions): bool {
+            if ($user->isSuperAdmin()) {
+                return true;
+            }
 
-        // SUPER ADMIN - Full Access
-        Gate::define('view_financial_metrics', function ($user) {
-            return $user->isSuperAdmin() || $user->hasRole('administrator') || $user->hasRole('accountant');
+            foreach ($permissions as $permission) {
+                if ($user->hasPermissionTo($permission)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        Gate::define('view_financial_metrics', function ($user) use ($hasAnyPermission) {
+            return $hasAnyPermission($user, ['reports.reports.view', 'finance.accounts.view', 'finance.payments.view']);
         });
 
-        Gate::define('view_sales_metrics', function ($user) {
-            return $user->isSuperAdmin() || $user->hasRole('administrator') || $user->hasRole('store_manager');
+        Gate::define('view_sales_metrics', function ($user) use ($hasAnyPermission) {
+            return $hasAnyPermission($user, [
+                'sales.invoices.view_all', 'sales.invoices.view_own', 'sales.invoices.view', 'sales.pos.view',
+            ]);
         });
 
-        Gate::define('view_inventory_metrics', function ($user) {
-            return $user->isSuperAdmin() || $user->hasRole('administrator') || $user->hasRole('store_manager');
+        Gate::define('view_inventory_metrics', function ($user) use ($hasAnyPermission) {
+            return $hasAnyPermission($user, ['inventory.products.view', 'inventory.stock.view']);
         });
 
-        Gate::define('view_company_metrics', function ($user) {
-            return $user->isSuperAdmin()
-                || $user->hasRole('administrator')
-                || $user->hasRole('state_manager')
-                || $user->hasRole('deployment_manager');
+        Gate::define('view_company_metrics', function ($user) use ($hasAnyPermission) {
+            return $hasAnyPermission($user, ['reports.reports.view']);
         });
 
         // ROLE-BASED GATES
@@ -63,23 +74,28 @@ class AuthServiceProvider extends ServiceProvider
         });
 
         // COMBINED PERMISSIONS
-        Gate::define('manage_users', function ($user) {
-            return $user->isSuperAdmin() || $user->hasRole('administrator');
+        Gate::define('manage_users', function ($user) use ($hasAnyPermission) {
+            return $hasAnyPermission($user, [
+                'user_management.users.view', 'user_management.users.create',
+                'user_management.users.edit', 'user_management.users.delete',
+            ]);
         });
 
-        Gate::define('manage_invoices', function ($user) {
-            return $user->isSuperAdmin()
-                || $user->hasRole('administrator')
-                || $user->hasRole('accountant')
-                || $user->hasRole('cashier');
+        Gate::define('manage_invoices', function ($user) use ($hasAnyPermission) {
+            return $hasAnyPermission($user, [
+                'sales.invoices.view_all', 'sales.invoices.view_own', 'sales.invoices.view',
+                'sales.invoices.create', 'sales.invoices.edit',
+            ]);
         });
 
-        Gate::define('manage_products', function ($user) {
-            return $user->isSuperAdmin() || $user->hasRole('administrator') || $user->hasRole('store_manager');
+        Gate::define('manage_products', function ($user) use ($hasAnyPermission) {
+            return $hasAnyPermission($user, [
+                'inventory.products.view', 'inventory.products.create', 'inventory.products.edit',
+            ]);
         });
 
-        Gate::define('manage_reports', function ($user) {
-            return $user->isSuperAdmin() || $user->hasRole('administrator') || $user->hasRole('accountant');
+        Gate::define('manage_reports', function ($user) use ($hasAnyPermission) {
+            return $hasAnyPermission($user, ['reports.reports.view']);
         });
     }
 }

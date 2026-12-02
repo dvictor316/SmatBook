@@ -90,20 +90,62 @@ class HomeController extends Controller
         $branchName = trim((string) session('active_branch_name', ''));
 
         if ($companyId > 0 && Schema::hasColumn('quotations', 'company_id')) {
-            $query->where('company_id', $companyId)
-                ->orWhere(function ($sub) use ($userId) {
-                    $sub->whereNull('company_id')
-                        ->where('user_id', $userId);
+            $query->where(function ($tenant) use ($companyId, $userId) {
+                $tenant->where('quotations.company_id', $companyId)
+                    ->orWhere(function ($legacy) use ($userId) {
+                        $legacy->whereNull('quotations.company_id')
+                            ->where('quotations.user_id', $userId);
+                    });
                 });
+        } elseif ($companyId > 0 && Schema::hasTable('customers')) {
+            $query->whereHas('customer', function ($sub) use ($companyId) {
+                if (Schema::hasColumn('customers', 'company_id')) {
+                    $sub->where('customers.company_id', $companyId);
+                }
+            });
         }
 
-        if ($branchId !== '' || $branchName !== '') {
-            $query->where(function ($sub) use ($branchId, $branchName) {
-                if ($branchId !== '' && Schema::hasColumn('quotations', 'branch_id')) {
-                    $sub->where('branch_id', $branchId);
+        $user = Auth::user();
+        if ($user && Schema::hasColumn('quotations', 'user_id')
+            && !$user->hasPermissionTo('sales.quotations.view_all')
+            && !$user->hasPermissionTo('sales.quotations.view')
+            && $user->hasPermissionTo('sales.quotations.view_own')) {
+            $query->where('quotations.user_id', $user->id);
+        }
+
+        $hasQuotationBranch = ($branchId !== '' && Schema::hasColumn('quotations', 'branch_id'))
+            || ($branchName !== '' && Schema::hasColumn('quotations', 'branch_name'));
+        $hasCustomerBranch = Schema::hasTable('customers')
+            && (($branchId !== '' && Schema::hasColumn('customers', 'branch_id'))
+                || ($branchName !== '' && Schema::hasColumn('customers', 'branch_name')));
+        if (($branchId !== '' || $branchName !== '') && ($hasQuotationBranch || $hasCustomerBranch)) {
+            $query->where(function ($branches) use ($branchId, $branchName, $hasQuotationBranch, $hasCustomerBranch) {
+                if ($hasQuotationBranch) {
+                    $branches->where(function ($sub) use ($branchId, $branchName) {
+                    if ($branchId !== '' && Schema::hasColumn('quotations', 'branch_id')) {
+                        $sub->where('quotations.branch_id', $branchId);
+                    }
+                    if ($branchName !== '' && Schema::hasColumn('quotations', 'branch_name')) {
+                        $method = ($branchId !== '' && Schema::hasColumn('quotations', 'branch_id')) ? 'orWhere' : 'where';
+                        $sub->{$method}('quotations.branch_name', $branchName);
+                    }
+                    });
                 }
-                if ($branchName !== '' && Schema::hasColumn('quotations', 'branch_name')) {
-                    $sub->orWhere('branch_name', $branchName);
+                if ($hasCustomerBranch) {
+                    $customerBranchFilter = function ($sub) use ($branchId, $branchName) {
+                        if ($branchId !== '' && Schema::hasColumn('customers', 'branch_id')) {
+                            $sub->where('customers.branch_id', $branchId);
+                        }
+                        if ($branchName !== '' && Schema::hasColumn('customers', 'branch_name')) {
+                            $method = ($branchId !== '' && Schema::hasColumn('customers', 'branch_id')) ? 'orWhere' : 'where';
+                            $sub->{$method}('customers.branch_name', $branchName);
+                        }
+                    };
+                    if ($hasQuotationBranch) {
+                        $branches->orWhereHas('customer', $customerBranchFilter);
+                    } else {
+                        $branches->whereHas('customer', $customerBranchFilter);
+                    }
                 }
             });
         }
@@ -926,44 +968,7 @@ class HomeController extends Controller
     {
         $quotations = new LengthAwarePaginator([], 0, \App\Support\PageSize::resolve());
         if (Schema::hasTable('quotations')) {
-            $query = Quotation::with('customer')->latest();
-            $companyId = (int) (session('current_tenant_id') ?? Auth::user()?->company_id ?? 0);
-            $userId = (int) (Auth::id() ?? 0);
-            $branchId = trim((string) session('active_branch_id', ''));
-            $branchName = trim((string) session('active_branch_name', ''));
-
-            if ($companyId > 0 && Schema::hasColumn('quotations', 'company_id')) {
-                $query->where('company_id', $companyId)
-                    ->orWhere(function ($sub) use ($userId) {
-                        $sub->whereNull('company_id')
-                            ->where('user_id', $userId);
-                    });
-            } elseif ($companyId > 0 && Schema::hasTable('customers')) {
-                $query->whereHas('customer', function ($sub) use ($companyId) {
-                    if (Schema::hasColumn('customers', 'company_id')) {
-                        $sub->where('company_id', $companyId);
-                    }
-                });
-            }
-
-            if ($branchId !== '' || $branchName !== '') {
-                $query->where(function ($sub) use ($branchId, $branchName) {
-                    if ($branchId !== '' && Schema::hasColumn('quotations', 'branch_id')) {
-                        $sub->where('branch_id', $branchId);
-                    }
-                    if ($branchName !== '' && Schema::hasColumn('quotations', 'branch_name')) {
-                        $sub->orWhere('branch_name', $branchName);
-                    }
-                })->orWhereHas('customer', function ($sub) use ($branchId, $branchName) {
-                    if ($branchId !== '' && Schema::hasColumn('customers', 'branch_id')) {
-                        $sub->where('branch_id', $branchId);
-                    }
-                    if ($branchName !== '' && Schema::hasColumn('customers', 'branch_name')) {
-                        $sub->orWhere('branch_name', $branchName);
-                    }
-                });
-            }
-
+            $query = $this->quotationQuery()->latest();
             if (Schema::hasColumn('quotations', 'converted_to_type')) {
                 $query->whereNull('converted_to_type');
             } else {
@@ -988,11 +993,19 @@ class HomeController extends Controller
             $branchName = trim((string) session('active_branch_name', ''));
 
             if ($companyId > 0 && Schema::hasColumn('customers', 'company_id')) {
-                $customersQuery->where('company_id', $companyId)
-                    ->orWhere(function ($sub) use ($userId) {
-                        $sub->whereNull('company_id')
-                            ->where('user_id', $userId);
+                $customersQuery->where(function ($tenant) use ($companyId, $userId) {
+                    $tenant->where('customers.company_id', $companyId)
+                        ->orWhere(function ($legacy) use ($userId) {
+                            $legacy->whereNull('customers.company_id')
+                                ->where('customers.user_id', $userId);
+                        });
                     });
+            }
+            if (Auth::user()?->hasPermissionTo('customers.customers.view_own')
+                && !Auth::user()?->hasPermissionTo('customers.customers.view_all')
+                && !Auth::user()?->hasPermissionTo('customers.customers.view')
+                && Schema::hasColumn('customers', 'user_id')) {
+                $customersQuery->where('customers.user_id', Auth::id());
             }
             if ($branchId !== '' || $branchName !== '') {
                 $customersQuery->where(function ($sub) use ($branchId, $branchName) {

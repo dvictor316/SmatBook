@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\Role;
 use App\Models\Permission;
 use App\Support\RoleNames;
+use App\Support\PermissionCatalog;
 use App\Support\DefaultRolePermissions;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -331,80 +332,7 @@ class RoleController extends Controller
 
     private function permissionMatrix(): array
     {
-        return [
-            'dashboard'      => ['overview'  => ['view']],
-            'user_management'=> ['users'     => ['view', 'create', 'edit', 'delete']],
-            'roles'          => ['roles'     => ['view', 'create', 'edit', 'delete']],
-            'customers' => [
-                'customers' => [
-                    // legacy generic
-                    'view',
-                    // granular view scope
-                    'view_all', 'view_own',
-                    // no-sell filters
-                    'view_no_sell_1month', 'view_no_sell_3months',
-                    'view_no_sell_6months', 'view_no_sell_1year',
-                    'view_irrespective',
-                    'create', 'edit', 'delete',
-                ],
-            ],
-            'vendors' => [
-                'vendors' => ['view', 'view_all', 'view_own', 'create', 'edit', 'delete'],
-            ],
-            'inventory' => [
-                'products'   => ['view', 'create', 'edit', 'delete', 'add_opening_stock', 'view_purchase_price'],
-                'categories' => ['view', 'create', 'edit', 'delete'],
-                'stock'      => ['view', 'edit'],
-            ],
-            'sales' => [
-                'invoices'   => ['view', 'view_all', 'view_own', 'create', 'edit', 'delete'],
-                'pos'        => ['view', 'create'],
-                'quotations' => ['view', 'view_all', 'view_own', 'create', 'edit', 'delete'],
-            ],
-            'purchases' => [
-                'purchases' => [
-                    'view', 'view_all', 'view_own',
-                    'create', 'edit', 'delete',
-                    'add_payment', 'edit_payment', 'delete_payment',
-                ],
-            ],
-            'finance' => [
-                'expenses' => ['view', 'create', 'edit', 'delete'],
-                'payments' => ['view', 'create', 'edit'],
-                'accounts' => ['view', 'create', 'edit'],
-            ],
-            'reports'    => ['reports'  => ['view']],
-            'payroll'    => ['payroll'  => ['view', 'create', 'edit']],
-            'tax'              => ['filings'              => ['view', 'create', 'edit']],
-            'settings'         => ['settings'             => ['view', 'edit']],
-            'projects'         => ['projects'             => ['view', 'create', 'edit', 'delete']],
-            'deployment'       => ['managers'             => ['view', 'create', 'edit']],
-            // ── new full-sidebar modules ─────────────────────────────────────
-            'recurring_invoices' => ['recurring_invoices' => ['view', 'create', 'edit', 'delete']],
-            'estimates'        => ['estimates'            => ['view', 'create', 'edit', 'delete']],
-            'purchase_orders'  => ['purchase_orders'      => ['view', 'create', 'edit', 'delete']],
-            'applications'     => [
-                'chat'         => ['view'],
-                'calendar'     => ['view'],
-                'messages'     => ['view'],
-            ],
-            'recurring_transactions' => ['recurring_transactions' => ['view', 'create', 'edit', 'delete']],
-            'approval_queue'   => ['approval_queue'       => ['view', 'edit']],
-            'expense_claims'   => ['expense_claims'       => ['view', 'create', 'edit', 'delete']],
-            'collections_hub'  => ['collections_hub'      => ['view', 'create', 'edit']],
-            'follow_ups'       => ['follow_ups'           => ['view', 'create', 'edit', 'delete']],
-            'fixed_assets'     => ['fixed_assets'         => ['view', 'create', 'edit', 'delete']],
-            'budgets'          => ['budgets'              => ['view', 'create', 'edit', 'delete']],
-            'branches'         => ['branches'             => ['view', 'create', 'edit', 'delete']],
-            'accounting'       => [
-                'chart_of_accounts'  => ['view', 'create', 'edit', 'delete'],
-                'bank_reconciliation'=> ['view', 'edit'],
-                'manual_journal'     => ['view', 'create', 'edit', 'delete'],
-            ],
-            'activity_log'     => ['activity_log'         => ['view']],
-            'period_close'     => ['period_close'         => ['view', 'execute']],
-            'payment_summary'  => ['payment_summary'      => ['view']],
-        ];
+        return PermissionCatalog::matrix();
     }
 
     private function permissionName(string $module, string $subModule, string $action): string

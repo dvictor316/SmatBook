@@ -278,7 +278,9 @@ class CustomRoleIntegrityTest extends TestCase
 
     public function test_invalid_old_role_input_never_defaults_to_account_officer(): void
     {
-        [$company] = $this->workspace();
+        [$company, $admin] = $this->workspace();
+        $company->update(['owner_id' => $admin->id]);
+        $admin->update(['permissions_override' => ['user_management.users.edit']]);
         $this->withMiddleware()->withoutMiddleware([
             \App\Http\Middleware\CheckPlanAccess::class,
             \App\Http\Middleware\SubscriptionActive::class,

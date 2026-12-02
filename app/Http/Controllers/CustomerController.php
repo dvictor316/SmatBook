@@ -36,6 +36,14 @@ class CustomerController extends Controller
             $query->where('user_id', $userId);
         }
 
+        $user = auth()->user();
+        if ($user && !$user->hasPermissionTo('customers.customers.view_all')
+            && !$user->hasPermissionTo('customers.customers.view')
+            && $user->hasPermissionTo('customers.customers.view_own')) {
+            abort_unless(Schema::hasColumn('customers', 'user_id'), 403);
+            $query->where('customers.user_id', $user->id);
+        }
+
         if (auth()->user()?->isDemoUser()) {
             $previewCustomerId = (int) session('demo_customer_preview_id', 0);
             if ($previewCustomerId > 0) {
@@ -241,6 +249,13 @@ class CustomerController extends Controller
             });
         } elseif ($userId > 0 && Schema::hasColumn('invoices', 'user_id')) {
             $invoicesQuery->where('user_id', $userId);
+        }
+        $user = auth()->user();
+        if ($user && !$user->hasPermissionTo('sales.invoices.view_all')
+            && !$user->hasPermissionTo('sales.invoices.view')
+            && $user->hasPermissionTo('sales.invoices.view_own')) {
+            abort_unless(Schema::hasColumn('invoices', 'user_id'), 403);
+            $invoicesQuery->where('invoices.user_id', $user->id);
         }
         $invoices = $invoicesQuery->get();
         $customer->setRelation('invoices', $invoices);
@@ -646,6 +661,14 @@ class CustomerController extends Controller
             });
         } elseif ($userId > 0 && Schema::hasColumn('sales', 'user_id')) {
             $query->where('user_id', $userId);
+        }
+
+        $user = auth()->user();
+        if ($user && !$user->hasPermissionTo('sales.invoices.view_all')
+            && !$user->hasPermissionTo('sales.invoices.view')
+            && $user->hasPermissionTo('sales.invoices.view_own')) {
+            abort_unless(Schema::hasColumn('sales', 'user_id'), 403);
+            $query->where('sales.user_id', $user->id);
         }
 
         if (auth()->user()?->isDemoUser()) {

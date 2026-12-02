@@ -477,6 +477,14 @@ class InvoiceController extends Controller
             $query->where("{$table}.user_id", $userId);
         }
 
+        $user = auth()->user();
+        if ($table === 'sales' && $user && !$user->hasPermissionTo('sales.invoices.view_all')
+            && !$user->hasPermissionTo('sales.invoices.view')
+            && $user->hasPermissionTo('sales.invoices.view_own')) {
+            abort_unless(Schema::hasColumn('sales', 'user_id'), 403);
+            $query->where('sales.user_id', $user->id);
+        }
+
         return $query;
     }
 
