@@ -18,18 +18,19 @@
 @endphp
 
 <style>
-    .estimate-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; }
+    .estimate-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
     .estimate-panel { background: #fff; border: 1px solid #e5edf7; border-radius: 12px; box-shadow: 0 10px 26px rgba(15, 23, 42, .05); overflow: hidden; }
     .estimate-panel-head { padding: 16px 18px; border-bottom: 1px solid #edf2f7; background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%); }
     .estimate-panel-body { padding: 18px; }
     .estimate-items-table th { font-size: 12px; color: #475569; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
-    .estimate-items-table td { min-width: 130px; vertical-align: middle; }
-    .estimate-items-table td.product-cell { min-width: 240px; }
+    .estimate-items-table td { min-width: 88px; vertical-align: middle; }
+    .estimate-items-table td.product-cell { min-width: 210px; }
+    .estimate-items-table td:nth-child(2) { min-width: 145px; }
     .estimate-items-table td.amount-cell { min-width: 110px; }
-    .estimate-total-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eef2f7; }
-    .estimate-total-row.total { border-bottom: 0; font-size: 18px; font-weight: 800; color: #0f172a; }
+    .estimate-totals { padding: 16px; background: #f8fafc; border: 1px solid #e5edf7; border-radius: 10px; }
+    .estimate-total-item { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; background: #fff; border: 1px solid #e5edf7; border-radius: 8px; }
+    .estimate-total-item.total { background: #eef6ff; border-color: #bfdbfe; color: #0f172a; font-size: 17px; font-weight: 800; }
     .price-list-note { background: #eef8ff; color: #075985; border: 1px solid #bae6fd; border-radius: 10px; padding: 10px 12px; font-size: 12px; }
-    @media (max-width: 1100px) { .estimate-workspace { grid-template-columns: 1fr; } }
 </style>
 
 <form action="{{ $action }}" method="POST">
@@ -169,6 +170,27 @@
                 <input type="hidden" name="discount" id="estimate-discount-input" value="{{ old('discount', $estimate->discount ?? 0) }}">
                 <input type="hidden" name="total_amount" id="estimate-total-input" value="{{ old('total_amount', $estimate->total_amount ?? 0) }}">
 
+                <section class="estimate-totals mt-4" aria-labelledby="estimate-totals-heading">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <h6 id="estimate-totals-heading" class="mb-0">Estimate Totals</h6>
+                        <span class="text-muted small">Calculated from the item rows.</span>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-12 col-sm-6 col-lg-3">
+                            <div class="estimate-total-item"><span class="text-muted">Subtotal</span><strong>{{ $currencySymbol }}<span id="estimate-subtotal-display">0.00</span></strong></div>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-3">
+                            <div class="estimate-total-item"><span class="text-muted">Discount</span><strong>-{{ $currencySymbol }}<span id="estimate-discount-display">0.00</span></strong></div>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-3">
+                            <div class="estimate-total-item"><span class="text-muted">Tax</span><strong>{{ $currencySymbol }}<span id="estimate-tax-display">0.00</span></strong></div>
+                        </div>
+                        <div class="col-12 col-sm-6 col-lg-3">
+                            <div class="estimate-total-item total"><span>Total</span><span>{{ $currencySymbol }}<span id="estimate-total-display">0.00</span></span></div>
+                        </div>
+                    </div>
+                </section>
+
                 <div class="mt-4">
                     <label class="form-label">Notes</label>
                     <textarea name="notes" rows="3" class="form-control" placeholder="Add terms or internal notes...">{{ old('notes', $estimate->notes ?? '') }}</textarea>
@@ -182,19 +204,6 @@
                 </button>
             </div>
         </div>
-
-        <aside class="estimate-panel">
-            <div class="estimate-panel-head">
-                <h6 class="mb-1">Estimate Totals</h6>
-                <div class="text-muted small">Calculated from the item rows.</div>
-            </div>
-            <div class="estimate-panel-body">
-                <div class="estimate-total-row"><span class="text-muted">Subtotal</span><strong><span>{{ $currencySymbol }}</span><span id="estimate-subtotal-display">0.00</span></strong></div>
-                <div class="estimate-total-row"><span class="text-muted">Discount</span><strong>-<span>{{ $currencySymbol }}</span><span id="estimate-discount-display">0.00</span></strong></div>
-                <div class="estimate-total-row"><span class="text-muted">Tax</span><strong><span>{{ $currencySymbol }}</span><span id="estimate-tax-display">0.00</span></strong></div>
-                <div class="estimate-total-row total"><span>Total</span><span>{{ $currencySymbol }}<span id="estimate-total-display">0.00</span></span></div>
-            </div>
-        </aside>
     </div>
 </form>
 

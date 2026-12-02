@@ -39,7 +39,9 @@ class EstimateWorkflowTest extends TestCase
             ->assertSee('id="estimate-customer" class="form-select estimate-searchable-select"', false)
             ->assertSee('data-placeholder="Search customers"', false)
             ->assertSee('class="form-select estimate-product estimate-searchable-select"', false)
-            ->assertSee('data-placeholder="Search products"', false);
+            ->assertSee('data-placeholder="Search products"', false)
+            ->assertSee('class="estimate-totals mt-4"', false)
+            ->assertDontSee('<aside class="estimate-panel">', false);
     }
 
     public function test_accepted_estimate_preserves_whole_and_fractional_rates_until_invoice_is_saved(): void
