@@ -4401,6 +4401,28 @@ body.pos-terminal-workspace #pos-sell-screen .btn-add-cart {
 }
 
 /* Filtering must win over responsive card display rules at every screen size. */
+/* Keep each category's colour on tap, hover and selection. The gold line marks selection. */
+body.pos-terminal-workspace #pos-sell-screen .category-pill:nth-child(6n + 1) { background: #244f8c !important; border-color: #1d4173 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:nth-child(6n + 2) { background: #2f7959 !important; border-color: #256247 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:nth-child(6n + 3) { background: #9a6819 !important; border-color: #7e5413 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:nth-child(6n + 4) { background: #3c6eaa !important; border-color: #30598a !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:nth-child(6n + 5) { background: #72519b !important; border-color: #5d417e !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:nth-child(6n + 6) { background: #9a4a50 !important; border-color: #7c3b40 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill:nth-child(6n + 7) { background: #287d81 !important; border-color: #216568 !important; }
+body.pos-terminal-workspace #pos-sell-screen .category-pill,
+body.pos-terminal-workspace #pos-sell-screen .category-pill:hover,
+body.pos-terminal-workspace #pos-sell-screen .category-pill:focus,
+body.pos-terminal-workspace #pos-sell-screen .category-pill:active,
+body.pos-terminal-workspace #pos-sell-screen .category-pill.active {
+    color: #fff !important;
+    opacity: 1 !important;
+    filter: none !important;
+    transition: none !important;
+}
+body.pos-terminal-workspace #pos-sell-screen .category-pill.active {
+    box-shadow: inset 0 -4px 0 #f2c65d !important;
+}
+
 body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid .product-card[hidden] {
     display: none !important;
 }
