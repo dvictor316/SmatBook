@@ -5,27 +5,6 @@
 
 @push('styles')
 <style>
-    /* ── Tabs ── */
-    .prokip-tabs {
-        display: flex;
-        gap: 0;
-        border-bottom: 2px solid #e8eaf0;
-        margin-bottom: 28px;
-    }
-    .prokip-tab {
-        padding: 12px 24px;
-        font-weight: 600;
-        font-size: 0.92rem;
-        color: #7a869a;
-        cursor: pointer;
-        border-bottom: 3px solid transparent;
-        margin-bottom: -2px;
-        text-decoration: none;
-        transition: color 0.15s, border-color 0.15s;
-    }
-    .prokip-tab:hover { color: #1a2236; }
-    .prokip-tab.active { color: #1a2236; border-bottom-color: #d4a017; }
-
     /* ── Page Header ── */
     .users-page-title { font-size: 1.6rem; font-weight: 700; color: #1a2236; margin-bottom: 2px; }
     .users-page-sub { font-size: 0.88rem; color: #7a869a; }
@@ -178,7 +157,7 @@
     .user-category { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #cad6e8; border-radius: 8px; color: #173a70; font-weight: 700; text-decoration: none; background: #f6f9ff; }
     .user-category:hover, .user-category.active { background: #173e79; color: #fff; border-color: #173e79; }
     .user-category-count { font-size: .75rem; padding: 1px 6px; border-radius: 12px; background: rgba(128,150,180,.2); }
-    @media (max-width: 575px) { .prokip-tabs { overflow-x: auto; } .prokip-tab { white-space: nowrap; } .user-categories { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; } .user-category { white-space: nowrap; } }
+    @media (max-width: 575px) { .user-categories { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; } .user-category { white-space: nowrap; } }
 </style>
 @endpush
 
@@ -194,14 +173,6 @@
 
 <div class="page-wrapper">
     <div class="content container-fluid">
-
-        <div class="prokip-tabs">
-            <a href="#" class="prokip-tab active">Users</a>
-@if(auth()->user()?->canManageRoles())
-            <a href="{{ route('roles.index') }}" class="prokip-tab">Roles</a>
-@endif
-            <a href="#" class="prokip-tab">Sales Commission Agent</a>
-        </div>
 
         <div class="d-flex align-items-start justify-content-between mb-4 flex-wrap gap-3">
             <div>
