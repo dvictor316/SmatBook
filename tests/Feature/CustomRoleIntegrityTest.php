@@ -71,7 +71,24 @@ class CustomRoleIntegrityTest extends TestCase
         $this->assertSame($custom->id, $staff->role_id);
         $this->assertSame('front_counter_supervisor', $staff->role);
         $this->assertSame('Front Counter Supervisor', $staff->role_display_name);
-        $this->get(route('users.index'))->assertOk()->assertSee('Front Counter Supervisor');
+        $this->get(route('users.index', ['category' => 'front_counter_supervisor']))->assertOk()->assertSee('Front Counter Supervisor');
+    }
+
+    public function test_user_list_categories_and_search_are_scoped_to_the_business(): void
+    {
+        [$company] = $this->workspace();
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Cashier']);
+        User::factory()->create(['company_id' => $company->id, 'role_id' => $role->id, 'role' => 'user', 'name' => 'Local Cashier']);
+        User::factory()->create(['company_id' => $company->id, 'role' => 'agent', 'name' => 'Local Agent']);
+        $other = Company::create(['name' => 'Other Business']);
+        User::factory()->create(['company_id' => $other->id, 'role' => 'cashier', 'name' => 'Foreign Cashier']);
+
+        $this->get(route('users.index', ['category' => 'cashier']))->assertOk()
+            ->assertSee('Local Cashier')->assertDontSee('Local Agent')->assertDontSee('Foreign Cashier');
+        $this->get(route('users.index', ['category' => 'agent', 'search' => 'Local Agent']))->assertOk()
+            ->assertSee('Local Agent')->assertDontSee('Local Cashier')->assertDontSee('Foreign Cashier');
+        $this->get(route('users.index', ['category' => 'all', 'search' => 'Foreign Cashier']))->assertOk()
+            ->assertSee('No users found.');
     }
 
     public function test_creating_staff_with_a_custom_role_keeps_the_exact_role_assignment(): void

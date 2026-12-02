@@ -174,6 +174,11 @@
     }
     .table-toolbar .show-entries { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; color: #555; }
     .table-toolbar .search-box input { border-radius: 8px; border: 1px solid #d0d5e0; padding: 7px 14px; font-size: 0.88rem; }
+    .user-categories { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+    .user-category { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #cad6e8; border-radius: 8px; color: #173a70; font-weight: 700; text-decoration: none; background: #f6f9ff; }
+    .user-category:hover, .user-category.active { background: #173e79; color: #fff; border-color: #173e79; }
+    .user-category-count { font-size: .75rem; padding: 1px 6px; border-radius: 12px; background: rgba(128,150,180,.2); }
+    @media (max-width: 575px) { .prokip-tabs { overflow-x: auto; } .prokip-tab { white-space: nowrap; } .user-categories { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; } .user-category { white-space: nowrap; } }
 </style>
 @endpush
 
@@ -218,20 +223,28 @@
         <div class="card border-0 shadow-sm">
             <div class="card-body">
 
-                <div class="table-toolbar">
+                <nav class="user-categories" aria-label="User categories">
+                    <a class="user-category {{ $category === 'all' ? 'active' : '' }}" @if($category === 'all') aria-current="page" @endif href="{{ request()->fullUrlWithQuery(['category' => 'all', 'page' => null]) }}">All users <span class="user-category-count">{{ collect($categories)->sum('count') }}</span></a>
+                    @foreach($categories as $key => $item)
+                        <a class="user-category {{ $category === $key ? 'active' : '' }}" @if($category === $key) aria-current="page" @endif href="{{ request()->fullUrlWithQuery(['category' => $key, 'page' => null]) }}">{{ $item['label'] }} <span class="user-category-count">{{ $item['count'] }}</span></a>
+                    @endforeach
+                </nav>
+                <h2 class="h5 mb-3">{{ $category === 'all' ? 'All users' : $categories[$category]['label'] }}</h2>
+                <form class="table-toolbar" method="GET" action="{{ request()->url() }}">
+                    <input type="hidden" name="category" value="{{ $category }}">
                     <div class="show-entries">
-                        Show
-                        <select class="form-select form-select-sm d-inline-block w-auto" id="entriesCount">
-                            <option value="10">10</option>
-                            <option value="25" selected>25</option>
-                            <option value="50">50</option>
-                            <option value="100">100</option>
+                        <label for="entriesCount">Show</label>
+                        <select class="form-select form-select-sm d-inline-block w-auto" id="entriesCount" name="per_page">
+                            @foreach([10, 25, 50, 100, 200, 500] as $size)
+                                <option value="{{ $size }}" @selected($users->perPage() === $size)>{{ $size }}</option>
+                            @endforeach
                         </select>
                     </div>
-                    <div class="search-box">
-                        <input type="text" id="userSearch" placeholder="Search ..." class="form-control form-control-sm">
+                    <div class="search-box d-flex gap-2">
+                        <input type="search" name="search" value="{{ $search }}" placeholder="Search users" aria-label="Search users" class="form-control form-control-sm">
+                        <button type="submit" class="btn-manage-user">Apply</button>
                     </div>
-                </div>
+                </form>
 
                 <div class="table-responsive">
                     <table class="table table-hover users-table" id="usersTable">
@@ -334,74 +347,5 @@
 
     </div>
 </div>
-
-@push('scripts')
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-
-    // ── Client-side search ──
-    var searchInput = document.getElementById('userSearch');
-    var tableBody = document.querySelector('#usersTable tbody');
-    if (searchInput && tableBody) {
-        searchInput.addEventListener('input', function () {
-            var q = this.value.toLowerCase();
-            tableBody.querySelectorAll('tr').forEach(function (row) {
-                row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
-            });
-        });
-    }
-
-});
-    var preview = document.getElementById('usernamePreview');
-    var suffix = '{{ $suffix ? "-" . $suffix : "" }}';
-
-    if (usernameInput && preview) {
-        usernameInput.addEventListener('input', function () {
-            var val = this.value.trim().replace(/[^a-zA-Z0-9_]/g, '');
-            if (val) {
-                preview.textContent = 'Your username will be: ' + val + suffix;
-            } else {
-                preview.textContent = 'Leave blank to auto generate username';
-            }
-        });
-
-        // Auto-fill from first name
-        var firstNameInput = document.querySelector('[name="first_name"]');
-        if (firstNameInput) {
-            firstNameInput.addEventListener('input', function () {
-                if (!usernameInput.value) {
-                    var val = this.value.trim().replace(/\s+/g, '').replace(/[^a-zA-Z0-9_]/g, '');
-                    preview.textContent = val ? 'Your username will be: ' + val + suffix : 'Leave blank to auto generate username';
-                }
-            });
-        }
-    }
-
-    // ── All Locations toggle ──
-    var accessAll = document.getElementById('accessAll');
-    var branchChecks = document.querySelectorAll('.branch-check');
-    if (accessAll) {
-        accessAll.addEventListener('change', function () {
-            branchChecks.forEach(function (c) { c.checked = false; c.disabled = accessAll.checked; });
-        });
-        // Init state
-        branchChecks.forEach(function (c) { c.disabled = accessAll.checked; });
-    }
-
-    // ── Client-side search ──
-    var searchInput = document.getElementById('userSearch');
-    var tableBody = document.querySelector('#usersTable tbody');
-    if (searchInput && tableBody) {
-        searchInput.addEventListener('input', function () {
-            var q = this.value.toLowerCase();
-            tableBody.querySelectorAll('tr').forEach(function (row) {
-                row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
-            });
-        });
-    }
-
-});
-</script>
-@endpush
 
 @endsection

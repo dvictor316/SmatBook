@@ -63,7 +63,48 @@ class UserController extends Controller
      */
     public function userIndex()
     {
-        $users = $this->scopedUsersQuery()
+        $groups = $this->scopedUsersQuery()->select('company_id', 'role_id', 'role')
+            ->selectRaw('COUNT(*) as user_count')->groupBy('company_id', 'role_id', 'role')->get();
+        $roleModels = Role::query()->whereIn('id', $groups->pluck('role_id')->filter()->unique())->get()->keyBy('id');
+        $categories = [];
+        foreach ($groups as $group) {
+            $assigned = $roleModels->get($group->role_id);
+            $name = $assigned && $assigned->isAvailableTo((int) $group->company_id)
+                ? $assigned->name : (string) ($group->role ?: 'User');
+            $key = RoleNames::key($name) ?: 'user';
+            $label = match ($key) {
+                'administrator' => 'Administrators', 'super_admin' => 'Super administrators',
+                'cashier' => 'Cashiers', 'agent' => 'Agents', 'state_manager' => 'State managers',
+                default => Str::title(str_replace('_', ' ', $name)),
+            };
+            $categories[$key] ??= ['label' => $label, 'count' => 0, 'groups' => []];
+            $categories[$key]['count'] += (int) $group->user_count;
+            $categories[$key]['groups'][] = $group;
+        }
+        uasort($categories, fn ($a, $b) => strcasecmp($a['label'], $b['label']));
+        $requestedCategory = request()->query('category');
+        $category = is_string($requestedCategory) && ($requestedCategory === 'all' || isset($categories[$requestedCategory]))
+            ? $requestedCategory : (isset($categories['administrator']) ? 'administrator' : (array_key_first($categories) ?? 'all'));
+        $searchInput = request()->query('search', '');
+        $search = is_string($searchInput) ? trim($searchInput) : '';
+        $query = $this->scopedUsersQuery();
+        if ($category !== 'all') {
+            $query->where(function ($query) use ($categories, $category) {
+                foreach ($categories[$category]['groups'] as $group) {
+                    $query->orWhere(function ($query) use ($group) {
+                        $query->where('company_id', $group->company_id)
+                            ->where('role_id', $group->role_id)->where('role', $group->role);
+                    });
+                }
+            });
+        }
+        if ($search !== '') {
+            $query->where(function ($query) use ($search) {
+                $query->where('name', 'like', '%'.$search.'%')->orWhere('email', 'like', '%'.$search.'%')
+                    ->orWhere('username', 'like', '%'.$search.'%');
+            });
+        }
+        $users = $query
             ->with('roleModel')
             ->orderBy('created_at', 'desc')
             ->paginate(\App\Support\PageSize::resolve())->withQueryString();
@@ -83,7 +124,7 @@ class UserController extends Controller
             true
         ) ?: [])->filter(fn($b) => !empty($b['id']) && !empty($b['name']))->values();
 
-        return view('UserManagement.users', compact('users', 'roles', 'companySuffix', 'branches'));
+        return view('UserManagement.users', compact('users', 'roles', 'companySuffix', 'branches', 'categories', 'category', 'search'));
     }
 
     /**
