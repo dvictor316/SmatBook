@@ -153,6 +153,7 @@
     }
     .table-toolbar .show-entries { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; color: #555; }
     .table-toolbar .search-box input { border-radius: 8px; border: 1px solid #d0d5e0; padding: 7px 14px; font-size: 0.88rem; }
+    .table-toolbar .search-box .btn-manage-user { flex: 0 0 auto; min-width: 80px; justify-content: center; white-space: nowrap; }
     .user-categories { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
     .user-category { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #cad6e8; border-radius: 8px; color: #173a70; font-weight: 700; text-decoration: none; background: #f6f9ff; }
     .user-category:hover, .user-category:focus, .user-category:active, .user-category.active { background: #f6f9ff; color: #173a70; border-color: #cad6e8; opacity: 1; }
