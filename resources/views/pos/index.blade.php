@@ -7113,21 +7113,30 @@ $(document).ready(function() {
     }
 
     function getCartPriceLevelOptions(item) {
-        const options = ['retail', 'wholesale', 'special']
-            .map((level) => resolveCartPriceLevel(item, level))
-            .filter(Boolean)
-            .map((resolved) => ({ value: resolved.level, label: resolved.label }));
+        const standardLevels = [
+            { value: 'retail', label: 'Retail / Default' },
+            { value: 'wholesale', label: 'Wholesale' },
+            { value: 'special', label: 'Special Discount' },
+        ];
+        const options = standardLevels.map(({ value, label }) => {
+            const resolved = resolveCartPriceLevel(item, value);
+            return {
+                value,
+                label: resolved?.label || `${label} (not configured)`,
+                disabled: !resolved,
+            };
+        });
 
         posPriceLists.forEach((list) => {
             const resolved = resolveCartPriceLevel(item, 'list', String(list.id));
-            if (resolved) options.push({ value: `list:${list.id}`, label: list.name || 'Price List' });
+            if (resolved) options.push({ value: `list:${list.id}`, label: list.name || 'Price List', disabled: false });
         });
 
         const selected = item.priceLevel === 'list'
             ? `list:${item.priceListId || ''}`
             : (item.priceLevel || 'retail');
         if (!options.some((option) => option.value === selected)) {
-            options.push({ value: selected, label: item.priceLevelLabel || 'Current price level' });
+            options.push({ value: selected, label: item.priceLevelLabel || 'Current price level', disabled: true });
         }
         return { selected, options };
     }
@@ -7773,7 +7782,7 @@ $(document).ready(function() {
                 const taxLabel = item.taxVal > 0 ? `Tax +${fmt.format(item.taxVal)}` : 'Tax';
                 const itemName = $('<div>').text(item.name).html();
                 const priceLevelOptions = getCartPriceLevelOptions(item);
-                const priceLevelSelect = `<select class="cart-price-level-select" data-index="${i}" aria-label="Price level for ${itemName}">${priceLevelOptions.options.map((option) => `<option value="${$('<div>').text(option.value).html()}" ${option.value === priceLevelOptions.selected ? 'selected' : ''}>${$('<div>').text(option.label).html()}</option>`).join('')}</select>`;
+                const priceLevelSelect = `<select class="cart-price-level-select" data-index="${i}" aria-label="Price level for ${itemName}">${priceLevelOptions.options.map((option) => `<option value="${$('<div>').text(option.value).html()}" ${option.value === priceLevelOptions.selected ? 'selected' : ''} ${option.disabled ? 'disabled' : ''}>${$('<div>').text(option.label).html()}</option>`).join('')}</select>`;
                 html += `
                     <tr>
                         <td class="cart-line-cell" colspan="4">
@@ -9647,21 +9656,30 @@ window.POS_ENABLE_FALLBACK = function () {
     }
 
     function getCartPriceLevelOptions(item) {
-        const options = ['retail', 'wholesale', 'special']
-            .map((level) => resolveCartPriceLevel(item, level))
-            .filter(Boolean)
-            .map((resolved) => ({ value: resolved.level, label: resolved.label }));
+        const standardLevels = [
+            { value: 'retail', label: 'Retail / Default' },
+            { value: 'wholesale', label: 'Wholesale' },
+            { value: 'special', label: 'Special Discount' },
+        ];
+        const options = standardLevels.map(({ value, label }) => {
+            const resolved = resolveCartPriceLevel(item, value);
+            return {
+                value,
+                label: resolved?.label || `${label} (not configured)`,
+                disabled: !resolved,
+            };
+        });
 
         vanillaPriceLists.forEach((list) => {
             const resolved = resolveCartPriceLevel(item, 'list', String(list.id));
-            if (resolved) options.push({ value: `list:${list.id}`, label: list.name || 'Price List' });
+            if (resolved) options.push({ value: `list:${list.id}`, label: list.name || 'Price List', disabled: false });
         });
 
         const selected = item.priceLevel === 'list'
             ? `list:${item.priceListId || ''}`
             : (item.priceLevel || 'retail');
         if (!options.some((option) => option.value === selected)) {
-            options.push({ value: selected, label: item.priceLevelLabel || 'Current price level' });
+            options.push({ value: selected, label: item.priceLevelLabel || 'Current price level', disabled: true });
         }
         return { selected, options };
     }
@@ -10649,7 +10667,7 @@ window.POS_ENABLE_FALLBACK = function () {
             const taxRate = Math.min(100, Math.max(0, Number(item.tax) || 0));
             const taxLabel = item.taxVal > 0 ? `Tax +${fmt.format(item.taxVal)}` : 'Tax';
             const priceLevelOptions = getCartPriceLevelOptions(item);
-            const priceLevelSelect = `<select class="cart-price-level-select" data-index="${i}" aria-label="Price level for ${escapeHtml(item.name)}">${priceLevelOptions.options.map((option) => `<option value="${escapeHtml(option.value)}" ${option.value === priceLevelOptions.selected ? 'selected' : ''}>${escapeHtml(option.label)}</option>`).join('')}</select>`;
+            const priceLevelSelect = `<select class="cart-price-level-select" data-index="${i}" aria-label="Price level for ${escapeHtml(item.name)}">${priceLevelOptions.options.map((option) => `<option value="${escapeHtml(option.value)}" ${option.value === priceLevelOptions.selected ? 'selected' : ''} ${option.disabled ? 'disabled' : ''}>${escapeHtml(option.label)}</option>`).join('')}</select>`;
             html += `
                 <tr>
                     <td class="cart-line-cell" colspan="4">
