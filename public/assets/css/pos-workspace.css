@@ -4713,8 +4713,8 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column {
 
 /* Match the rail and header controls with the light-blue POS button surface. */
 body.pos-terminal-workspace #pos-sell-screen .pos-action-rail {
-    background: #dfe8f4 !important;
-    border-right-color: #9bb2d0 !important;
+    background: #a9d2ff !important;
+    border-right-color: #6f9fd5 !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-panel {
@@ -4723,11 +4723,11 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-panel {
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary {
-    border: 1px solid #9bb2d0 !important;
+    border: 1px solid #6f9fd5 !important;
     border-bottom: 2px solid #f0c85c !important;
-    background: #dfe8f4 !important;
-    color: #163d78 !important;
-    -webkit-text-fill-color: #163d78 !important;
+    background: #a9d2ff !important;
+    color: #12386f !important;
+    -webkit-text-fill-color: #12386f !important;
     text-shadow: none !important;
     box-shadow: 0 2px 5px rgba(3, 15, 38, .22) !important;
     filter: none !important;
@@ -4742,8 +4742,8 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary > i {
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn > span,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary > span {
-    color: #163d78 !important;
-    -webkit-text-fill-color: #163d78 !important;
+    color: #12386f !important;
+    -webkit-text-fill-color: #12386f !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:hover,
@@ -4751,9 +4751,9 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:focus-visible,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn.active,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:hover,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible {
-    border-color: #9bb2d0 !important;
+    border-color: #6f9fd5 !important;
     border-bottom-color: #f0c85c !important;
-    background: #cdddf0 !important;
+    background: #8fc2f7 !important;
     color: #12355f !important;
     -webkit-text-fill-color: #12355f !important;
     transform: none !important;
@@ -4762,10 +4762,10 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible
 body.pos-terminal-workspace #pos-sell-screen .pos-offline-status,
 body.pos-terminal-workspace #pos-sell-screen .clock-badge,
 body.pos-terminal-workspace #pos-sell-screen .pos-header-product-toolbar .pos-view-switch button {
-    background: #dfe8f4 !important;
-    border-color: #9bb2d0 !important;
-    color: #163d78 !important;
-    -webkit-text-fill-color: #163d78 !important;
+    background: #a9d2ff !important;
+    border-color: #6f9fd5 !important;
+    color: #12386f !important;
+    -webkit-text-fill-color: #12386f !important;
     box-shadow: none !important;
 }
 
@@ -4787,8 +4787,8 @@ body.pos-terminal-workspace #pos-sell-screen .pos-offline-status.has-review {
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-header-bar .clock-badge {
-    color: #163d78 !important;
-    -webkit-text-fill-color: #163d78 !important;
+    color: #12386f !important;
+    -webkit-text-fill-color: #12386f !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-header-product-toolbar .pos-view-switch button[aria-pressed="true"] {
@@ -4797,8 +4797,8 @@ body.pos-terminal-workspace #pos-sell-screen .pos-header-product-toolbar .pos-vi
 }
 
 body.pos-terminal-workspace #pos-sell-screen .header-stage {
-    background: #dfe8f4 !important;
-    border-bottom-color: #9bb2d0 !important;
+    background: #a9d2ff !important;
+    border-bottom-color: #6f9fd5 !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-header-title,
@@ -4806,8 +4806,8 @@ body.pos-terminal-workspace #pos-sell-screen .pos-header-title .gradient-text,
 body.pos-terminal-workspace #pos-sell-screen .pos-header-product-toolbar .toolbar-title,
 body.pos-terminal-workspace #pos-sell-screen .header-stage #product-count,
 body.pos-terminal-workspace #pos-sell-screen .header-stage #product-count * {
-    color: #163d78 !important;
-    -webkit-text-fill-color: #163d78 !important;
+    color: #12386f !important;
+    -webkit-text-fill-color: #12386f !important;
     text-shadow: none !important;
 }
 
@@ -4821,10 +4821,10 @@ body.pos-terminal-workspace #pos-sell-screen .btn-process,
 body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active,
 body.pos-terminal-workspace #pos-checkout-screen #process-btn,
 body.pos-terminal-workspace .swal2-confirm {
-    border-color: #9bb2d0 !important;
-    background: #dfe8f4 !important;
-    color: #163d78 !important;
-    -webkit-text-fill-color: #163d78 !important;
+    border-color: #6f9fd5 !important;
+    background: #a9d2ff !important;
+    color: #12386f !important;
+    -webkit-text-fill-color: #12386f !important;
     text-shadow: none !important;
     box-shadow: inset 0 -2px 0 #f0c85c, 0 2px 5px rgba(22, 61, 120, .12) !important;
 }
@@ -4837,8 +4837,8 @@ body.pos-terminal-workspace #pos-sell-screen .btn-process *,
 body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active *,
 body.pos-terminal-workspace #pos-checkout-screen #process-btn *,
 body.pos-terminal-workspace .swal2-confirm * {
-    color: #163d78 !important;
-    -webkit-text-fill-color: #163d78 !important;
+    color: #12386f !important;
+    -webkit-text-fill-color: #12386f !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .category-pill.active:hover,
@@ -4850,7 +4850,7 @@ body.pos-terminal-workspace #pos-sell-screen .btn-process:hover,
 body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active:hover,
 body.pos-terminal-workspace #pos-checkout-screen #process-btn:hover,
 body.pos-terminal-workspace .swal2-confirm:hover {
-    background: #cdddf0 !important;
+    background: #8fc2f7 !important;
     color: #12355f !important;
     -webkit-text-fill-color: #12355f !important;
     filter: none !important;
@@ -4858,11 +4858,38 @@ body.pos-terminal-workspace .swal2-confirm:hover {
 
 body.pos-terminal-workspace #pos-sell-screen .pos-pay-tab.active > i,
 body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active > i {
-    color: #163d78 !important;
+    color: #12386f !important;
 }
 
 body.pos-terminal-workspace .pos-customer-add-btn:is(:hover, :focus-visible) {
-    background: #dfe8f4 !important;
-    border-color: #9bb2d0 !important;
-    color: #163d78 !important;
+    background: #a9d2ff !important;
+    border-color: #6f9fd5 !important;
+    color: #12386f !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen,
+body.pos-terminal-workspace #pos-checkout-screen {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+}
+
+body.pos-terminal-workspace #pos-sell-screen :is(p, span, label, button, a, small, strong, em, td, th, dt, dd, option, output, input, textarea, select):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands),
+body.pos-terminal-workspace #pos-checkout-screen :is(p, span, label, button, a, small, strong, em, td, th, dt, dd, option, output, input, textarea, select):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands) {
+    font-weight: 500 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen :is(h1, h2, h3, h4, .pos-header-title, .toolbar-title, .pos-cart-heading),
+body.pos-terminal-workspace #pos-checkout-screen :is(h1, h2, h3, h4, .pos-checkout-header, .pos-checkout-total) {
+    font-weight: 700 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen :is(strong, b),
+body.pos-terminal-workspace #pos-checkout-screen :is(strong, b) {
+    font-weight: 700 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen :is(label, button),
+body.pos-terminal-workspace #pos-checkout-screen :is(label, button) {
+    font-weight: 600 !important;
 }
