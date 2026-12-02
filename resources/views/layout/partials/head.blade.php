@@ -24,7 +24,7 @@
     <link rel="stylesheet" href="{{ asset('assets/plugins/material/materialdesignicons.css') }}">
 @endif
 
-@if (Route::is(['add-products', 'edit-products', 'inbox', 'purchases.*', 'add-purchases', 'purchase-add.legacy', 'add-purchases-order', 'add-quotations', 'edit-quotations', 'add-invoice', 'edit-invoice', 'create-invoices', 'sales.showPos', 'form-select2']) || request()->is('pos*'))
+@if (Route::is(['add-products', 'edit-products', 'inbox', 'purchases.*', 'add-purchases', 'purchase-add.legacy', 'add-purchases-order', 'add-quotations', 'edit-quotations', 'add-invoice', 'edit-invoice', 'create-invoices', 'sales.showPos', 'estimates.*', 'form-select2']) || request()->is('pos*'))
     <link rel="stylesheet" href="{{ asset('assets/plugins/select2/css/select2.min.css') }}">
 @endif
 

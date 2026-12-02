@@ -60,7 +60,7 @@
                                 </a>
                             @endif
                         </div>
-                        <select name="customer_id" id="estimate-customer" class="form-select" required>
+                        <select name="customer_id" id="estimate-customer" class="form-select estimate-searchable-select" data-placeholder="Search customers" required>
                             <option value="">Select customer</option>
                             @foreach($customers ?? [] as $customer)
                                 <option value="{{ $customer->id }}"
@@ -108,7 +108,7 @@
                 </div>
 
                 <div class="price-list-note mb-3">
-                    Product rows default to the selected price list when one is available. If a product is not on that list, the row falls back to retail, wholesale, or special pricing.
+                    Product rows use the selected price source. Quantity changes keep the chosen rate; choose a different product or price source to change it.
                 </div>
 
                 <div class="table-responsive">
@@ -129,7 +129,7 @@
                             @foreach($items as $index => $item)
                                 <tr>
                                     <td class="product-cell">
-                                        <select name="items[{{ $index }}][product_id]" class="form-select estimate-product">
+                                        <select name="items[{{ $index }}][product_id]" class="form-select estimate-product estimate-searchable-select" data-placeholder="Search products">
                                             <option value="">Custom item</option>
                                             @foreach($products ?? [] as $product)
                                                 <option value="{{ $product->id }}" @selected((string) ($item['product_id'] ?? '') === (string) $product->id)>
@@ -210,6 +210,26 @@ document.addEventListener('DOMContentLoaded', function () {
     const customerSelect = document.getElementById('estimate-customer');
     let rowIndex = tableBody.querySelectorAll('tr').length;
 
+    function initializeSearchableSelects(scope = document) {
+        if (!window.jQuery || !window.jQuery.fn || !window.jQuery.fn.select2) {
+            return;
+        }
+
+        const $scope = window.jQuery(scope);
+        $scope.find('.estimate-searchable-select').addBack('.estimate-searchable-select').each(function () {
+            const $select = window.jQuery(this);
+            if ($select.hasClass('select2-hidden-accessible')) {
+                return;
+            }
+
+            $select.select2({
+                width: '100%',
+                placeholder: $select.data('placeholder'),
+                allowClear: $select.hasClass('estimate-product'),
+            });
+        });
+    }
+
     const toNumber = (value) => {
         const parsed = parseFloat(value);
         return Number.isFinite(parsed) ? parsed : 0;
@@ -217,9 +237,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const money = (value) => Math.max(0, toNumber(value)).toFixed(2);
 
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;',
+    })[character]);
+
     function productOptions() {
         return ['<option value="">Custom item</option>']
-            .concat(products.map(product => `<option value="${product.id}">${product.name}${product.sku ? ' (' + product.sku + ')' : ''}</option>`))
+            .concat(products.map(product => `<option value="${product.id}">${escapeHtml(product.name)}${product.sku ? ' (' + escapeHtml(product.sku) + ')' : ''}</option>`))
             .join('');
     }
 
@@ -323,7 +351,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const row = document.createElement('tr');
         row.innerHTML = `
             <td class="product-cell">
-                <select name="items[${rowIndex}][product_id]" class="form-select estimate-product">${productOptions()}</select>
+                <select name="items[${rowIndex}][product_id]" class="form-select estimate-product estimate-searchable-select" data-placeholder="Search products">${productOptions()}</select>
                 <input type="text" name="items[${rowIndex}][name]" class="form-control mt-2 estimate-item-name" placeholder="Description">
             </td>
             <td>
@@ -343,6 +371,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger estimate-remove-row">Remove</button></td>
         `;
         tableBody.appendChild(row);
+        initializeSearchableSelects(row);
         rowIndex++;
         recalculateTotals();
     });
@@ -354,15 +383,12 @@ document.addEventListener('DOMContentLoaded', function () {
             refreshRow(row, true);
             return;
         }
-        refreshRow(row, event.target.classList.contains('estimate-qty') && row.querySelector('.estimate-price-source')?.value === 'list');
+        refreshRow(row, false);
     });
 
     tableBody.addEventListener('input', function (event) {
         const row = event.target.closest('tr');
         if (!row) return;
-        if (event.target.classList.contains('estimate-qty') && row.querySelector('.estimate-price-source')?.value === 'list') {
-            resolveRate(row);
-        }
         recalculateRow(row);
         recalculateTotals();
     });
@@ -391,6 +417,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    initializeSearchableSelects();
     bindInitialRows();
 });
 </script>

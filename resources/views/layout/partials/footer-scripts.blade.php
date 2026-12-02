@@ -8,7 +8,7 @@
     <script src="{{ URL::asset('/assets/js/jspdf.min.js') }}"></script>
 @endif
 
-@if (Route::is(['add-products', 'edit-products', 'inbox', 'purchases.*', 'add-purchases', 'purchase-add.legacy', 'add-purchases-order', 'add-quotations', 'edit-quotations', 'add-invoice', 'edit-invoice', 'create-invoices', 'sales.showPos', 'form-select2']) || request()->is('pos*'))
+@if (Route::is(['add-products', 'edit-products', 'inbox', 'purchases.*', 'add-purchases', 'purchase-add.legacy', 'add-purchases-order', 'add-quotations', 'edit-quotations', 'add-invoice', 'edit-invoice', 'create-invoices', 'sales.showPos', 'estimates.*', 'form-select2']) || request()->is('pos*'))
     <script src="{{ URL::asset('/assets/plugins/select2/js/select2.min.js') }}"></script>
 @endif
 
