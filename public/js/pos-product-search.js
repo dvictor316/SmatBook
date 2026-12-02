@@ -74,7 +74,7 @@
                 activeCategory = 'all';
             }
         }
-        const entries = Array.from(cards).map((card) => ({ card, score: score(card.dataset, queryText) }));
+        const entries = Array.from(cards).map((card) => ({ card, score: hasQuery ? score(card.dataset, queryText) : 1 }));
         if (hasQuery && pinnedShelfIds === null) {
             pinnedShelfIds = new Set(entries.filter((entry) => entry.score > 0)
                 .map(({ card }) => String(card.dataset.id || card.dataset.productId || '')));
@@ -86,9 +86,11 @@
             const show = relevance > 0
                 && (!hasQuery || pinnedShelfIds.has(id))
                 && (activeCategory === 'all' || cardCategory === activeCategory);
-            card.hidden = !show;
-            card.style.display = show ? '' : 'none';
-            card.style.order = String(index);
+            if (card.hidden === show) card.hidden = !show;
+            const display = show ? '' : 'none';
+            if (card.style.display !== display) card.style.display = display;
+            const order = String(index);
+            if (card.style.order !== order) card.style.order = order;
             if (show) visible++;
         });
         if (typeof document !== 'undefined') {

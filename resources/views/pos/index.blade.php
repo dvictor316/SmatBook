@@ -839,8 +839,10 @@ body.pos-terminal-workspace.mini-sidebar #toggle_btn .bar-icon:nth-child(3) {
     padding: 4px 12px;
     font-size: 0.72rem;
     font-weight: 700;
-    transition: var(--transition);
+    transition: none;
 }
+
+.category-toggle-btn { transition: none; }
 
 .category-pill:hover,
 .category-pill.active {
@@ -7030,6 +7032,7 @@ $(document).ready(function() {
     }
 
     $(document).on('click', '.category-pill', function() {
+        if (window.POS_VANILLA_BOUND) return;
         $('.category-pill').removeClass('active');
         $(this).addClass('active');
         filterProductCards();

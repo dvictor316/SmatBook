@@ -195,9 +195,9 @@
             <div class="card-body">
 
                 <nav class="user-categories" aria-label="User categories">
-                    <a class="user-category {{ $category === 'all' ? 'active' : '' }}" @if($category === 'all') aria-current="page" @endif href="{{ request()->fullUrlWithQuery(['category' => 'all', 'page' => null]) }}">All users <span class="user-category-count">{{ collect($categories)->sum('count') }}</span></a>
+                    <a data-spb-no-loading class="user-category {{ $category === 'all' ? 'active' : '' }}" @if($category === 'all') aria-current="page" @endif href="{{ request()->fullUrlWithQuery(['category' => 'all', 'page' => null]) }}">All users <span class="user-category-count">{{ collect($categories)->sum('count') }}</span></a>
                     @foreach($categories as $key => $item)
-                        <a class="user-category {{ $category === $key ? 'active' : '' }}" @if($category === $key) aria-current="page" @endif href="{{ request()->fullUrlWithQuery(['category' => $key, 'page' => null]) }}">{{ $item['label'] }} <span class="user-category-count">{{ $item['count'] }}</span></a>
+                        <a data-spb-no-loading class="user-category {{ $category === $key ? 'active' : '' }}" @if($category === $key) aria-current="page" @endif href="{{ request()->fullUrlWithQuery(['category' => $key, 'page' => null]) }}">{{ $item['label'] }} <span class="user-category-count">{{ $item['count'] }}</span></a>
                     @endforeach
                 </nav>
                 <h2 class="h5 mb-3">{{ $category === 'all' ? 'All users' : $categories[$category]['label'] }}</h2>
@@ -319,4 +319,18 @@
     </div>
 </div>
 
+@push('scripts')
+<script>
+document.querySelector('.user-categories')?.addEventListener('click', function (event) {
+    const link = event.target.closest('a.user-category');
+    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    this.querySelectorAll('.user-category').forEach(function (item) {
+        item.classList.remove('active');
+        item.removeAttribute('aria-current');
+    });
+    link.classList.add('active');
+    link.setAttribute('aria-current', 'page');
+});
+</script>
+@endpush
 @endsection
