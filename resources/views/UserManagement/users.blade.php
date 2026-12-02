@@ -157,6 +157,7 @@
     .user-category { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #cad6e8; border-radius: 8px; color: #173a70; font-weight: 700; text-decoration: none; background: #f6f9ff; }
     .user-category:hover, .user-category:focus, .user-category:active, .user-category.active { background: #f6f9ff; color: #173a70; border-color: #cad6e8; opacity: 1; }
     .user-category.active { border-color: #173e79; box-shadow: inset 0 -3px 0 #173e79; }
+    .user-category:hover { background: #fff1c7; color: #173a70; border-color: #d8b45b; }
     .user-category-count { font-size: .75rem; padding: 1px 6px; border-radius: 12px; background: rgba(128,150,180,.2); }
     @media (max-width: 575px) { .user-categories { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 8px; } .user-category { white-space: nowrap; } }
 </style>
