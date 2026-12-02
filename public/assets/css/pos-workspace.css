@@ -4713,8 +4713,8 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column {
 
 /* Match the rail and header controls with the light-blue POS button surface. */
 body.pos-terminal-workspace #pos-sell-screen .pos-action-rail {
-    background: linear-gradient(180deg, #0b2d5b 0%, #0b2148 100%) !important;
-    border-right-color: #c7a24a !important;
+    background: #dfe8f4 !important;
+    border-right-color: #9bb2d0 !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-panel {
@@ -4794,4 +4794,75 @@ body.pos-terminal-workspace #pos-sell-screen .pos-header-bar .clock-badge {
 body.pos-terminal-workspace #pos-sell-screen .pos-header-product-toolbar .pos-view-switch button[aria-pressed="true"] {
     border-color: #f0c85c !important;
     box-shadow: inset 0 -2px 0 #f0c85c !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .header-stage {
+    background: #dfe8f4 !important;
+    border-bottom-color: #9bb2d0 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-header-title,
+body.pos-terminal-workspace #pos-sell-screen .pos-header-title .gradient-text,
+body.pos-terminal-workspace #pos-sell-screen .pos-header-product-toolbar .toolbar-title,
+body.pos-terminal-workspace #pos-sell-screen .header-stage #product-count,
+body.pos-terminal-workspace #pos-sell-screen .header-stage #product-count * {
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
+    text-shadow: none !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .category-pill.active,
+body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn,
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-action-grid #pos-start-checkout,
+body.pos-terminal-workspace #pos-sell-screen .pos-cart-actions #pos-start-checkout,
+body.pos-terminal-workspace #pos-sell-screen #rail-checkout-btn,
+body.pos-terminal-workspace #pos-sell-screen .btn-add-cart,
+body.pos-terminal-workspace #pos-sell-screen .btn-process,
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active,
+body.pos-terminal-workspace #pos-checkout-screen #process-btn,
+body.pos-terminal-workspace .swal2-confirm {
+    border-color: #9bb2d0 !important;
+    background: #dfe8f4 !important;
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
+    text-shadow: none !important;
+    box-shadow: inset 0 -2px 0 #f0c85c, 0 2px 5px rgba(22, 61, 120, .12) !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .category-pill.active *,
+body.pos-terminal-workspace #pos-sell-screen #pos-start-checkout *,
+body.pos-terminal-workspace #pos-sell-screen #rail-checkout-btn *,
+body.pos-terminal-workspace #pos-sell-screen .btn-add-cart *,
+body.pos-terminal-workspace #pos-sell-screen .btn-process *,
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active *,
+body.pos-terminal-workspace #pos-checkout-screen #process-btn *,
+body.pos-terminal-workspace .swal2-confirm * {
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .category-pill.active:hover,
+body.pos-terminal-workspace #pos-sell-screen .category-toggle-btn:hover,
+body.pos-terminal-workspace #pos-sell-screen #pos-start-checkout:hover,
+body.pos-terminal-workspace #pos-sell-screen #rail-checkout-btn:hover,
+body.pos-terminal-workspace #pos-sell-screen .btn-add-cart:hover,
+body.pos-terminal-workspace #pos-sell-screen .btn-process:hover,
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active:hover,
+body.pos-terminal-workspace #pos-checkout-screen #process-btn:hover,
+body.pos-terminal-workspace .swal2-confirm:hover {
+    background: #cdddf0 !important;
+    color: #12355f !important;
+    -webkit-text-fill-color: #12355f !important;
+    filter: none !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-pay-tab.active > i,
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active > i {
+    color: #163d78 !important;
+}
+
+body.pos-terminal-workspace .pos-customer-add-btn:is(:hover, :focus-visible) {
+    background: #dfe8f4 !important;
+    border-color: #9bb2d0 !important;
+    color: #163d78 !important;
 }
