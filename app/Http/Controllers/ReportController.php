@@ -4792,15 +4792,49 @@ class ReportController extends Controller
         $filters = $request->validate([
             'from_date' => 'nullable|date',
             'to_date' => 'nullable|date|after_or_equal:from_date',
+            'customer' => 'nullable|string|max:120',
         ]);
         $from = $filters['from_date'] ?? now()->startOfMonth()->toDateString();
         $to = $filters['to_date'] ?? now()->toDateString();
+        $customerSearch = trim($filters['customer'] ?? '');
         $salesDateExpression = SalesReportingDate::expression('sales');
-        $query = Sale::with('payments')
+        $query = Sale::with(['payments', 'customer']);
+        if (Schema::hasTable('sale_items')) {
+            $query->with('items.product');
+        }
+        $query
             ->whereRaw("{$salesDateExpression} >= ?", [$from])
             ->whereRaw("{$salesDateExpression} <= ?", [$to]);
         $this->applySalesScope($query, 'sales');
         $this->applyReportableDocumentScope($query, 'sales');
+
+        if ($customerSearch !== '') {
+            $search = '%'.mb_strtolower($customerSearch).'%';
+            $query->where(function ($customerQuery) use ($search) {
+                $customerQuery->whereRaw('1 = 0');
+
+                if (Schema::hasColumn('sales', 'customer_name')) {
+                    $customerQuery->orWhereRaw("LOWER(COALESCE(sales.customer_name, '')) LIKE ?", [$search]);
+                }
+
+                if (Schema::hasColumn('sales', 'customer_id') && Schema::hasTable('customers')) {
+                    $customerNameColumn = Schema::hasColumn('customers', 'customer_name')
+                        ? 'customer_name'
+                        : (Schema::hasColumn('customers', 'name') ? 'name' : null);
+                    $customerIds = DB::table('customers')->select('id');
+                    $this->applyTenantScope($customerIds, 'customers');
+                    $customerIds->where(function ($customerDetails) use ($search, $customerNameColumn) {
+                        if ($customerNameColumn) {
+                            $customerDetails->whereRaw("LOWER({$customerNameColumn}) LIKE ?", [$search]);
+                        }
+                        if (Schema::hasColumn('customers', 'phone')) {
+                            $customerDetails->orWhereRaw("LOWER(COALESCE(phone, '')) LIKE ?", [$search]);
+                        }
+                    });
+                    $customerQuery->orWhereIn('sales.customer_id', $customerIds);
+                }
+            });
+        }
 
         $sales = $query->get();
         $profitBySaleId = $this->productSalesProfitBySaleIds($sales->pluck('id')->map(fn ($id) => (int) $id)->all());
@@ -4811,10 +4845,53 @@ class ReportController extends Controller
             ->map(function ($customerSales) use ($profitBySaleId) {
                 $financials = $customerSales->map(fn (Sale $sale) => $this->normalizeInvoiceFinancials($sale));
                 $itemProfit = $customerSales->map(fn (Sale $sale) => $profitBySaleId->get((int) $sale->id));
+                $invoices = $customerSales
+                    ->map(function (Sale $sale) {
+                        $financials = $this->normalizeInvoiceFinancials($sale);
+                        $items = $sale->relationLoaded('items')
+                            ? $sale->items->map(function ($item) {
+                                $quantity = (float) ($item->getRawOriginal('qty') ?? $item->getRawOriginal('quantity') ?? 0);
+                                $unitPrice = (float) ($item->getRawOriginal('unit_price') ?? 0);
+                                $lineTotal = $item->getRawOriginal('total_price')
+                                    ?? $item->getRawOriginal('subtotal')
+                                    ?? ($quantity * $unitPrice);
+
+                                return [
+                                    'product_name' => trim((string) ($item->product?->name ?: $item->product_name ?: 'Removed product')),
+                                    'sku' => trim((string) ($item->product?->sku ?? '')),
+                                    'quantity' => $quantity,
+                                    'unit_type' => trim((string) ($item->unit_type ?? '')),
+                                    'unit_price' => $unitPrice,
+                                    'line_total' => (float) $lineTotal,
+                                ];
+                            })->values()
+                            : collect();
+
+                        return [
+                            'id' => (int) $sale->id,
+                            'date' => $sale->order_date ?? $sale->created_at,
+                            'invoice_no' => trim((string) ($sale->invoice_no ?: $sale->order_number)),
+                            'receipt_no' => trim((string) ($sale->receipt_no ?? '')),
+                            'total' => $financials['total'],
+                            'paid' => $financials['paid'],
+                            'balance' => $financials['balance'],
+                            'status' => $financials['status'],
+                            'items' => $items,
+                        ];
+                    })
+                    ->sortByDesc('date')
+                    ->values();
 
                 return (object) [
-                    'customer' => trim((string) ($customerSales->last()->customer_name ?: 'Walk-in')),
+                    'customer' => trim((string) (
+                        $customerSales->last()->customer_name
+                        ?: $customerSales->last()->customer?->customer_name
+                        ?: $customerSales->last()->customer?->name
+                        ?: 'Walk-in'
+                    )),
                     'invoice_count' => $customerSales->count(),
+                    'phone' => trim((string) ($customerSales->last()->customer?->phone ?? '')),
+                    'invoices' => $invoices,
                     'total_amount' => (float) $financials->sum('total'),
                     'total_paid' => (float) $financials->sum('paid'),
                     'total_balance' => (float) $financials->sum('balance'),
@@ -4836,6 +4913,7 @@ class ReportController extends Controller
             'grandProfit',
             'estimatedCostLines',
             'missingCostLines',
+            'customerSearch',
             'from',
             'to'
         ));

@@ -124,6 +124,76 @@ class ReportIntegrityTest extends TestCase
         $this->assertSame(200.0, (float) $productRows->firstWhere('product_id', $productId)->revenue);
     }
 
+    public function test_sales_by_customer_can_search_phone_and_open_invoice_history(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $phone = '08012345678';
+        $customerId = DB::table('customers')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'customer_name' => 'Invoice History Customer',
+            'phone' => $phone,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $sale = $this->sale($user, $company, 'INV-BY-CUSTOMER-1', 350, 'completed');
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'name' => 'Customer Sale Product',
+            'sku' => 'CUSTOMER-SALE-SKU',
+            'price' => 100,
+            'purchase_price' => 50,
+            'stock' => 10,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('sales')->where('id', $sale->id)->update([
+            'customer_id' => $customerId,
+            'customer_name' => 'Invoice History Customer',
+        ]);
+        DB::table('sale_items')->insert([
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'product_name' => 'Customer Sale Product',
+            'qty' => 3,
+            'unit_price' => 100,
+            'subtotal' => 300,
+            'total_price' => 300,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->withoutReportAccessMiddleware()
+            ->actingAs($user)
+            ->withSession($this->branchSession($company))
+            ->get(route('reports.sales-by-customer', [
+                'from_date' => today()->toDateString(),
+                'to_date' => today()->toDateString(),
+                'customer' => $phone,
+            ]));
+
+        $response->assertOk()
+            ->assertSee('View invoices')
+            ->assertSee('INV-BY-CUSTOMER-1')
+            ->assertSee('Invoice History Customer')
+            ->assertSee($phone)
+            ->assertSee('Customer Sale Product')
+            ->assertSee('CUSTOMER-SALE-SKU')
+            ->assertSee('View 1 product(s)');
+
+        $rows = $response->viewData('rows');
+        $this->assertCount(1, $rows);
+        $this->assertSame('INV-BY-CUSTOMER-1', $rows->first()->invoices->first()['invoice_no']);
+        $this->assertSame('Customer Sale Product', $rows->first()->invoices->first()['items']->first()['product_name']);
+
+        $this->get(route('reports.sales-by-customer', [
+            'from_date' => today()->toDateString(),
+            'to_date' => today()->toDateString(),
+            'customer' => 'No matching customer',
+        ]))->assertOk()->assertSee('No sales found for customer');
+    }
+
     public function test_sales_by_product_lists_all_tenant_products_and_keeps_same_named_products_separate(): void
     {
         [$user, $company] = $this->businessUser();
