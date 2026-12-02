@@ -4869,19 +4869,20 @@ body.pos-terminal-workspace .pos-customer-add-btn:is(:hover, :focus-visible) {
 
 body.pos-terminal-workspace #pos-sell-screen,
 body.pos-terminal-workspace #pos-checkout-screen {
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
     text-rendering: optimizeLegibility;
+    font-synthesis: weight;
 }
 
-body.pos-terminal-workspace #pos-sell-screen :is(p, span, label, button, a, small, strong, em, td, th, dt, dd, option, output, input, textarea, select):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands),
+body.pos-terminal-workspace #pos-sell-screen :is(p, span, label, button, a, small, strong, em, td, th, dt, dd, option, output, input, textarea, select, .product-card-name, .summary-label, .summary-value):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands),
 body.pos-terminal-workspace #pos-checkout-screen :is(p, span, label, button, a, small, strong, em, td, th, dt, dd, option, output, input, textarea, select):not(.fa):not(.fas):not(.far):not(.fab):not(.fa-solid):not(.fa-regular):not(.fa-brands) {
-    font-weight: 500 !important;
+    font-weight: 600 !important;
 }
 
-body.pos-terminal-workspace #pos-sell-screen :is(h1, h2, h3, h4, .pos-header-title, .toolbar-title, .pos-cart-heading),
+body.pos-terminal-workspace #pos-sell-screen :is(h1, h2, h3, h4, .pos-header-title, .pos-header-title *, .toolbar-title, #product-count, #product-count *, .pos-cart-heading, .pos-rail-btn > span),
 body.pos-terminal-workspace #pos-checkout-screen :is(h1, h2, h3, h4, .pos-checkout-header, .pos-checkout-total) {
-    font-weight: 700 !important;
+    font-weight: 800 !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen :is(strong, b),
@@ -4891,7 +4892,7 @@ body.pos-terminal-workspace #pos-checkout-screen :is(strong, b) {
 
 body.pos-terminal-workspace #pos-sell-screen :is(label, button),
 body.pos-terminal-workspace #pos-checkout-screen :is(label, button) {
-    font-weight: 600 !important;
+    font-weight: 700 !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen :is(.pos-action-rail, .pos-rail-btn, .pos-rail-btn-primary, .pos-offline-status, .clock-badge, .pos-view-switch button, .header-stage, .category-pill.active, .category-toggle-btn, #pos-start-checkout, #rail-checkout-btn, .btn-add-cart, .btn-process),
@@ -4918,4 +4919,5 @@ body.pos-terminal-workspace #pos-checkout-screen :is(.pos-pay-tab.active, #proce
 body.pos-terminal-workspace .swal2-confirm > :not(i):not(svg) {
     color: #102b50 !important;
     -webkit-text-fill-color: #102b50 !important;
+    font-weight: 700 !important;
 }
