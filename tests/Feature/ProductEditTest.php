@@ -18,6 +18,38 @@ class ProductEditTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_editing_branch_stock_posts_one_balanced_inventory_adjustment(): void
+    {
+        $company = Company::create(['name' => 'Stock Posting Business']);
+        $user = User::factory()->create(['company_id' => $company->id, 'role' => 'super_admin']);
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id, 'user_id' => $user->id, 'name' => 'Stock Posting Product',
+            'sku' => 'STOCK-POST-EDIT', 'price' => 200, 'purchase_price' => 100,
+            'stock' => 5, 'stock_quantity' => 5, 'unit_type' => 'unit', 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('product_branch_stocks')->insert([
+            'company_id' => $company->id, 'product_id' => $productId, 'branch_id' => 'hq',
+            'branch_name' => 'Headquarters', 'quantity' => 5, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->actingAs($user)->withoutMiddleware([SubscriptionActive::class, RequireActiveBranch::class,
+            CheckPlanAccess::class, ForceLogoutExpiredSession::class, EnforceDeviceSessionLimit::class,
+            VerifyTenantSession::class])->withSession(['current_tenant_id' => $company->id,
+                'active_branch_id' => 'hq', 'active_branch_name' => 'Headquarters']);
+        $this->put(route('inventory.Products.update', $productId), [
+            'name' => 'Stock Posting Product', 'sku' => 'STOCK-POST-EDIT', 'price' => 200,
+            'purchase_price' => 100, 'stock' => 3.125, 'unit_type' => 'unit', 'status' => 'active',
+        ])->assertRedirect(route('product-list'))->assertSessionHas('success');
+        $movement = DB::table('inventory_history')->where('product_id', $productId)
+            ->where('reference', 'Product Edit Stock Adjustment')->sole();
+        $this->assertEquals(1.875, $movement->quantity);
+        $journal = DB::table('transactions')->where('reference', 'STK-ADJ-'.$movement->id)->get();
+        $this->assertCount(2, $journal);
+        $this->assertEquals(187.50, $journal->sum('debit'));
+        $this->assertEquals(187.50, $journal->sum('credit'));
+        $this->assertTrue($journal->every(fn ($row) => $row->company_id == $company->id && $row->branch_id === 'hq'));
+    }
+
     public function test_existing_product_stock_edit_saves_without_legacy_unit_fields(): void
     {
         $company = Company::create(['name' => 'Stock Edit Business']);

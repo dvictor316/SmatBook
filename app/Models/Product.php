@@ -19,6 +19,7 @@ class Product extends Model
     protected $appends = ['image_url'];
 
     public ?array $inventoryMovementBranch = null;
+    public bool $skipInventoryHistory = false;
 
     /**
      * Thread-local label used by ProductObserver to write a meaningful

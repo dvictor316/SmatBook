@@ -58,6 +58,9 @@ class ProductObserver
     // Automatically logs when STOCK changes on an existing product
     public function updated(Product $product)
     {
+        if ($product->skipInventoryHistory) {
+            return;
+        }
         if ($product->isDirty('stock')) {
             $oldStock = $product->getOriginal('stock');
             $newStock = $product->stock;
@@ -89,6 +92,26 @@ class ProductObserver
             if ($diff > 0 && $this->shouldMirrorStockInToPurchase($contextLabel)) {
                 $this->mirrorStockInToPurchase($product, (float) abs($diff), (int) $historyId, $payload);
             }
+        }
+    }
+
+    /** Record an explicit branch stock count within the product edit transaction. */
+    public function recordManualStockEdit(Product $product, float $delta, array $branch): void
+    {
+        if (abs($delta) < 0.000001) {
+            return;
+        }
+        $schema = app(SchemaColumnCache::class);
+        $payload = $schema->filterPayload('inventory_history', [
+            'product_id' => $product->id, 'quantity' => abs($delta), 'type' => $delta > 0 ? 'in' : 'out',
+            'reference' => 'Product Edit Stock Adjustment', 'company_id' => $product->company_id,
+            'user_id' => auth()->id(), 'branch_id' => $branch['id'] ?? null,
+            'branch_name' => $branch['name'] ?? null, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $historyId = DB::table('inventory_history')->insertGetId($payload);
+        LedgerService::postInventoryCountAdjustment($product, $delta, $historyId, $branch);
+        if ($delta > 0) {
+            $this->mirrorStockInToPurchase($product, $delta, (int) $historyId, $payload);
         }
     }
 

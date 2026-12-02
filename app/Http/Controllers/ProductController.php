@@ -2413,14 +2413,19 @@ public function inventory(Request $request)
                 $validated['image'] = $newImagePath;
             }
 
-            DB::transaction(function () use ($product, $validated, $cartonSellingPrice, $salesUnitNames, $priceListPrices, $stockBranch) {
+            DB::transaction(function () use ($product, $validated, $cartonSellingPrice, $salesUnitNames, $priceListPrices, $stockBranch, $existingBranchStock) {
                 $product->inventoryMovementBranch = $stockBranch;
+                $product->skipInventoryHistory = true;
                 try {
                     $product->update($validated);
                 } finally {
                     $product->inventoryMovementBranch = null;
+                    $product->skipInventoryHistory = false;
                 }
                 $this->branchInventory->setBranchStock($product, (float) $validated['stock'], $stockBranch);
+                app(\App\Observers\ProductObserver::class)->recordManualStockEdit(
+                    $product, (float) $validated['stock'] - $existingBranchStock, $stockBranch
+                );
                 $this->syncProductUnitRows($product->fresh(['unit', 'baseUnit', 'purchaseUnit']), $salesUnitNames);
                 $this->applyCartonSellingPrice($product, $cartonSellingPrice);
                 $this->syncProductPriceListItems($product, $priceListPrices);
