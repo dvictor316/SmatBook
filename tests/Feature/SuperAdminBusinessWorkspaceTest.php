@@ -50,6 +50,49 @@ class SuperAdminBusinessWorkspaceTest extends TestCase
         $this->assertDatabaseCount('companies', 1);
     }
 
+    public function test_super_admin_business_pages_activate_their_workspace_from_platform_context(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'company_id' => null]);
+        $clientOwner = User::factory()->create(['role' => 'admin']);
+        $client = Company::create([
+            'user_id' => $clientOwner->id,
+            'owner_id' => $clientOwner->id,
+            'name' => 'Client Workspace',
+            'plan' => 'basic',
+        ]);
+        $clientOwner->forceFill(['company_id' => $client->id])->save();
+        $clientStaff = User::factory()->create([
+            'company_id' => $client->id,
+            'role' => 'cashier',
+            'name' => 'Client Workspace Staff',
+        ]);
+
+        $this->actingAs($admin)->withSession(['workspace_context' => 'platform'])
+            ->get(route('branches.index'))
+            ->assertOk()
+            ->assertSee('Business Branches')
+            ->assertSee('Create Branch')
+            ->assertDontSee('Please complete setup and select a branch');
+
+        $businessId = (int) session('current_tenant_id');
+        $this->assertGreaterThan(0, $businessId);
+        $this->assertNotSame((int) $client->id, $businessId);
+        $this->assertSame('business', session('workspace_context'));
+        $this->assertNotEmpty(session('active_branch_id'));
+
+        $ownStaff = User::factory()->create([
+            'company_id' => $businessId,
+            'role' => 'cashier',
+            'name' => 'Own Workspace Staff',
+        ]);
+
+        $this->get(route('users.index', ['category' => 'all']))
+            ->assertOk()
+            ->assertSee($ownStaff->name)
+            ->assertDontSee($clientStaff->name)
+            ->assertDontSee('Please complete setup and select a branch');
+    }
+
     public function test_business_dashboard_does_not_load_an_unused_list_of_all_permissions(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin', 'company_id' => null]);

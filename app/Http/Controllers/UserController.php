@@ -27,7 +27,10 @@ class UserController extends Controller
         $query = User::query();
         $actor = Auth::user();
 
-        if ($this->isCentralAdmin($actor)) {
+        if (
+            $this->isCentralAdmin($actor)
+            && (session('workspace_context') !== 'business' || request()->routeIs('super_admin.*'))
+        ) {
             return $query;
         }
 

@@ -15,13 +15,21 @@ class RequireActiveBranch
 
     public function handle(Request $request, Closure $next)
     {
-        // Platform users do not operate inside a tenant branch.
         $user = $request->user();
-        if ($user && (
-            $user->isSuperAdmin()
-            || $user->hasRole('state_manager')
-            || $user->hasRole('deployment_manager')
-        )) {
+        if ($user && $user->isSuperAdmin()) {
+            if (
+                session('workspace_context') !== 'business'
+                || (int) session('current_tenant_id', 0) <= 0
+            ) {
+                app(\App\Support\SuperAdminBusinessWorkspace::class)->activate($user);
+            } elseif (! $this->activeBranchResolver->ensureSession($user)) {
+                app(\App\Support\SuperAdminBusinessWorkspace::class)->activate($user);
+            }
+
+            return $next($request);
+        }
+
+        if ($user && ($user->hasRole('state_manager') || $user->hasRole('deployment_manager'))) {
             return $next($request);
         }
 
