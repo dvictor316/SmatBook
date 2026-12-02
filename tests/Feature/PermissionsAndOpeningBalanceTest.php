@@ -125,7 +125,20 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $administrator = Role::firstOrCreate(['name' => 'Administrator']);
         $owner->update(['role_id' => $administrator->id, 'permissions_override' => []]);
         $this->get(route('reports.hub'))->assertOk();
-        $this->getJson(route('purchases.create'))->assertForbidden();
+        $this->getJson(route('purchases.create'))->assertOk();
+        $this->getJson(route('purchase-orders'))->assertOk();
+        $this->getJson(route('purchase-requisitions.index'))->assertOk();
+        $this->getJson(route('rfq.index'))->assertOk();
+        $this->getJson(route('grn.index'))->assertOk();
+        $this->getJson(route('landed-costs.index'))->assertOk();
+        $this->getJson(route('suppliers.index'))->assertOk();
+        $sidebar = view('layout.partials.sidebars.basic')->render();
+        $this->assertStringContainsString('Purchases</span>', $sidebar);
+        $this->assertStringContainsString('Purchase Orders</a>', $sidebar);
+        $this->assertTrue($owner->hasPermissionTo('purchases.purchases.delete'));
+        $this->assertTrue($owner->hasPermissionTo('purchase_orders.purchase_orders.delete'));
+        $this->assertTrue($owner->hasPermissionTo('vendors.vendors.delete'));
+        $this->assertTrue($owner->hasPermissionTo('inventory.products.view_purchase_price'));
         $this->postJson(route('reports.email-report'))->assertForbidden();
 
         $this->workspace('admin', []);

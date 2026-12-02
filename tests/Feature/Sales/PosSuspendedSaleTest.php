@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Sales;
 
+use App\Http\Middleware\{EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, VerifyTenantSession};
 use App\Models\Company;
 use App\Models\Account;
 use App\Models\PosSuspendedSale;
@@ -228,11 +229,17 @@ class PosSuspendedSaleTest extends TestCase
             ->assertJsonPath('message', 'Sales Suspense is not fully installed on this server. Deploy the latest code and run php artisan migrate --force.');
     }
 
-    public function test_successful_checkout_removes_the_claimed_suspended_sale_atomically(): void
+    public function test_workspace_staff_can_open_pos_and_checkout_a_suspended_sale_with_assigned_pos_permissions(): void
     {
         $company = Company::create(['name' => 'Suspense Checkout', 'industry' => 'retail', 'plan' => 'Enterprise']);
-        $user = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
-        $this->actingAs($user)->withoutMiddleware()->withSession([
+        $user = User::factory()->create([
+            'company_id' => $company->id, 'role' => 'staff',
+            'permissions_override' => ['sales.pos.view', 'sales.pos.create'],
+        ]);
+        $this->actingAs($user)->withoutMiddleware([
+            EnforceDeviceSessionLimit::class, ForceLogoutExpiredSession::class,
+            RequireActiveBranch::class, VerifyTenantSession::class,
+        ])->withSession([
             'current_tenant_id' => $company->id,
             'active_branch_id' => 'hq',
             'active_branch_name' => 'Headquarters',
@@ -259,6 +266,9 @@ class PosSuspendedSaleTest extends TestCase
             'price' => 20,
             'purchase_price' => 10,
         ]);
+        $this->get(route('sales.showPos'))->assertOk()->assertSee('sell: true', false);
+        $this->get(route('sales.returnToPos'))->assertRedirect(route('sales.showPos'));
+        $this->getJson(route('pos.suspense.index'))->assertOk()->assertJsonCount(0, 'sales');
         $token = (string) Str::uuid();
         $saved = $this->postJson(route('pos.suspense.store'), [
             'claim_token' => $token,
@@ -292,5 +302,23 @@ class PosSuspendedSaleTest extends TestCase
         $this->assertSame(200, $response->status(), $response->getContent());
         $this->assertDatabaseHas('sales', ['id' => $response->json('sale_id'), 'company_id' => $company->id]);
         $this->assertDatabaseMissing('pos_suspended_sales', ['id' => $suspendedSaleId]);
+        $this->assertEquals(4, $product->fresh()->stock);
+        $this->postJson(route('pos.return.store'), [])->assertForbidden();
+        $this->deleteJson(route('sales.destroy', $response->json('sale_id')))->assertForbidden();
+        $this->postJson(route('pos.price-edit-setting'), [])->assertForbidden();
+
+        $otherCompany = Company::create(['name' => 'Other POS Workspace']);
+        $otherUser = User::factory()->create(['company_id' => $otherCompany->id]);
+        $foreignProduct = Product::create([
+            'company_id' => $otherCompany->id, 'user_id' => $otherUser->id, 'branch_id' => 'hq',
+            'name' => 'Foreign Coffee', 'sku' => 'FOREIGN-CHECKOUT-COFFEE', 'price' => 20, 'purchase_price' => 10,
+        ]);
+        $this->postJson(route('sales.store'), [
+            'payment_method' => 'Cash', 'total' => 20, 'paid' => 20,
+            'items' => [['id' => $foreignProduct->id, 'qty' => 1, 'price' => 20]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('items');
+
+        auth()->logout();
+        $this->postJson(route('sales.store'), [])->assertUnauthorized();
     }
 }

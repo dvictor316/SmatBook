@@ -1123,6 +1123,7 @@ public function customerDetails($id = null)
 
     public function showPos()
     {
+        abort_if($this->tenantCompanyId() <= 0, 403, 'No business workspace is active.');
         $activeBranch = $this->getActiveBranchContext();
         if (!$this->hasDatabaseConnection()) {
             return $this->posFallbackView(
@@ -1774,6 +1775,7 @@ public function store(Request $request)
 {
     $isStarterPlan = PlanAccess::resolveTierForUser(auth()->user()) === 'starter';
     $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id);
+    abort_if($companyId <= 0, 403, 'No business workspace is active.');
     $clientSaleId = trim((string) $request->input('client_sale_id', ''));
 
     if ($clientSaleId !== '' && $request->filled('offline_company_id')) {

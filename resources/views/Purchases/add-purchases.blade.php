@@ -4,7 +4,7 @@
 @php
     $isEditingPurchase = isset($purchase);
     $canEditPurchaseSalesPrice = auth()->user()?->isSuperAdmin()
-        || (auth()->user()?->permissions_override === null && (auth()->user()?->hasRole('administrator') || auth()->user()?->hasRole('admin')))
+        || auth()->user()?->hasRole('administrator')
         || auth()->user()?->hasPermissionTo('inventory.products.edit');
     $purchaseDateValue = old('purchase_date', $isEditingPurchase && !empty($purchase->purchase_date)
         ? \Illuminate\Support\Carbon::parse($purchase->purchase_date)->format('Y-m-d')

@@ -374,6 +374,13 @@ class User extends Authenticatable
                 return false;
             }
 
+            if (str_starts_with($permissionName, 'purchases.purchases.')
+                || str_starts_with($permissionName, 'purchase_orders.purchase_orders.')
+                || str_starts_with($permissionName, 'vendors.vendors.')
+                || $permissionName === 'inventory.products.view_purchase_price') {
+                return true;
+            }
+
             $action = Str::afterLast($permissionName, '.');
             if ($allowAdministratorRead && (!$this->role_id || $role)
                 && ($action === 'view' || str_starts_with($action, 'view_'))) {

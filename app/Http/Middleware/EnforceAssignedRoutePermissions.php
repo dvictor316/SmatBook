@@ -54,7 +54,16 @@ class EnforceAssignedRoutePermissions
 
         $specialPermission = match (true) {
             $uri === 'api/user' => [],
-            $name === 'grn.destroy' => [], // The route authorizes deletion through its GRN gate.
+            $name === 'sales.store' => ['sales.pos.create', 'sales.invoices.create'],
+            $name === 'sales.returnToPos' => ['sales.pos.view'],
+            $name === 'pos.return.store' => ['sales.invoices.edit'],
+            str_starts_with($name, 'pos.suspense.') => [
+                str_ends_with($name, '.index') ? 'sales.pos.view' : 'sales.pos.create',
+            ],
+            $name === 'grn.destroy' => ['purchase_orders.purchase_orders.delete'],
+            $name === 'expenses.quick-add-supplier' => ['vendors.vendors.create'],
+            $name === 'finance.approvals.from-purchase',
+            $name === 'finance.recurring.from-purchase' => ['purchase_orders.purchase_orders.edit'],
             $name === 'roles.delete-user' => ['user_management.users.delete'],
             $name === 'roles.permissions.json' => ['user_management.users.create', 'user_management.users.edit'],
             str_contains($name, 'receive-payment'), str_ends_with($name, '.pay') => ['finance.payments.create'],

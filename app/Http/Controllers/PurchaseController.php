@@ -49,8 +49,12 @@ public function __construct(private readonly BranchInventoryService $branchInven
     {
     }
 
-public function getActiveBranchContext(): array
+public function getActiveBranchContext(bool $forBrowsing = false): array
     {
+        if ($forBrowsing && strtolower(trim((string) session('active_branch_scope'))) === 'all') {
+            return ['id' => null, 'name' => null];
+        }
+
         $branchId = session('active_branch_id') ? (string) session('active_branch_id') : null;
         $branchName = session('active_branch_name') ? (string) session('active_branch_name') : null;
 
@@ -66,9 +70,9 @@ public function getActiveBranchContext(): array
         ];
     }
 
-private function applyBranchScope($query, string $table = 'purchases')
+private function applyBranchScope($query, string $table = 'purchases', ?array $activeBranch = null)
     {
-        $activeBranch = $this->getActiveBranchContext();
+        $activeBranch ??= $this->getActiveBranchContext();
 
         $branchId = trim((string) ($activeBranch['id'] ?? ''));
         $branchName = trim((string) ($activeBranch['name'] ?? ''));
@@ -132,7 +136,7 @@ private function applyBranchScope($query, string $table = 'purchases')
     {
         $user = auth()->user();
         return $user && ($user->isSuperAdmin()
-            || ($user->permissions_override === null && ($user->hasRole('administrator') || $user->hasRole('admin')))
+            || $user->hasRole('administrator')
             || $user->hasPermissionTo('inventory.products.edit'));
     }
 
@@ -319,14 +323,14 @@ private function applyBranchScope($query, string $table = 'purchases')
 
     public function index()
     {
-        $activeBranch = $this->getActiveBranchContext();
+        $activeBranch = $this->getActiveBranchContext(forBrowsing: true);
         // 1. Fetch Purchases (using 'vendor' or 'supplier' based on your model relation)
         $purchaseQuery = Purchase::with(['supplier', 'items.product']);
         if (app(\App\Support\SchemaColumnCache::class)->hasTable('supplier_payments')) {
             $purchaseQuery->with('supplierPayments');
         }
         $this->applyTenantScope($purchaseQuery, 'purchases');
-        $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyBranchScope($purchaseQuery, 'purchases', $activeBranch);
         $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $this->excludeSyntheticStockReceipts($purchaseQuery);
         $purchases = $purchaseQuery->orderBy('created_at', 'desc')->paginate(\App\Support\PageSize::resolve())->withQueryString();
@@ -347,7 +351,7 @@ private function applyBranchScope($query, string $table = 'purchases')
         if (!empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks')) {
             $productQuery->whereHas('branchStocks', fn ($q) => $q->where('branch_id', $activeBranch['id']));
         } else {
-            $this->applyBranchScope($productQuery, 'products');
+            $this->applyBranchScope($productQuery, 'products', $activeBranch);
         }
         $products = $productQuery->paginate(\App\Support\PageSize::resolve())->withQueryString();
             
@@ -360,7 +364,7 @@ private function applyBranchScope($query, string $table = 'purchases')
      */
     public function purchaseReport(Request $request)
     {
-        $activeBranch = $this->getActiveBranchContext();
+        $activeBranch = $this->getActiveBranchContext(forBrowsing: true);
         $search = $request->input('search');
 
         $productQuery = Product::with('category');
@@ -368,7 +372,7 @@ private function applyBranchScope($query, string $table = 'purchases')
         if (!empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks')) {
             $productQuery->whereHas('branchStocks', fn ($q) => $q->where('branch_id', $activeBranch['id']));
         } else {
-            $this->applyBranchScope($productQuery, 'products');
+            $this->applyBranchScope($productQuery, 'products', $activeBranch);
         }
         $products = $productQuery
             ->when($search, function ($query) use ($search) {
@@ -383,7 +387,7 @@ private function applyBranchScope($query, string $table = 'purchases')
             $purchaseQuery->with('supplierPayments');
         }
         $this->applyTenantScope($purchaseQuery, 'purchases');
-        $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyBranchScope($purchaseQuery, 'purchases', $activeBranch);
         $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $this->excludeSyntheticStockReceipts($purchaseQuery);
         $purchaseDateColumn = Schema::hasColumn('purchases', 'purchase_date')
@@ -740,7 +744,7 @@ public function show($id)
     {
         $purchaseQuery = Purchase::with(['vendor', 'bank', 'items.product']);
         $this->applyTenantScope($purchaseQuery, 'purchases');
-        $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyBranchScope($purchaseQuery, 'purchases', $this->getActiveBranchContext(forBrowsing: true));
         $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->findOrFail($id);
         
@@ -1508,7 +1512,7 @@ public function show($id)
     {
         $ordersQuery = Purchase::with(['vendor', 'supplier', 'bank']);
         $this->applyTenantScope($ordersQuery, 'purchases');
-        $this->applyBranchScope($ordersQuery, 'purchases');
+        $this->applyBranchScope($ordersQuery, 'purchases', $this->getActiveBranchContext(forBrowsing: true));
         $this->excludeSyntheticStockReceipts($ordersQuery);
 
         $orders = $ordersQuery

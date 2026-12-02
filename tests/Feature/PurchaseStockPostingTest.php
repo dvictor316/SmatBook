@@ -912,7 +912,7 @@ class PurchaseStockPostingTest extends TestCase
         $this->assertEquals(190, $product->price);
     }
 
-    public function test_sales_price_requires_inventory_permission_and_invalid_prices_do_not_post_stock(): void
+    public function test_sales_price_requires_inventory_permission_except_for_admins_and_invalid_prices_do_not_post_stock(): void
     {
         [$product, $payload] = $this->workspace();
         Company::whereKey($product->company_id)->update(['owner_id' => auth()->id()]);
@@ -925,10 +925,12 @@ class PurchaseStockPostingTest extends TestCase
         $this->assertStock($product, 5, 5);
         $this->assertEquals(150, $product->price);
         auth()->user()->update(['role' => 'admin', 'permissions_override' => []]);
-        $this->post(route('purchases.store'), $payload)->assertForbidden();
-        auth()->user()->update(['role' => 'employee', 'permissions_override' => ['inventory.products.edit']]);
         $this->post(route('purchases.store'), $payload)->assertSessionHas('success');
         $this->assertStock($product, 7, 7);
+        $this->assertEquals(175, $product->fresh()->price);
+        auth()->user()->update(['role' => 'employee', 'permissions_override' => ['inventory.products.edit']]);
+        $this->post(route('purchases.store'), $payload)->assertSessionHas('success');
+        $this->assertStock($product, 9, 9);
         $this->assertEquals(175, $product->price);
     }
 
@@ -938,7 +940,7 @@ class PurchaseStockPostingTest extends TestCase
         Company::whereKey($product->company_id)->update(['owner_id' => auth()->id()]);
         view()->share('errors', new \Illuminate\Support\ViewErrorBag());
         $response = $this->get(route('purchases.create'))->assertOk()
-            ->assertSee('Sales Price')->assertSee('purchaseSupplierModal')->assertSee('products[${rowIndex}][sales_price]', false);
+            ->assertSee('Selling Price')->assertSee('purchaseSupplierModal')->assertSee('products[${rowIndex}][sales_price]', false);
         if ($preview = getenv('PURCHASE_PREVIEW_PATH')) {
             file_put_contents($preview, $response->getContent());
         }
