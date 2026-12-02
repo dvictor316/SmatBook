@@ -4415,6 +4415,7 @@ body.pos-terminal-workspace #pos-sell-screen .category-pill:focus,
 body.pos-terminal-workspace #pos-sell-screen .category-pill:active,
 body.pos-terminal-workspace #pos-sell-screen .category-pill.active {
     color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
     opacity: 1 !important;
     filter: none !important;
     transition: none !important;
@@ -4426,7 +4427,12 @@ body.pos-terminal-workspace #pos-sell-screen .category-pill:hover:nth-child(n) {
     background: #e8f3ff !important;
     border-color: #b7d5f5 !important;
     color: #17365f !important;
+    -webkit-text-fill-color: #17365f !important;
     text-shadow: none !important;
+}
+body.pos-terminal-workspace #pos-sell-screen .category-pill:hover:nth-child(n) * {
+    color: #17365f !important;
+    -webkit-text-fill-color: #17365f !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid .product-card[hidden] {
