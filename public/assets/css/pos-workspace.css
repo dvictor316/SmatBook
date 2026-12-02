@@ -4499,7 +4499,7 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:focus-visible,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn.active,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:hover,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible {
-    background: #ffffff !important;
+    background: #fff2cc !important;
     border-color: #9bb2d0 !important;
     border-bottom-color: #f0c85c !important;
     color: #12355f !important;
