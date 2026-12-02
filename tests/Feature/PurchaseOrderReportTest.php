@@ -21,7 +21,11 @@ class PurchaseOrderReportTest extends TestCase
         $this->user = User::factory()->create([
             'company_id' => $company->id,
             'role' => 'cashier',
-            'permissions_override' => ['purchase_orders.purchase_orders.view', 'purchase_orders.purchase_orders.create'],
+            'permissions_override' => [
+                'purchase_orders.purchase_orders.view',
+                'purchase_orders.purchase_orders.create',
+                'reports.reports.view',
+            ],
         ]);
         $this->withoutMiddleware([
             CheckPlanAccess::class, EnforceDeviceSessionLimit::class, ForceLogoutExpiredSession::class,
@@ -49,7 +53,8 @@ class PurchaseOrderReportTest extends TestCase
         $outstanding = route('reports.outstanding-purchase-orders');
         $received = route('reports.received-purchase-orders-by-vendor');
 
-        $this->get($outstanding)->assertOk()->assertSee('SUNRISE-ORDER-001');
+        $this->get($outstanding)->assertOk()->assertSee('SUNRISE-ORDER-001')
+            ->assertSee('Rice')->assertSee('Outstanding: 5');
         $this->get($received)->assertOk()->assertDontSee('SUNRISE-ORDER-001');
 
         $receipt = [
@@ -60,7 +65,8 @@ class PurchaseOrderReportTest extends TestCase
         ];
         $this->post(route('grn.store'), $receipt)->assertRedirect(route('grn.index'));
         $order->update(['status' => 'paid']);
-        $this->get($outstanding)->assertOk()->assertSee('SUNRISE-ORDER-001');
+        $this->get($outstanding)->assertOk()->assertSee('SUNRISE-ORDER-001')
+            ->assertSee('Rice')->assertSee('Outstanding: 3');
         $this->get($received)->assertOk()->assertSee('SUNRISE-ORDER-001')
             ->assertSee('Sunrise Foods')->assertSee('Partially received')->assertSee('05 Nov 2026');
 
@@ -111,7 +117,7 @@ class PurchaseOrderReportTest extends TestCase
         $this->get(route('reports.hub'))->assertOk()->assertSee('Outstanding Purchase Orders')
             ->assertSee('Received Purchase Orders by Vendor');
 
-        $this->user->update(['permissions_override' => []]);
+        $this->user->update(['permissions_override' => ['reports.reports.view']]);
         $this->get(route('reports.hub'))->assertOk()->assertDontSee('Outstanding Purchase Orders')
             ->assertDontSee('Received Purchase Orders by Vendor');
         $this->getJson(route('reports.outstanding-purchase-orders'))->assertForbidden();

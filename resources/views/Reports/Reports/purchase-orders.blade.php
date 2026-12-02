@@ -4,6 +4,7 @@
 @php
     $title = $receivedReport ? 'Received Purchase Orders by Vendor' : 'Outstanding Purchase Orders';
     $formatDate = fn ($date) => $date ? \Illuminate\Support\Carbon::parse($date)->format('d M Y') : '—';
+    $formatQuantity = fn ($quantity) => rtrim(rtrim(number_format((float) $quantity, 4), '0'), '.');
 @endphp
 
 <div class="page-wrapper">
@@ -66,7 +67,7 @@
                                 <th scope="col">Latest Receipt</th>
                                 <th scope="col">Receipt Status</th>
                             @else
-                                <th scope="col" class="text-end">Lines Outstanding</th>
+                                <th scope="col">Outstanding Products &amp; Qty</th>
                             @endif
                             <th scope="col" class="text-end">Order Total</th>
                         </tr>
@@ -89,7 +90,20 @@
                                         @endif
                                     </td>
                                 @else
-                                    <td class="text-end">{{ $order->items_count ? number_format($order->open_lines_count) : '—' }}</td>
+                                    <td>
+                                        @forelse($order->items as $item)
+                                            @php
+                                                $outstandingQty = max(0, (float) $item->qty - (float) ($item->received_qty ?? 0));
+                                                $productName = $item->product?->name ?: ($item->description ?: ($item->product_id ? 'Product #'.$item->product_id : 'Unspecified product'));
+                                            @endphp
+                                            <div class="d-flex justify-content-between align-items-center gap-3 {{ !$loop->last ? 'border-bottom pb-1 mb-1' : '' }}">
+                                                <span>{{ $productName }}</span>
+                                                <span class="badge bg-warning-light text-warning text-nowrap">Outstanding: {{ $formatQuantity($outstandingQty) }}</span>
+                                            </div>
+                                        @empty
+                                            <span class="text-muted">—</span>
+                                        @endforelse
+                                    </td>
                                 @endif
                                 <td class="text-end">{{ \App\Support\GeoCurrency::format((float) $order->total_amount, 'NGN', $geoCurrency ?? null, $geoCurrencyLocale ?? null) }}</td>
                             </tr>

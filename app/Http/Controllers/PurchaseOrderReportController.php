@@ -90,6 +90,9 @@ class PurchaseOrderReportController extends Controller
             $query->whereNotIn($status, ['received', 'completed', 'closed', 'canceled', 'cancelled', 'returned'])
                 ->where(fn (Builder $query) => $query->whereHas('items', $openLines)
                     ->orWhereDoesntHave('items', $orderLines));
+            $query->with(['items' => function ($relation) use ($openLines) {
+                $openLines($relation->getQuery())->with('product');
+            }]);
         }
 
         $orders = $query->orderByDesc('order_date')->orderByDesc('purchases.id')
