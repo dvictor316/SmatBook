@@ -69,7 +69,7 @@
     </li>
 
     @if($canAccessPurchase('purchases.purchases.view_all', 'purchases.purchases.view_own', 'purchases.purchases.view', 'purchases.purchases.create', 'purchases.purchases.edit', 'purchases.purchases.delete', 'purchases.purchases.add_payment', 'purchases.purchases.delete_payment', 'purchase_orders.purchase_orders.view', 'purchase_orders.purchase_orders.create', 'purchase_orders.purchase_orders.edit', 'purchase_orders.purchase_orders.delete', 'vendors.vendors.view_all', 'vendors.vendors.view_own', 'vendors.vendors.create', 'vendors.vendors.edit', 'vendors.vendors.delete'))
-    <li class="submenu {{ Request::is('suppliers*', 'purchases*', 'purchase-transaction') ? 'active subdrop' : '' }}">
+    <li class="submenu {{ Request::is('suppliers*', 'purchases*', 'purchase-orders*', 'purchase-transaction', 'grn*') ? 'active subdrop' : '' }}">
         <a href="#"><i class="fe fe-shopping-bag"></i><span>Purchases</span><span class="menu-arrow"></span></a>
         <ul>
             @if($canAccessPurchase('purchases.purchases.view_all', 'purchases.purchases.view_own', 'purchases.purchases.view') && Route::has('purchases.index'))
@@ -77,6 +77,10 @@
             @endif
             @if($canAccessPurchase('purchases.purchases.create') && Route::has('purchases.create'))
                 <li><a href="{{ route('purchases.create') }}">Bills</a></li>
+            @endif
+            @if($canAccessPurchase('purchase_orders.purchase_orders.view'))
+                <li><a href="{{ route('purchase-orders') }}">Purchase Orders</a></li>
+                <li><a href="{{ route('grn.index') }}">Goods Received Notes</a></li>
             @endif
             @if($canAccessPurchase('purchases.purchases.view_all', 'purchases.purchases.view_own', 'purchases.purchases.view') && Route::has('purchase-transaction'))
                 <li><a href="{{ route('purchase-transaction') }}">Purchase Ledger</a></li>

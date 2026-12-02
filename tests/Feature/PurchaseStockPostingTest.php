@@ -56,6 +56,53 @@ class PurchaseStockPostingTest extends TestCase
             fn ($rows) => (float) $rows->firstWhere('id', $product->id)?->active_branch_stock === 13.0);
     }
 
+    public function test_all_branches_shows_purchases_beyond_the_default_posting_branch(): void
+    {
+        [$product] = $this->workspace();
+        $companyId = $product->company_id;
+        $otherCompany = Company::create(['name' => 'Other Purchase Workspace']);
+        Setting::updateOrCreate(['key' => "branches_json_company_{$companyId}"], ['value' => json_encode([
+            ['id' => 'hq', 'name' => 'Headquarters', 'is_active' => true],
+            ['id' => 'north', 'name' => 'North Branch', 'is_active' => true],
+        ])]);
+
+        foreach ([
+            [$companyId, 'PUR-HQ', 'hq', 'Headquarters'],
+            [$companyId, 'PUR-NORTH', 'north', 'North Branch'],
+            [$otherCompany->id, 'PUR-OTHER-WORKSPACE', 'hq', 'Headquarters'],
+        ] as [$ownerCompany, $number, $branchId, $branchName]) {
+            Purchase::create([
+                'company_id' => $ownerCompany, 'purchase_no' => $number,
+                'branch_id' => $branchId, 'branch_name' => $branchName, 'total_amount' => 100,
+            ]);
+        }
+
+        config(['tenancy.enforce_scopes_in_console' => true]);
+        view()->share('errors', new \Illuminate\Support\ViewErrorBag());
+        $this->withSession(['active_branch_scope' => 'all', 'active_branch_id' => null, 'active_branch_name' => null]);
+        foreach (['purchases.index', 'purchase-report', 'purchase-orders'] as $name) {
+            $this->get(route($name))->assertOk()->assertSee('PUR-HQ')->assertSee('PUR-NORTH')->assertDontSee('PUR-OTHER-WORKSPACE');
+        }
+
+        $this->withSession(['active_branch_scope' => 'branch', 'active_branch_id' => 'hq', 'active_branch_name' => 'Headquarters']);
+        $this->get(route('purchases.index'))->assertOk()->assertSee('PUR-HQ')->assertDontSee('PUR-NORTH');
+    }
+
+    public function test_basic_purchase_menu_exposes_orders_and_goods_receipts_with_order_view_permission(): void
+    {
+        [$product] = $this->workspace();
+        $user = User::factory()->create([
+            'company_id' => $product->company_id, 'role' => 'cashier',
+            'permissions_override' => ['purchase_orders.purchase_orders.view'],
+        ]);
+        $this->actingAs($user);
+        $menu = view('layout.partials.sidebars.basic')->render();
+
+        $this->assertStringContainsString(route('purchase-orders'), $menu);
+        $this->assertStringContainsString(route('grn.index'), $menu);
+        $this->assertStringNotContainsString(route('purchases.index'), $menu);
+    }
+
     public function test_purchase_repairs_a_stale_legacy_stock_quantity_without_losing_the_addition(): void
     {
         [$product, $payload] = $this->workspace();
