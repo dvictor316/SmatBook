@@ -18,6 +18,8 @@ class PurchaseItem extends Model
         'product_id', 
         'qty', 
         'unit_price',
+        'unit_discount',
+        'line_total',
         'unit',
         'unit_type',
         'conversion_factor',
@@ -27,9 +29,20 @@ class PurchaseItem extends Model
     protected $casts = [
         'qty' => 'float',
         'unit_price' => 'float',
+        'unit_discount' => 'float',
+        'line_total' => 'float',
         'conversion_factor' => 'float',
         'stock_units' => 'float',
     ];
+
+    public function getNetAmountAttribute(): float
+    {
+        if ($this->unit_discount !== null) {
+            return (float) $this->line_total;
+        }
+
+        return (float) ($this->total_amount ?? $this->amount ?? ($this->line_total ?: $this->qty * $this->unit_price));
+    }
 
     // Link back to the main Purchase
     public function purchase()

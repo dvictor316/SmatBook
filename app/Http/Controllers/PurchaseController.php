@@ -613,7 +613,8 @@ private function applyBranchScope($query, string $table = 'purchases')
 
             // Create purchase items
             foreach ($request->products as $item) {
-                $itemAmount = ($item['quantity'] * $item['rate']) - ($item['discount'] ?? 0);
+                $unitDiscount = $this->purchaseUnitDiscount($item);
+                $itemAmount = $item['quantity'] * ($item['rate'] - $unitDiscount);
                 $product = Product::with(['unit', 'baseUnit', 'purchaseUnit'])->lockForUpdate()->findOrFail($item['product_id']);
                 $quantity = (float) $item['quantity'];
                 $lineUnit = $this->resolvePurchaseLineUnit($product, $item);
@@ -624,6 +625,7 @@ private function applyBranchScope($query, string $table = 'purchases')
                     'product_id' => $product->id,
                     'qty' => $quantity,
                     'unit_price' => (float) $item['rate'],
+                    'unit_discount' => $unitDiscount,
                 ];
 
                 // Optional compatibility if extra columns exist in a different schema
@@ -896,10 +898,10 @@ public function show($id)
             'products.*.sales_price' => 'nullable|numeric|min:0|max:999999999999.99',
             'products.*.unit' => 'nullable|string|max:80',
             'products.*.discount' => 'nullable|numeric|min:0',
-            'products.*.tax_id' => 'nullable|exists:taxes,id',
+            'products.*.tax_id' => 'nullable|exists:tax_codes,id',
             'discount_type' => 'in:percentage,fixed',
             'discount_value' => 'nullable|numeric|min:0',
-            'tax_id' => 'nullable|exists:taxes,id',
+            'tax_id' => 'nullable|exists:tax_codes,id',
             'bank_id' => 'nullable|exists:banks,id',
             'notes' => 'nullable|string|max:500',
             'terms_conditions' => 'nullable|string',
@@ -945,7 +947,8 @@ public function show($id)
             $purchase->items()->delete();
             
             foreach ($request->products as $item) {
-                $itemAmount = ($item['quantity'] * $item['rate']) - ($item['discount'] ?? 0);
+                $unitDiscount = $this->purchaseUnitDiscount($item);
+                $itemAmount = $item['quantity'] * ($item['rate'] - $unitDiscount);
                 $product = Product::with(['unit', 'baseUnit', 'purchaseUnit'])->lockForUpdate()->findOrFail($item['product_id']);
                 $quantity = (float) $item['quantity'];
                 $lineUnit = $this->resolvePurchaseLineUnit($product, $item);
@@ -956,6 +959,7 @@ public function show($id)
                     'product_id' => $product->id,
                     'qty' => $quantity,
                     'unit_price' => (float) $item['rate'],
+                    'unit_discount' => $unitDiscount,
                 ];
                 if (Schema::hasColumn('purchase_items', 'quantity')) {
                     $itemPayload['quantity'] = (float) $item['quantity'];
@@ -1250,6 +1254,11 @@ public function show($id)
         }
     }
 
+    private function purchaseUnitDiscount(array $item): float
+    {
+        return min((float) ($item['discount'] ?? 0), (float) $item['rate']);
+    }
+
     /**
      * Calculate purchase totals.
      */
@@ -1262,10 +1271,9 @@ public function show($id)
         foreach ($request->products as $item) {
             $quantity = $item['quantity'];
             $rate = $item['rate'];
-            $discount = $item['discount'] ?? 0;
             
             $taxableAmount += $quantity * $rate;
-            $itemDiscounts += $discount;
+            $itemDiscounts += $quantity * $this->purchaseUnitDiscount($item);
         }
         
         // Apply global discount
@@ -1276,7 +1284,7 @@ public function show($id)
             $globalDiscount = $request->discount_value ?? 0;
         }
         
-        $totalDiscount = $itemDiscounts + $globalDiscount;
+        $totalDiscount = min($taxableAmount, $itemDiscounts + $globalDiscount);
         
         // Calculate tax
         $vatAmount = 0;

@@ -127,7 +127,7 @@
                                                         <td class="text-center">{{ $item->product->base_unit_name ?? $item->unit ?? 'unit' }}</td>
                                                         <td>{{ \App\Support\CompactNumber::format($item->unit_price, 2) }}</td>
                                                         <td>{{ \App\Support\CompactNumber::format($item->tax_amount ?? 0, 2) }}</td>
-                                                        <td class="text-end font-weight-bold">{{ \App\Support\CompactNumber::format($item->total_amount, 2) }}</td>
+                                                        <td class="text-end font-weight-bold">{{ \App\Support\CompactNumber::format($item->net_amount, 2) }}</td>
                                                     </tr>
                                                     @empty
                                                     <tr><td colspan="6" class="text-center p-4">No items recorded.</td></tr>

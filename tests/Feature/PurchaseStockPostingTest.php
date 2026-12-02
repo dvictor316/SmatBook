@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Models\{Company, Product, ProductBranchStock, ProductUnit, Purchase, Setting, Supplier, User};
+use App\Http\Controllers\ReportController;
+use App\Models\{Company, Product, ProductBranchStock, ProductUnit, Purchase, Setting, Supplier, TaxCode, Transaction, User};
 use App\Support\BranchInventoryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -60,6 +62,62 @@ class PurchaseStockPostingTest extends TestCase
         DB::table('products')->where('id', $product->id)->update(['stock_quantity' => 1]);
         $this->post(route('purchases.store'), $payload)->assertSessionHas('success');
         $this->assertStock($product, 7, 7);
+    }
+
+    public function test_purchase_unit_discount_scales_with_quantity_and_survives_editing(): void
+    {
+        [$product, $payload] = $this->workspace();
+        $jurisdictionId = DB::table('tax_jurisdictions')->insertGetId(['name' => 'Test VAT jurisdiction']);
+        $tax = TaxCode::create([
+            'tax_jurisdiction_id' => $jurisdictionId,
+            'code' => 'PURCHASE-TEST-VAT',
+            'description' => 'Test VAT',
+            'rate' => 10,
+        ]);
+        $payload['tax_id'] = $tax->id;
+        $payload['discount_type'] = 'fixed';
+        $payload['discount_value'] = 50;
+        $payload['products'][0] = array_replace($payload['products'][0], ['quantity' => 3, 'rate' => 500, 'discount' => 100]);
+
+        $this->post(route('purchases.store'), $payload)->assertSessionHas('success');
+        $purchase = Purchase::where('purchase_no', 'PUR-STOCK-TEST')->firstOrFail();
+        $this->assertEquals(1265, $purchase->total_amount);
+        $this->assertEquals(115, $purchase->tax_amount);
+        $this->assertDatabaseHas('purchase_items', [
+            'purchase_id' => $purchase->id, 'qty' => 3, 'unit_price' => 500, 'unit_discount' => 100, 'line_total' => 1200,
+        ]);
+
+        view()->share('errors', new \Illuminate\Support\ViewErrorBag());
+        $this->get(route('purchases.edit', $purchase))->assertOk()
+            ->assertSee('Discount per Unit')->assertSee('"discount":100', false);
+
+        $payload['products'][0]['quantity'] = 4;
+        $this->put(route('purchases.update', $purchase), $payload)->assertSessionHas('success');
+        $this->assertEquals(1705, $purchase->refresh()->total_amount);
+        $this->assertEquals(155, $purchase->tax_amount);
+        $this->assertEquals(1600, $purchase->items()->firstOrFail()->net_amount);
+        $this->assertDatabaseHas('transactions', ['related_id' => $purchase->id, 'related_type' => Purchase::class,
+            'transaction_type' => Transaction::TYPE_PURCHASE, 'deleted_at' => null]);
+
+        $payload['products'][0]['discount'] = 600;
+        $this->put(route('purchases.update', $purchase), $payload)->assertSessionHas('success');
+        $this->assertEquals(0, $purchase->refresh()->total_amount);
+        $this->assertEquals(0, $purchase->items()->firstOrFail()->net_amount);
+        $this->assertDatabaseMissing('transactions', ['related_id' => $purchase->id, 'related_type' => Purchase::class,
+            'transaction_type' => Transaction::TYPE_PURCHASE, 'deleted_at' => null]);
+        $this->assertStock($product, 9, 9);
+
+        $payload['products'][0]['discount'] = 100;
+        $payload['discount_value'] = 1600;
+        $this->put(route('purchases.update', $purchase), $payload)->assertSessionHas('success');
+        $this->assertEquals(1600, $purchase->items()->firstOrFail()->net_amount);
+
+        $request = Request::create(route('reports.purchase', ['search' => $purchase->purchase_no]));
+        $request->setLaravelSession(app('session.store'));
+        $this->app->instance('request', $request);
+        $report = app(ReportController::class)->purchase_report($request)->getData();
+        $this->assertEquals(0, $report['totalSum']);
+        $this->assertSame(1, $report['purchases']->total());
     }
 
     public function test_purchase_receives_only_the_new_quantity_into_an_empty_branch(): void

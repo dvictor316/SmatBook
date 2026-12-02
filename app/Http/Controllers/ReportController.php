@@ -991,9 +991,12 @@ class ReportController extends Controller
             return null;
         }
 
+        $hasUnitDiscount = Schema::hasColumn('purchase_items', 'unit_discount');
         $fallbacks = [];
         if (Schema::hasColumn('purchase_items', 'line_total')) {
-            $fallbacks[] = 'NULLIF(purchase_items.line_total, 0)';
+            $fallbacks[] = $hasUnitDiscount
+                ? 'CASE WHEN purchase_items.unit_discount IS NOT NULL THEN purchase_items.line_total ELSE NULLIF(purchase_items.line_total, 0) END'
+                : 'NULLIF(purchase_items.line_total, 0)';
         }
         if (Schema::hasColumn('purchase_items', 'amount')) {
             $fallbacks[] = 'NULLIF(purchase_items.amount, 0)';
@@ -1017,9 +1020,15 @@ class ReportController extends Controller
 
         $itemAmountExpression = 'ABS(COALESCE('.implode(', ', $fallbacks).', 0))';
 
-        return DB::table('purchase_items')
+        $totals = DB::table('purchase_items')
             ->selectRaw("purchase_items.purchase_id, SUM({$itemAmountExpression}) as item_total")
             ->groupBy('purchase_items.purchase_id');
+
+        if ($hasUnitDiscount) {
+            $totals->selectRaw('COUNT(purchase_items.unit_discount) as priced_line_count');
+        }
+
+        return $totals;
     }
 
     private function attachPurchaseItemTotals($query): string
@@ -1033,7 +1042,9 @@ class ReportController extends Controller
 
         $fallbacks = [];
         if (Schema::hasColumn('purchases', 'total_amount')) {
-            $fallbacks[] = 'NULLIF(purchases.total_amount, 0)';
+            $fallbacks[] = $itemTotals && Schema::hasColumn('purchase_items', 'unit_discount')
+                ? 'CASE WHEN purchase_item_totals.priced_line_count > 0 THEN purchases.total_amount ELSE NULLIF(purchases.total_amount, 0) END'
+                : 'NULLIF(purchases.total_amount, 0)';
         }
         if (Schema::hasColumn('purchases', 'amount')) {
             $fallbacks[] = 'NULLIF(purchases.amount, 0)';

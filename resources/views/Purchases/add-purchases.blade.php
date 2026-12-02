@@ -20,7 +20,7 @@
             'quantity' => (float) ($item->qty ?? $item->quantity ?? 1),
             'unit' => (string) ($item->unit_type ?? $item->unit ?? ''),
             'rate' => (float) ($item->unit_price ?? $item->rate ?? 0),
-            'discount' => (float) ($item->discount ?? 0),
+            'discount' => $item->unit_discount ?? ((float) ($item->discount ?? 0) / max(0.01, $item->qty ?? $item->quantity ?? 1)),
             'tax_id' => (string) ($item->tax_id ?? ''),
         ])->values()
         : collect();
@@ -190,7 +190,7 @@
                                             <th>Unit</th>
                                             <th>Rate *</th>
                                             <th>Selling Price <small class="d-block text-muted fw-normal">Per stock unit</small></th>
-                                            <th>Discount</th>
+                                            <th>Discount per Unit</th>
                                             <th>Tax</th>
                                             <th>Amount</th>
                                             <th>Action</th>
@@ -212,7 +212,7 @@
                         <div class="row g-3 align-items-center">
                             <!-- Discount Type -->
                             <div class="col-md-4">
-                                <label for="discount_type" class="form-label">Discount Type</label>
+                                <label for="discount_type" class="form-label">Bill Discount Type</label>
                                 <select id="discount_type" name="discount_type" class="form-select">
                                     <option value="percentage" {{ old('discount_type') == 'percentage' ? 'selected' : '' }}>Percentage(%)</option>
                                     <option value="fixed" {{ old('discount_type') == 'fixed' ? 'selected' : '' }}>Fixed</option>
@@ -221,7 +221,7 @@
 
                             <!-- Discount Value -->
                             <div class="col-md-4">
-                                <label for="discount_value" class="form-label">Discount</label>
+                                <label for="discount_value" class="form-label">Bill Discount</label>
                                 <input type="number" id="discount_value" name="discount_value" 
                                        value="{{ old('discount_value', 0) }}" 
                                        class="form-control" step="0.01" min="0">
@@ -529,7 +529,7 @@
                         <small class="sales-price-unit text-muted"></small>
                     </td>
                     <td>
-                        <input type="number" name="products[${rowIndex}][discount]" value="${escapeHtml(discount)}" class="form-control discount-input" step="0.01" min="0"
+                        <input type="number" name="products[${rowIndex}][discount]" value="${escapeHtml(discount)}" class="form-control discount-input" step="0.01" min="0" aria-label="Discount per unit"
                                data-row="${rowIndex}" onchange="updateProductAmount(${rowIndex})">
                     </td>
                     <td>
@@ -702,7 +702,7 @@
                 const rate = parseFloat(document.querySelector(`input[name="products[${rowIndex}][rate]"]`).value) || 0;
                 const discount = parseFloat(document.querySelector(`input[name="products[${rowIndex}][discount]"]`).value) || 0;
                 
-                const amount = (quantity * rate) - discount;
+                const amount = quantity * (rate - Math.min(discount, rate));
                 document.getElementById(`amount_${rowIndex}`).textContent = window.formatCompactAmount(amount);
                 
                 updateTotals();
@@ -736,7 +736,7 @@
                     const discount = parseFloat(discountInputs[i].value) || 0;
                     
                     taxableAmount += quantity * rate;
-                    totalDiscount += discount;
+                    totalDiscount += quantity * Math.min(discount, rate);
                 }
                 
                 // Apply global discount
@@ -759,10 +759,11 @@
                     }
                 @endforeach
                 
-                const vatAmount = ((taxableAmount - totalDiscount - globalDiscount) * taxRate) / 100;
+                const appliedDiscount = Math.min(taxableAmount, totalDiscount + globalDiscount);
+                const subtotal = taxableAmount - appliedDiscount;
+                const vatAmount = (subtotal * taxRate) / 100;
                 
                 // Calculate totals
-                const subtotal = taxableAmount - totalDiscount - globalDiscount;
                 const roundOff = document.getElementById('round_off').checked;
                 let roundOffAmount = 0;
                 let totalAmount = subtotal + vatAmount;
@@ -774,7 +775,7 @@
                 
                 // Update UI
                 document.getElementById('taxableAmount').textContent = window.formatCompactAmount(taxableAmount);
-                document.getElementById('totalDiscount').textContent = window.formatCompactAmount(totalDiscount + globalDiscount);
+                document.getElementById('totalDiscount').textContent = window.formatCompactAmount(appliedDiscount);
                 document.getElementById('vatAmount').textContent = window.formatCompactAmount(vatAmount);
                 document.getElementById('roundOffAmount').textContent = window.formatCompactAmount(roundOffAmount);
                 document.getElementById('totalAmount').textContent = window.formatCompactAmount(totalAmount);

@@ -258,9 +258,6 @@ class LedgerService
         $total = (float) ($purchase->total_amount ?? 0);
         $tax = max(0, (float) ($purchase->tax_amount ?? $purchase->tax ?? 0));
         $netInventory = max(0, $total - $tax);
-        if ($total <= 0) {
-            return;
-        }
 
         self::$currentCompanyId = (int) ($purchase->company_id
             ?? Auth::user()?->company_id
@@ -278,6 +275,10 @@ class LedgerService
             ->where('related_type', Purchase::class)
             ->where('transaction_type', Transaction::TYPE_PURCHASE)
             ->delete();
+
+        if ($total <= 0) {
+            return;
+        }
 
         $inventoryOrPurchase = self::resolveInventoryOrAssetAccount($purchase);
         $payableAccount = self::resolveAccount('Accounts Payable', 'Liability', ['payable', 'creditor'], 'AUTO-LIB-AP');

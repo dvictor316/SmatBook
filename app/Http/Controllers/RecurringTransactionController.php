@@ -387,13 +387,17 @@ class RecurringTransactionController extends Controller
             if (Schema::hasColumn('purchase_items', 'discount')) {
                 $itemPayload['discount'] = (float) ($item->discount ?? 0);
             }
+            if ($item->unit_discount !== null) {
+                $itemPayload['unit_discount'] = $item->unit_discount;
+                $itemPayload['line_total'] = $item->line_total;
+            }
             if (Schema::hasColumn('purchase_items', 'tax_id')) {
                 $itemPayload['tax_id'] = $item->tax_id ?? null;
             }
             if (Schema::hasColumn('purchase_items', 'amount')) {
                 $qty = (float) ($itemPayload['qty'] ?? 0);
                 $price = (float) ($itemPayload['unit_price'] ?? 0);
-                $itemPayload['amount'] = round($qty * $price, 2);
+                $itemPayload['amount'] = $item->unit_discount !== null ? $item->net_amount : round($qty * $price, 2);
             }
             if (Schema::hasColumn('purchase_items', 'company_id')) {
                 $itemPayload['company_id'] = $payload['company_id'];
