@@ -72,6 +72,58 @@ class ReportIntegrityTest extends TestCase
             ->assertViewHas('totalCount', 1);
     }
 
+    public function test_sales_reports_fall_back_to_creation_date_when_order_date_is_missing(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'name' => 'Legacy Sale Product',
+            'sku' => 'LEGACY-SALE-DATE',
+            'price' => 100,
+            'purchase_price' => 50,
+            'stock' => 10,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $sale = $this->sale($user, $company, 'LEGACY-SALE-DATE-1', 200, 'completed');
+        DB::table('sales')->where('id', $sale->id)->update([
+            'order_date' => null,
+            'created_at' => now(),
+            'customer_name' => 'Legacy Date Customer',
+        ]);
+        DB::table('sale_items')->insert([
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'qty' => 2,
+            'quantity' => 2,
+            'unit_price' => 100,
+            'total_price' => 200,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $filters = ['from_date' => today()->toDateString(), 'to_date' => today()->toDateString()];
+        $this->withoutReportAccessMiddleware()
+            ->actingAs($user)
+            ->withSession($this->branchSession($company))
+            ->get(route('reports.sales-summary', $filters))
+            ->assertOk()
+            ->assertViewHas('totalSales', 200.0)
+            ->assertViewHas('totalCount', 1);
+
+        $customerRows = $this->get(route('reports.sales-by-customer', $filters))
+            ->assertOk()
+            ->viewData('rows');
+        $this->assertSame(200.0, (float) $customerRows->firstWhere('customer', 'Legacy Date Customer')->total_amount);
+
+        $productRows = $this->get(route('reports.sales-by-product', $filters))
+            ->assertOk()
+            ->viewData('rows');
+        $this->assertSame(2.0, (float) $productRows->firstWhere('product_id', $productId)->qty_sold);
+        $this->assertSame(200.0, (float) $productRows->firstWhere('product_id', $productId)->revenue);
+    }
+
     public function test_sales_by_product_lists_all_tenant_products_and_keeps_same_named_products_separate(): void
     {
         [$user, $company] = $this->businessUser();

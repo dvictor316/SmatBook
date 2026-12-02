@@ -4671,12 +4671,10 @@ class ReportController extends Controller
         ]);
         $from = $filters['from_date'] ?? now()->startOfMonth()->toDateString();
         $to = $filters['to_date'] ?? now()->toDateString();
-        $dateCol = Schema::hasColumn('sales', 'order_date') ? 'order_date'
-            : (Schema::hasColumn('sales', 'date') ? 'date' : 'created_at');
-
+        $salesDateExpression = SalesReportingDate::expression('sales');
         $query = Sale::with('payments')
-            ->whereDate($dateCol, '>=', $from)
-            ->whereDate($dateCol, '<=', $to);
+            ->whereRaw("{$salesDateExpression} >= ?", [$from])
+            ->whereRaw("{$salesDateExpression} <= ?", [$to]);
         $this->applySalesScope($query, 'sales');
         $this->applyReportableDocumentScope($query, 'sales');
 
@@ -4732,8 +4730,7 @@ class ReportController extends Controller
         ]);
         $from = $filters['from_date'] ?? now()->startOfMonth()->toDateString();
         $to = $filters['to_date'] ?? now()->toDateString();
-        $dateCol = Schema::hasColumn('sales', 'order_date') ? 'order_date'
-            : (Schema::hasColumn('sales', 'date') ? 'date' : 'created_at');
+        $salesDateExpression = SalesReportingDate::expression('sales');
 
         $salesRepSearch = trim($filters['sales_rep'] ?? '');
         $customerSearch = trim($filters['customer'] ?? '');
@@ -4791,8 +4788,8 @@ class ReportController extends Controller
                 $query = DB::table($itemsTable)
                     ->join('sales', "{$itemsTable}.{$salesJoinCol}", '=', 'sales.id')
                     ->select($selects)
-                    ->whereDate("sales.{$dateCol}", '>=', $from)
-                    ->whereDate("sales.{$dateCol}", '<=', $to)
+                    ->whereRaw("{$salesDateExpression} >= ?", [$from])
+                    ->whereRaw("{$salesDateExpression} <= ?", [$to])
                     ->orderByDesc(DB::raw($revenueExpr));
                 if ($hasProductCatalog) {
                     $query->leftJoin('products', "{$itemsTable}.product_id", '=', 'products.id');
@@ -5040,10 +5037,11 @@ class ReportController extends Controller
     {
         $from = $request->input('from_date') ?: now()->startOfMonth()->toDateString();
         $to = $request->input('to_date') ?: now()->toDateString();
-        $dateCol = Schema::hasColumn('sales', 'order_date') ? 'order_date'
-            : (Schema::hasColumn('sales', 'date') ? 'date' : 'created_at');
+        $salesDateExpression = SalesReportingDate::expression('sales');
 
-        $query = Sale::with('payments')->whereBetween($dateCol, [$from.' 00:00:00', $to.' 23:59:59']);
+        $query = Sale::with('payments')
+            ->whereRaw("{$salesDateExpression} >= ?", [$from])
+            ->whereRaw("{$salesDateExpression} <= ?", [$to]);
         $this->applySalesScope($query, 'sales');
         $this->applyReportableDocumentScope($query, 'sales');
 
