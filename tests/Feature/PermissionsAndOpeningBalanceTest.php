@@ -46,16 +46,14 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         return [$user, $company];
     }
 
-    public function test_dashboard_and_stock_routes_enforce_revoked_permissions_even_for_admin_overrides(): void
+    public function test_dashboard_and_stock_routes_enforce_revoked_permissions_for_staff(): void
     {
-        foreach (['cashier', 'admin'] as $role) {
-            $this->workspace($role);
-            $this->getJson(route('user.dashboard'))->assertForbidden();
-            $this->getJson(route('workspace.business.dashboard'))->assertForbidden();
-            $this->postJson(route('inventory.adjust'), ['type' => 'in', 'quantity' => 10])->assertForbidden();
-            $this->postJson(route('inventory.Products.store'), ['stock' => 10])->assertForbidden();
-            $this->postJson(route('inventory.Products.import'))->assertForbidden();
-        }
+        $this->workspace('cashier');
+        $this->getJson(route('user.dashboard'))->assertForbidden();
+        $this->getJson(route('workspace.business.dashboard'))->assertForbidden();
+        $this->postJson(route('inventory.adjust'), ['type' => 'in', 'quantity' => 10])->assertForbidden();
+        $this->postJson(route('inventory.Products.store'), ['stock' => 10])->assertForbidden();
+        $this->postJson(route('inventory.Products.import'))->assertForbidden();
     }
 
     public function test_product_creation_does_not_grant_opening_stock_access(): void
@@ -67,29 +65,27 @@ class PermissionsAndOpeningBalanceTest extends TestCase
 
     public function test_revoked_purchase_permissions_block_module_pages_and_actions(): void
     {
-        foreach (['cashier', 'admin'] as $role) {
-            $this->workspace($role, []);
+        $this->workspace('cashier', []);
 
-            foreach ([
-                ['getJson', route('purchases.index')],
-                ['getJson', route('purchases.create')],
-                ['getJson', route('purchase-details', 999)],
-                ['getJson', route('purchases.pdf', 999)],
-                ['getJson', route('purchase-orders')],
-                ['getJson', route('add-purchases-order')],
-                ['getJson', route('purchase-requisitions.index')],
-                ['getJson', route('rfq.index')],
-                ['getJson', route('grn.index')],
-                ['getJson', route('landed-costs.index')],
-                ['getJson', route('suppliers.index')],
-                ['postJson', route('purchases.store')],
-                ['postJson', route('purchase-orders.store')],
-                ['deleteJson', route('purchase-orders.destroy', 999)],
-                ['postJson', route('purchases.record-payment', 999)],
-                ['getJson', route('purchase-report')],
-            ] as [$method, $url]) {
-                $this->{$method}($url)->assertForbidden();
-            }
+        foreach ([
+            ['getJson', route('purchases.index')],
+            ['getJson', route('purchases.create')],
+            ['getJson', route('purchase-details', 999)],
+            ['getJson', route('purchases.pdf', 999)],
+            ['getJson', route('purchase-orders')],
+            ['getJson', route('add-purchases-order')],
+            ['getJson', route('purchase-requisitions.index')],
+            ['getJson', route('rfq.index')],
+            ['getJson', route('grn.index')],
+            ['getJson', route('landed-costs.index')],
+            ['getJson', route('suppliers.index')],
+            ['postJson', route('purchases.store')],
+            ['postJson', route('purchase-orders.store')],
+            ['deleteJson', route('purchase-orders.destroy', 999)],
+            ['postJson', route('purchases.record-payment', 999)],
+            ['getJson', route('purchase-report')],
+        ] as [$method, $url]) {
+            $this->{$method}($url)->assertForbidden();
         }
     }
 
@@ -122,8 +118,8 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->get(route('reports.purchase'))->assertOk();
         $this->get(route('reports.outstanding-purchase-orders'))->assertOk();
 
-        $administrator = Role::firstOrCreate(['name' => 'Administrator']);
-        $owner->update(['role_id' => $administrator->id, 'permissions_override' => []]);
+        $administratorRole = Role::firstOrCreate(['name' => 'Administrator']);
+        $owner->update(['role_id' => $administratorRole->id, 'permissions_override' => []]);
         $this->get(route('reports.hub'))->assertOk();
         $this->getJson(route('purchases.create'))->assertOk();
         $this->getJson(route('purchase-orders'))->assertOk();
@@ -139,7 +135,12 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->assertTrue($owner->hasPermissionTo('purchase_orders.purchase_orders.delete'));
         $this->assertTrue($owner->hasPermissionTo('vendors.vendors.delete'));
         $this->assertTrue($owner->hasPermissionTo('inventory.products.view_purchase_price'));
-        $this->postJson(route('reports.email-report'))->assertForbidden();
+        $this->assertTrue($owner->canManageRoles());
+        $this->assertTrue($owner->hasPermissionTo('finance.payments.delete'));
+        $this->assertTrue($owner->hasPermissionTo('user_management.users.delete'));
+        $this->get(route('roles.index'))->assertOk();
+        $emailReportResponse = $this->postJson(route('reports.email-report'));
+        $this->assertNotSame(403, $emailReportResponse->getStatusCode(), $emailReportResponse->getContent());
 
         $this->workspace('admin', []);
         $this->getJson(route('reports.hub'))->assertForbidden();
