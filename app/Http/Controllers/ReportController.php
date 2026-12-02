@@ -4989,6 +4989,81 @@ class ReportController extends Controller
         ));
     }
 
+    public function salesByProductTrace(Request $request, int $product)
+    {
+        $filters = $request->validate([
+            'from_date' => 'nullable|date',
+            'to_date' => 'nullable|date|after_or_equal:from_date',
+            'customer' => 'nullable|string|max:120',
+            'invoice' => 'nullable|string|max:120',
+        ]);
+        $from = $filters['from_date'] ?? now()->startOfMonth()->toDateString();
+        $to = $filters['to_date'] ?? now()->toDateString();
+
+        $productQuery = DB::table('products')->where('id', $product);
+        $this->applyTenantScope($productQuery, 'products');
+        $productRecord = $productQuery->first();
+        abort_if(! $productRecord, 404);
+
+        $quantityColumn = Schema::hasColumn('sale_items', 'qty')
+            ? 'sale_items.qty'
+            : 'sale_items.quantity';
+        $salesDateExpression = SalesReportingDate::expression('sales');
+        $query = DB::table('sale_items')
+            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+            ->leftJoin('users as sales_rep', 'sales.user_id', '=', 'sales_rep.id')
+            ->where('sale_items.product_id', $product)
+            ->whereRaw("{$salesDateExpression} >= ?", [$from])
+            ->whereRaw("{$salesDateExpression} <= ?", [$to])
+            ->select([
+                'sale_items.id as line_id',
+                'sale_items.sale_id',
+                'sales.invoice_no',
+                'sales.receipt_no',
+                'sales.customer_name',
+                'sales_rep.name as sales_rep',
+                'sale_items.unit_price',
+            ])
+            ->selectRaw("COALESCE({$quantityColumn}, 0) as quantity")
+            ->selectRaw("{$salesDateExpression} as sale_date")
+            ->orderByDesc(DB::raw($salesDateExpression))
+            ->orderByDesc('sales.id')
+            ->orderByDesc('sale_items.id');
+
+        $this->applySalesScope($query, 'sales');
+        $this->applyReportableDocumentScope($query, 'sales');
+
+        $customerSearch = trim($filters['customer'] ?? '');
+        if ($customerSearch !== '') {
+            $query->whereRaw('LOWER(COALESCE(sales.customer_name, ?)) LIKE ?', [
+                'Walk-in Customer',
+                '%'.mb_strtolower($customerSearch).'%',
+            ]);
+        }
+
+        $invoiceSearch = trim($filters['invoice'] ?? '');
+        if ($invoiceSearch !== '') {
+            $query->where(function ($reference) use ($invoiceSearch) {
+                $match = '%'.mb_strtolower($invoiceSearch).'%';
+                $reference->whereRaw('LOWER(sales.invoice_no) LIKE ?', [$match])
+                    ->orWhereRaw('LOWER(COALESCE(sales.receipt_no, \'\')) LIKE ?', [$match]);
+            });
+        }
+
+        $totalQuantity = (float) (clone $query)->sum(DB::raw("COALESCE({$quantityColumn}, 0)"));
+        $rows = $query->paginate(50)->withQueryString();
+
+        return view('Reports.Reports.sales-by-product-trace', [
+            'product' => $productRecord,
+            'rows' => $rows,
+            'totalQuantity' => $totalQuantity,
+            'from' => $from,
+            'to' => $to,
+            'customerSearch' => $customerSearch,
+            'invoiceSearch' => $invoiceSearch,
+        ]);
+    }
+
     private function groupProductSalesByPerson($query, string $groupBy): void
     {
         if ($groupBy === 'sales_rep') {

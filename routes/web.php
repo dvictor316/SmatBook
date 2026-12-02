@@ -1360,6 +1360,7 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         // Sub-report family — Sales
         Route::get('/sales-by-customer', 'salesByCustomer')->middleware('plan.access:basic,professional,enterprise')->name('sales-by-customer');
         Route::get('/sales-by-product', 'salesByProduct')->middleware('plan.access:basic,professional,enterprise')->name('sales-by-product');
+        Route::get('/sales-by-product/{product}/trace', 'salesByProductTrace')->whereNumber('product')->middleware('plan.access:basic,professional,enterprise')->name('sales-by-product.trace');
         Route::get('/sales-summary', 'salesSummary')->middleware('plan.access:basic,professional,enterprise')->name('sales-summary');
 
         // Sub-report family — Purchases

@@ -207,6 +207,88 @@ class ReportIntegrityTest extends TestCase
         $this->assertEquals(75, $byCustomer->firstWhere('report_person', 'Second Buyer')->revenue);
     }
 
+    public function test_sales_by_product_trace_lists_customers_and_only_matching_branch_sales(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'name' => 'Traceable Product',
+            'sku' => 'TRACE-PRODUCT-1',
+            'price' => 200,
+            'purchase_price' => 100,
+            'stock' => 10,
+            'stock_quantity' => 10,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $firstSale = $this->sale($user, $company, 'INV-TRACE-1', 10000, 'completed');
+        $firstSale->forceFill(['customer_name' => 'Trace Customer'])->save();
+        DB::table('sale_items')->insert([
+            'sale_id' => $firstSale->id, 'product_id' => $productId, 'qty' => 50, 'quantity' => 50,
+            'unit_price' => 200, 'total_price' => 10000, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $secondSale = $this->sale($user, $company, 'INV-TRACE-2', 600, 'completed');
+        $secondSale->forceFill(['customer_name' => 'Another Customer'])->save();
+        DB::table('sale_items')->insert([
+            'sale_id' => $secondSale->id, 'product_id' => $productId, 'qty' => 3, 'quantity' => 3,
+            'unit_price' => 200, 'total_price' => 600, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $otherBranchSale = $this->sale($user, $company, 'INV-TRACE-OTHER-BRANCH', 20000, 'completed', 'branch-2', 'Branch 2');
+        DB::table('sale_items')->insert([
+            'sale_id' => $otherBranchSale->id, 'product_id' => $productId, 'qty' => 100, 'quantity' => 100,
+            'unit_price' => 200, 'total_price' => 20000, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->withoutReportAccessMiddleware()
+            ->actingAs($user)
+            ->withSession($this->branchSession($company))
+            ->get(route('reports.sales-by-product', [
+                'from_date' => now()->startOfMonth()->toDateString(),
+                'to_date' => now()->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertSee('Trace sales');
+
+        $trace = $this->get(route('reports.sales-by-product.trace', [
+            'product' => $productId,
+            'from_date' => now()->startOfMonth()->toDateString(),
+            'to_date' => now()->toDateString(),
+        ]))->assertOk()
+            ->assertSee('Trace Customer')
+            ->assertSee('Another Customer')
+            ->assertSee('INV-TRACE-1')
+            ->assertSee('How to trace an item to its customer');
+
+        $this->assertSame(2, $trace->viewData('rows')->total());
+        $this->assertSame(53.0, $trace->viewData('totalQuantity'));
+
+        $customerFiltered = $this->get(route('reports.sales-by-product.trace', [
+            'product' => $productId,
+            'customer' => 'trace customer',
+        ]))->assertOk()->viewData('rows');
+        $this->assertSame(1, $customerFiltered->total());
+        $this->assertSame('INV-TRACE-1', $customerFiltered->first()->invoice_no);
+
+        [$otherUser, $otherCompany] = $this->businessUser();
+        $foreignProductId = DB::table('products')->insertGetId([
+            'company_id' => $otherCompany->id,
+            'user_id' => $otherUser->id,
+            'name' => 'Foreign Product',
+            'sku' => 'TRACE-FOREIGN-PRODUCT',
+            'price' => 100,
+            'purchase_price' => 50,
+            'stock' => 1,
+            'stock_quantity' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->get(route('reports.sales-by-product.trace', ['product' => $foreignProductId]))->assertNotFound();
+    }
+
     public function test_customer_and_product_sales_reports_show_date_filtered_gross_profit(): void
     {
         [$user, $company] = $this->businessUser();

@@ -71,6 +71,7 @@
                         <th class="text-end">Cost</th>
                         <th class="text-end">Gross Profit</th>
                         <th style="min-width:120px">Revenue Share</th>
+                        <th class="no-print">Trace</th>
                     </tr></thead>
                     <tbody>
                         @forelse($rows as $i => $row)
@@ -91,9 +92,23 @@
                                     <span class="small">{{ $pct }}%</span>
                                 </div>
                             </td>
+                            <td class="no-print">
+                                @if(!empty($row->product_id))
+                                    <a class="btn btn-sm btn-outline-primary" href="{{ route('reports.sales-by-product.trace', [
+                                        'product' => $row->product_id,
+                                        'from_date' => $from,
+                                        'to_date' => $to,
+                                        'branch_scope' => request('branch_scope'),
+                                        'branch_id' => request('branch_id'),
+                                        'all_branches' => request('all_branches'),
+                                    ]) }}">Trace sales</a>
+                                @else
+                                    <span class="text-muted">Unavailable</span>
+                                @endif
+                            </td>
                         </tr>
                         @empty
-                        <tr><td colspan="{{ $groupBy === 'product' ? 7 : 8 }}" class="text-center text-muted py-4">No sales data available for this period.</td></tr>
+                        <tr><td colspan="{{ $groupBy === 'product' ? 8 : 9 }}" class="text-center text-muted py-4">No sales data available for this period.</td></tr>
                         @endforelse
                     </tbody>
                     @if(count($rows))
@@ -104,6 +119,7 @@
                         <td class="text-end">{{ $fmt($grandCost) }}</td>
                         <td class="text-end text-success">{{ $fmt($grandProfit) }}</td>
                         <td></td>
+                        <td class="no-print"></td>
                     </tr></tfoot>
                     @endif
                 </table>
