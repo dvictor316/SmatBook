@@ -4893,3 +4893,29 @@ body.pos-terminal-workspace #pos-sell-screen :is(label, button),
 body.pos-terminal-workspace #pos-checkout-screen :is(label, button) {
     font-weight: 600 !important;
 }
+
+body.pos-terminal-workspace #pos-sell-screen :is(.pos-action-rail, .pos-rail-btn, .pos-rail-btn-primary, .pos-offline-status, .clock-badge, .pos-view-switch button, .header-stage, .category-pill.active, .category-toggle-btn, #pos-start-checkout, #rail-checkout-btn, .btn-add-cart, .btn-process),
+body.pos-terminal-workspace #pos-checkout-screen :is(.pos-pay-tab.active, #process-btn),
+body.pos-terminal-workspace .swal2-confirm,
+body.pos-terminal-workspace .pos-customer-add-btn:is(:hover, :focus-visible) {
+    background-image:
+        radial-gradient(rgba(22, 61, 120, .08) .55px, transparent .8px),
+        radial-gradient(rgba(255, 255, 255, .4) .6px, transparent .85px) !important;
+    background-size: 5px 5px, 7px 7px !important;
+    background-position: 0 0, 2px 3px !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen :is(.pos-rail-btn, .pos-rail-btn-primary, .pos-header-title, .pos-header-title .gradient-text, .toolbar-title, #product-count, #product-count *, .category-pill.active, .category-toggle-btn, #pos-start-checkout, #rail-checkout-btn, .btn-add-cart, .btn-process),
+body.pos-terminal-workspace #pos-checkout-screen :is(.pos-pay-tab.active, #process-btn),
+body.pos-terminal-workspace .swal2-confirm,
+body.pos-terminal-workspace .pos-customer-add-btn:is(:hover, :focus-visible) {
+    color: #102b50 !important;
+    -webkit-text-fill-color: #102b50 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen :is(.pos-rail-btn, .pos-rail-btn-primary, #pos-start-checkout, #rail-checkout-btn, .btn-add-cart, .btn-process) > :not(i):not(svg),
+body.pos-terminal-workspace #pos-checkout-screen :is(.pos-pay-tab.active, #process-btn) > :not(i):not(svg),
+body.pos-terminal-workspace .swal2-confirm > :not(i):not(svg) {
+    color: #102b50 !important;
+    -webkit-text-fill-color: #102b50 !important;
+}
