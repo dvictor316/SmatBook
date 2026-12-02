@@ -4000,7 +4000,15 @@ class ReportController extends Controller
             $applyBranch($cogsQuery, 'sales');
 
             $cogsByDate = $cogsQuery
-                ->selectRaw("{$salesDateExpr} as txn_date, SUM(({$soldUnitsExpr}) * COALESCE(products.purchase_price, 0)) as total")
+                ->selectRaw("{$salesDateExpr} as txn_date, SUM(CASE
+                    WHEN ".(Schema::hasColumn('sale_items', 'unit_cost')
+                        ? 'COALESCE(sale_items.unit_cost, 0) > 0'
+                        : '0 = 1')."
+                    THEN ".(Schema::hasColumn('sale_items', 'unit_cost')
+                        ? 'COALESCE('.InventoryQuantity::saleItemQuantityColumn('sale_items').', 0) * sale_items.unit_cost'
+                        : '0')."
+                    ELSE ({$soldUnitsExpr}) * COALESCE(products.purchase_price, 0)
+                END) as total")
                 ->groupByRaw($salesDateExpr)
                 ->get()
                 ->keyBy('txn_date');
@@ -4018,6 +4026,56 @@ class ReportController extends Controller
             $creditDateExpr = Schema::hasColumn('credit_notes', 'credit_date')
                 ? 'DATE(credit_notes.credit_date)'
                 : 'DATE(credit_notes.created_at)';
+            $postedReturnCogs = collect();
+            if (
+                Schema::hasTable('transactions')
+                && Schema::hasTable('accounts')
+                && Schema::hasColumn('transactions', 'related_id')
+                && Schema::hasColumn('transactions', 'related_type')
+                && Schema::hasColumn('transactions', 'account_id')
+                && Schema::hasColumn('transactions', 'credit')
+                && Schema::hasColumn('transactions', 'debit')
+                && Schema::hasColumn('accounts', 'type')
+            ) {
+                $postedReturnQuery = DB::table('transactions')
+                    ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
+                    ->join('credit_notes', 'transactions.related_id', '=', 'credit_notes.id')
+                    ->where('transactions.related_type', 'credit_note')
+                    ->where('transactions.reference', 'like', 'CN-%-COGS')
+                    ->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense'])
+                    ->where(function ($query) {
+                        $query->whereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) LIKE ?", ['%cost of goods sold%'])
+                            ->orWhereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) LIKE ?", ['%cost of sales%'])
+                            ->orWhereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) LIKE ?", ['%cogs%']);
+
+                        if (Schema::hasColumn('accounts', 'sub_type')) {
+                            $query->orWhereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) LIKE ?", ['%cost of goods sold%'])
+                                ->orWhereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) LIKE ?", ['%cost of sales%'])
+                                ->orWhereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) LIKE ?", ['%cogs%']);
+                        }
+                    })
+                    ->whereBetween(DB::raw($creditDateExpr), [$startDate, $endDate]);
+
+                if (Schema::hasColumn('transactions', 'deleted_at')) {
+                    $postedReturnQuery->whereNull('transactions.deleted_at');
+                }
+                if (Schema::hasColumn('credit_notes', 'deleted_at')) {
+                    $postedReturnQuery->whereNull('credit_notes.deleted_at');
+                }
+                if (Schema::hasColumn('accounts', 'deleted_at')) {
+                    $postedReturnQuery->whereNull('accounts.deleted_at');
+                }
+                if ($companyId > 0 && Schema::hasColumn('transactions', 'company_id')) {
+                    $postedReturnQuery->where('transactions.company_id', $companyId);
+                }
+                $applyBranch($postedReturnQuery, 'transactions');
+
+                $postedReturnCogs = $postedReturnQuery
+                    ->selectRaw("credit_notes.id as credit_note_id, {$creditDateExpr} as txn_date, SUM(COALESCE(transactions.credit, 0) - COALESCE(transactions.debit, 0)) as total")
+                    ->groupBy('credit_notes.id')
+                    ->groupByRaw($creditDateExpr)
+                    ->get();
+            }
             $returnedQtyExpression = Schema::hasColumn('credit_note_items', 'stock_units')
                 ? 'COALESCE(NULLIF(credit_note_items.stock_units, 0), credit_note_items.qty, 0)'
                 : 'COALESCE(credit_note_items.qty, 0)';
@@ -4041,13 +4099,28 @@ class ReportController extends Controller
                         ->orWhereRaw('LOWER(credit_notes.status) <> ?', ['void']);
                 });
             }
+            if ($postedReturnCogs->isNotEmpty()) {
+                $returnedCogsQuery->whereNotIn('credit_notes.id', $postedReturnCogs->pluck('credit_note_id')->unique());
+            }
             $applyBranch($returnedCogsQuery, 'credit_notes');
 
-            $returnedCogsByDate = $returnedCogsQuery
+            $fallbackReturnedCogsByDate = $returnedCogsQuery
                 ->selectRaw("{$creditDateExpr} as txn_date, SUM(({$returnedQtyExpression}) * COALESCE(products.purchase_price, 0)) as total")
                 ->groupByRaw($creditDateExpr)
                 ->get()
                 ->keyBy('txn_date');
+            $postedReturnedCogsByDate = $postedReturnCogs
+                ->groupBy('txn_date')
+                ->map(fn ($rows) => (object) ['total' => (float) $rows->sum(fn ($row) => (float) $row->total)]);
+            $returnedCogsByDate = $fallbackReturnedCogsByDate->keys()
+                ->merge($postedReturnedCogsByDate->keys())
+                ->unique()
+                ->mapWithKeys(fn ($date) => [
+                    $date => (object) [
+                        'total' => (float) ($fallbackReturnedCogsByDate[$date]->total ?? 0)
+                            + (float) ($postedReturnedCogsByDate[$date]->total ?? 0),
+                    ],
+                ]);
         }
 
         // ── Operating Expenses: query expenses table directly ─────────────────
@@ -4058,6 +4131,12 @@ class ReportController extends Controller
             $expDateExpr = Schema::hasColumn('expenses', 'expense_date')
                 ? 'COALESCE(DATE(expenses.expense_date), DATE(expenses.created_at))'
                 : 'DATE(expenses.created_at)';
+            $expenseNameExpression = "COALESCE(NULLIF(TRIM(expenses.category), ''), NULLIF(TRIM(expenses.reference), ''), NULLIF(TRIM(expenses.notes), ''), 'Other Operating Expense')";
+            $excludeCostOfSalesExpenses = function ($query) use ($expenseNameExpression): void {
+                $query->whereRaw("LOWER(TRIM({$expenseNameExpression})) NOT LIKE ?", ['%cost of goods sold%'])
+                    ->whereRaw("LOWER(TRIM({$expenseNameExpression})) NOT LIKE ?", ['%cost of sales%'])
+                    ->whereRaw("LOWER(TRIM({$expenseNameExpression})) NOT LIKE ?", ['%cogs%']);
+            };
 
             $expQuery = DB::table('expenses')
                 ->when($companyId > 0 && Schema::hasColumn('expenses', 'company_id'),
@@ -4067,13 +4146,13 @@ class ReportController extends Controller
                 $expQuery->where(DB::raw($expenseStatusExpr), '!=', 'rejected');
             }
             $applyBranch($expQuery, 'expenses');
+            $excludeCostOfSalesExpenses($expQuery);
 
             $expensesByDate = $expQuery
                 ->selectRaw("{$expDateExpr} as txn_date, SUM(COALESCE(expenses.amount, 0)) as total")
                 ->groupByRaw($expDateExpr)
                 ->get()->keyBy('txn_date');
 
-            $expenseNameExpression = "COALESCE(NULLIF(TRIM(expenses.category), ''), NULLIF(TRIM(expenses.reference), ''), NULLIF(TRIM(expenses.notes), ''), 'Other Operating Expense')";
             $expenseBreakdownQuery = DB::table('expenses')
                 ->when($companyId > 0 && Schema::hasColumn('expenses', 'company_id'),
                     fn ($q) => $q->where('expenses.company_id', $companyId))
@@ -4082,6 +4161,7 @@ class ReportController extends Controller
                 $expenseBreakdownQuery->where(DB::raw($expenseStatusExpr), '!=', 'rejected');
             }
             $applyBranch($expenseBreakdownQuery, 'expenses');
+            $excludeCostOfSalesExpenses($expenseBreakdownQuery);
 
             $operatingExpenseBreakdown = $expenseBreakdownQuery
                 ->selectRaw("{$expenseNameExpression} as name, SUM(COALESCE(expenses.amount, 0)) as total")
@@ -4148,6 +4228,17 @@ class ReportController extends Controller
         $journalIncomeByDate = collect();
         $journalExpenseByDate = collect();
         $manualExpenseBreakdown = collect();
+        $excludeCostOfSalesAccounts = function ($query): void {
+            $query->whereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) NOT LIKE ?", ['%cost of goods sold%'])
+                ->whereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) NOT LIKE ?", ['%cost of sales%'])
+                ->whereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) NOT LIKE ?", ['%cogs%']);
+
+            if (Schema::hasColumn('accounts', 'sub_type')) {
+                $query->whereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) NOT LIKE ?", ['%cost of goods sold%'])
+                    ->whereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) NOT LIKE ?", ['%cost of sales%'])
+                    ->whereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) NOT LIKE ?", ['%cogs%']);
+            }
+        };
         if (Schema::hasTable('transactions') && Schema::hasTable('accounts')) {
             $journalBaseQuery = DB::table('transactions')
                 ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
@@ -4182,15 +4273,19 @@ class ReportController extends Controller
                 ->get()
                 ->keyBy('txn_date');
 
-            $journalExpenseByDate = (clone $journalBaseQuery)
-                ->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense'])
+            $journalExpenseQuery = (clone $journalBaseQuery)
+                ->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense']);
+            $excludeCostOfSalesAccounts($journalExpenseQuery);
+            $journalExpenseByDate = $journalExpenseQuery
                 ->selectRaw('DATE(transactions.transaction_date) as txn_date, SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0)) as total')
                 ->groupByRaw('DATE(transactions.transaction_date)')
                 ->get()
                 ->keyBy('txn_date');
 
-            $manualExpenseBreakdown = (clone $journalBaseQuery)
-                ->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense'])
+            $manualExpenseQuery = (clone $journalBaseQuery)
+                ->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense']);
+            $excludeCostOfSalesAccounts($manualExpenseQuery);
+            $manualExpenseBreakdown = $manualExpenseQuery
                 ->selectRaw('COALESCE(NULLIF(TRIM(accounts.name), ""), "Manual Journal Expense") as name, SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0)) as total')
                 ->groupByRaw('COALESCE(NULLIF(TRIM(accounts.name), ""), "Manual Journal Expense")')
                 ->havingRaw('ABS(SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0))) > 0.0001')

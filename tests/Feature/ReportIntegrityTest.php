@@ -1108,6 +1108,113 @@ class ReportIntegrityTest extends TestCase
         $this->get(route('reports.profit-loss'))->assertOk();
     }
 
+    public function test_profit_loss_uses_sale_cost_snapshots_and_excludes_cost_of_sales_from_operating_expenses(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'name' => 'Historical Cost Product',
+            'sku' => 'HISTORICAL-COST-1',
+            'price' => 1000,
+            'purchase_price' => 9000,
+            'stock' => 10,
+            'stock_quantity' => 10,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $sale = $this->sale($user, $company, 'INV-HISTORICAL-COST', 1000, 'completed');
+        DB::table('sale_items')->insert([
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'qty' => 2,
+            'quantity' => 2,
+            'stock_units' => 2,
+            'unit_price' => 500,
+            'unit_cost' => 125,
+            'subtotal' => 1000,
+            'total_price' => 1000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        foreach ([
+            ['category' => 'Utilities', 'amount' => 45],
+            ['category' => 'Cost of Goods Sold', 'amount' => -16276800],
+        ] as $expenseData) {
+            Expense::create([
+                'company_id' => $company->id,
+                'created_by' => $user->id,
+                'branch_id' => 'hq',
+                'branch_name' => 'Headquarters',
+                'expense_id' => 'EXP-'.str_replace(' ', '-', $expenseData['category']),
+                'company_name' => 'Report Vendor',
+                'category' => $expenseData['category'],
+                'amount' => $expenseData['amount'],
+                'status' => 'Paid',
+                'payment_status' => 'paid',
+            ]);
+        }
+
+        $cogs = $this->account($company, 'Cost of Goods Sold', 'Expense', 'Cost of Sales');
+        $this->ledgerEntry($company, $cogs, 0, 16276800);
+        $creditNoteId = DB::table('credit_notes')->insertGetId([
+            'sale_id' => $sale->id,
+            'credit_note_no' => 'CN-HISTORICAL-COST',
+            'credit_date' => now()->toDateString(),
+            'total_amount' => 500,
+            'status' => 'approved',
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('credit_note_items')->insert([
+            'credit_note_id' => $creditNoteId,
+            'product_id' => $productId,
+            'qty' => 1,
+            'unit_price' => 500,
+            'subtotal' => 500,
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('transactions')->insert([
+            'account_id' => $cogs->id,
+            'company_id' => $company->id,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'transaction_date' => now()->toDateString(),
+            'reference' => "CN-{$creditNoteId}-COGS",
+            'description' => 'Cost restored for returned stock',
+            'debit' => 0,
+            'credit' => 125,
+            'transaction_type' => Transaction::TYPE_JOURNAL,
+            'related_id' => $creditNoteId,
+            'related_type' => 'credit_note',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $response = $this->withoutReportAccessMiddleware()
+            ->actingAs($user)
+            ->withSession($this->branchSession($company))
+            ->get(route('reports.profit-loss'));
+
+        $response->assertOk();
+        $totals = $response->viewData('totals');
+        $this->assertSame(125.0, $totals->total_purchase_expense);
+        $this->assertSame(45.0, $totals->total_operating_expense);
+        $this->assertSame(170.0, $totals->total_expense);
+        $breakdown = $response->viewData('operatingExpenseBreakdown');
+        $this->assertCount(1, $breakdown);
+        $this->assertSame('Utilities', $breakdown->first()->name);
+        $this->assertSame(45.0, (float) $breakdown->first()->total);
+    }
+
     public function test_financial_ratios_are_calculated_from_scoped_ledger_balances(): void
     {
         [$user, $company] = $this->businessUser();
