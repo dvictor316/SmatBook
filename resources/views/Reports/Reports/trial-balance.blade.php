@@ -309,9 +309,11 @@
             <div class="alert alert-warning mb-3">The displayed account balances differ by {{ \App\Support\GeoCurrency::format(abs($statementDifference), 'NGN', $currencyCode, $currencyLocale) }}. Review opening balances and account assignments.</div>
         @endif
 
+        @php $reportBalancesVerified = abs($totalDebits - $totalCredits) < 0.01 && abs($ledgerDifference ?? 0) < 0.01; @endphp
         @include('Reports.Reports.unposted-openings', [
             'openings' => $unpostedOpeningAccounts ?? collect(),
             'formatOpening' => fn ($amount) => \App\Support\GeoCurrency::format($amount, 'NGN', $currencyCode, $currencyLocale),
+            'reportBalancesVerified' => $reportBalancesVerified,
         ])
         <div class="table-card">
             <div class="table-scroll">
@@ -352,7 +354,7 @@
             </div>
         </div>
 
-        @php $isBalanced = abs($totalDebits - $totalCredits) < 0.01 && abs($ledgerDifference ?? 0) < 0.01; @endphp
+        @php $isBalanced = $reportBalancesVerified; @endphp
         <div class="status-strip {{ $isBalanced ? 'balanced' : 'unbalanced' }}">
             {{ $isBalanced ? '✓ Posted Trial Balance is Balanced' : '⚠ Discrepancy Detected in Trial Balance' }}
         </div>

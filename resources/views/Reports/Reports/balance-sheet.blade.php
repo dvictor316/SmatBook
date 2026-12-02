@@ -1186,7 +1186,11 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                 </tbody>
             </table>
 
-            @include('Reports.Reports.unposted-openings', ['openings' => $unpostedOpeningAccounts ?? collect(), 'formatOpening' => $fmt])
+            @include('Reports.Reports.unposted-openings', [
+                'openings' => $unpostedOpeningAccounts ?? collect(),
+                'formatOpening' => $fmt,
+                'reportBalancesVerified' => $isBalanced,
+            ])
             {{-- Accounting equation validation --}}
             @if($isBalanced)
                 <div class="bs-balanced">

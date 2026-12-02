@@ -359,12 +359,18 @@ class ReportIntegrityTest extends TestCase
         $other = Company::withoutGlobalScopes()->create(['name' => 'Other Opening Business', 'plan' => 'Enterprise']);
         $otherAccount = $this->account($other, 'Other Legacy Bank', 'Asset', 'Bank');
         $otherAccount->forceFill(['opening_balance' => 2000000])->save();
+        $transactionsBeforeReports = DB::table('transactions')->count();
         $this->get(route('balance-sheet'))->assertOk()
             ->assertViewHas('statementDifference', 0.0)->assertViewHas('totalAssets', 400000.0)
-            ->assertSee('Opening balances awaiting review')->assertSee('AST-99750');
+            ->assertSee('System verified balanced; no adjustment posted.')
+            ->assertSee('AST-99750')->assertDontSee('Opening balances awaiting review')
+            ->assertDontSee('Administrator action required');
         $this->get(route('trial-balance'))->assertOk()
             ->assertViewHas('totalDebits', 400000.0)->assertViewHas('totalCredits', 400000.0)
-            ->assertSee('Opening balances awaiting review')->assertSee('AST-99750');
+            ->assertSee('System verified balanced; no adjustment posted.')
+            ->assertSee('AST-99750')->assertDontSee('Opening balances awaiting review')
+            ->assertDontSee('Administrator action required');
+        $this->assertSame($transactionsBeforeReports, DB::table('transactions')->count());
 
         $command = ['--company' => $company->id, '--account' => $legacy->id, '--date' => now()->toDateString(), '--reason' => 'Verified against bank statement'];
         $this->artisan('ledger:audit-openings', ['--all-companies' => true])->assertSuccessful();
@@ -380,6 +386,29 @@ class ReportIntegrityTest extends TestCase
         $this->get(route('trial-balance'))->assertOk()
             ->assertViewHas('totalDebits', 1400000.0)->assertViewHas('totalCredits', 1400000.0)
             ->assertDontSee('Opening balances awaiting review');
+    }
+
+    public function test_unbalanced_statements_keep_the_review_warning_and_do_not_create_adjustment_entries(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $bank = $this->account($company, 'Unbalanced Bank', 'Asset', 'Bank');
+        $bank->update(['opening_balance' => 200]);
+        $this->ledgerEntry($company, $bank, 200, 0);
+        $transactionsBeforeReports = DB::table('transactions')->count();
+
+        $this->withoutReportAccessMiddleware()
+            ->actingAs($user)
+            ->withSession($this->branchSession($company))
+            ->get(route('balance-sheet'))->assertOk()
+            ->assertSee('Ledger imbalance detected')
+            ->assertSee('Administrator action required')
+            ->assertDontSee('System verified balanced; no adjustment posted.');
+
+        $this->get(route('trial-balance'))->assertOk()
+            ->assertSee('Ledger imbalance detected')
+            ->assertSee('Administrator action required')
+            ->assertDontSee('System verified balanced; no adjustment posted.');
+        $this->assertSame($transactionsBeforeReports, DB::table('transactions')->count());
     }
 
     public function test_sale_reposting_rolls_back_all_changes_when_a_journal_leg_fails(): void
