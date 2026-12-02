@@ -365,12 +365,16 @@ class User extends Authenticatable
     {
         $permissionName = strtolower(trim($permissionName));
 
+        if ($this->canManageRoles()) {
+            return true;
+        }
+
         $role = $this->role_id ? $this->assignedRole() : null;
         $roleKey = $role
             ? RoleNames::key($role->name)
             : ($this->role_id ? null : RoleNames::key($this->attributes['role'] ?? null));
         if ($roleKey === 'administrator') {
-            return $this->canManageRoles();
+            return false;
         }
 
         // Per-user overrides take precedence over assigned role permissions.

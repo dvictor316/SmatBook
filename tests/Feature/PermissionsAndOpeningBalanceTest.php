@@ -146,6 +146,43 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->getJson(route('reports.hub'))->assertForbidden();
     }
 
+    public function test_workspace_owner_can_restore_admin_role_after_changing_to_store_manager(): void
+    {
+        [$owner, $company] = $this->workspace('admin', []);
+        $company->update(['user_id' => $owner->id, 'owner_id' => $owner->id]);
+        $storeManager = Role::create([
+            'company_id' => $company->id,
+            'name' => 'Store Manager',
+            'is_system_role' => false,
+        ]);
+        $owner->update([
+            'role' => 'store_manager',
+            'role_id' => $storeManager->id,
+            'permissions_override' => [],
+        ]);
+        $owner = $owner->fresh();
+        $this->actingAs($owner)->withSession(['current_tenant_id' => $company->id, 'active_branch_scope' => 'all']);
+
+        $this->assertFalse($owner->hasRole('administrator'));
+        $this->assertTrue($owner->canManageRoles());
+        $this->assertTrue($owner->hasPermissionTo('user_management.users.view'));
+        $this->get(route('users.index'))->assertOk();
+        $this->get(route('users.edit', $owner->id))->assertOk()->assertSee('Administrator');
+        $this->get(route('roles.index'))->assertOk();
+
+        Role::firstOrCreate(['name' => 'Administrator']);
+        $this->put(route('users.update', $owner->id), [
+            'name' => $owner->name,
+            'email' => $owner->email,
+            'role' => 'Administrator',
+            'permission_mode' => 'role',
+        ])->assertRedirect();
+
+        $restoredOwner = $owner->fresh();
+        $this->assertTrue($restoredOwner->hasRole('administrator'));
+        $this->assertTrue($restoredOwner->hasPermissionTo('user_management.users.view'));
+    }
+
     public function test_staff_need_their_assigned_route_permissions(): void
     {
         $this->workspace('cashier', []);
