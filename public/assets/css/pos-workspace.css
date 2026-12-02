@@ -4710,3 +4710,88 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column {
         max-height: 150px !important;
     }
 }
+
+/* Match the rail and header controls with the light-blue POS button surface. */
+body.pos-terminal-workspace #pos-sell-screen .pos-action-rail {
+    background: linear-gradient(180deg, #0b2d5b 0%, #0b2148 100%) !important;
+    border-right-color: #c7a24a !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-panel {
+    background: transparent !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn,
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary {
+    border: 1px solid #9bb2d0 !important;
+    border-bottom: 2px solid #f0c85c !important;
+    background: #dfe8f4 !important;
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
+    text-shadow: none !important;
+    box-shadow: 0 2px 5px rgba(3, 15, 38, .22) !important;
+    filter: none !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn > i,
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary > i {
+    background: #fff !important;
+    border-color: #d7a928 !important;
+    color: #164b8d !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn > span,
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary > span {
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:hover,
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:focus-visible,
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn.active,
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:hover,
+body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible {
+    border-color: #9bb2d0 !important;
+    border-bottom-color: #f0c85c !important;
+    background: #cdddf0 !important;
+    color: #12355f !important;
+    -webkit-text-fill-color: #12355f !important;
+    transform: none !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-offline-status,
+body.pos-terminal-workspace #pos-sell-screen .clock-badge,
+body.pos-terminal-workspace #pos-sell-screen .pos-header-product-toolbar .pos-view-switch button {
+    background: #dfe8f4 !important;
+    border-color: #9bb2d0 !important;
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
+    box-shadow: none !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-offline-status {
+    color: #17643b !important;
+    -webkit-text-fill-color: #17643b !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-offline-status.is-offline {
+    border-color: #c89a38 !important;
+    color: #805400 !important;
+    -webkit-text-fill-color: #805400 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-offline-status.has-review {
+    border-color: #c96a6a !important;
+    color: #a12222 !important;
+    -webkit-text-fill-color: #a12222 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-header-bar .clock-badge {
+    color: #163d78 !important;
+    -webkit-text-fill-color: #163d78 !important;
+}
+
+body.pos-terminal-workspace #pos-sell-screen .pos-header-product-toolbar .pos-view-switch button[aria-pressed="true"] {
+    border-color: #f0c85c !important;
+    box-shadow: inset 0 -2px 0 #f0c85c !important;
+}
