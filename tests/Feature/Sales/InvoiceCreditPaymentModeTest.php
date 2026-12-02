@@ -6,6 +6,7 @@ use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\ProductUnit;
 use App\Models\Sale;
 use App\Models\User;
 use App\Support\SalesPaymentModeFilter;
@@ -203,6 +204,12 @@ class InvoiceCreditPaymentModeTest extends TestCase
             'branch_name' => 'Headquarters',
             'wholesale_price' => 750,
         ]);
+        ProductUnit::create([
+            'company_id' => $company->id, 'product_id' => $productId, 'user_id' => $user->id,
+            'unit_name' => 'pcs', 'unit_symbol' => 'pcs', 'conversion_factor' => 1,
+            'selling_price' => 1000, 'wholesale_price' => 0, 'status' => 'active',
+        ]);
+        $this->actingAs(User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']));
 
         $response = $this->postJson(route('sales.store'), [
             'customer_id' => $customer->id,
@@ -212,8 +219,8 @@ class InvoiceCreditPaymentModeTest extends TestCase
             'items' => [[
                 'id' => $productId,
                 'qty' => 1,
-                'price' => 750,
-                'unitType' => 'unit',
+                'price' => 1000,
+                'unitType' => 'pcs',
                 'stockUnits' => 1,
                 'priceLevel' => 'wholesale',
                 'priceLevelLabel' => 'Wholesale',

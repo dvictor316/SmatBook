@@ -389,6 +389,7 @@ class SaleController extends Controller
         };
 
         if ($unitPrice !== null && is_numeric($unitPrice)
+            && ($priceLevel !== 'wholesale' || (float) $unitPrice > 0)
             && !($priceLevel === 'retail' && $multiplier <= 1)) {
             return round(max(0, (float) $unitPrice), 2);
         }

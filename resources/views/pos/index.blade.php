@@ -7105,6 +7105,7 @@ $(document).ready(function() {
             ? null
             : parseFloat(unitPriceValue);
         const price = configuredUnitPrice !== null && Number.isFinite(configuredUnitPrice)
+            && (level !== 'wholesale' || configuredUnitPrice > 0)
             && !(level === 'retail' && multiplier <= 1)
             ? configuredUnitPrice
             : basePrice * multiplier;
@@ -7123,7 +7124,6 @@ $(document).ready(function() {
             return {
                 value,
                 label: resolved?.label || `${label} (not configured)`,
-                disabled: !resolved,
             };
         });
 
@@ -8041,8 +8041,8 @@ $(document).ready(function() {
         const priceListId = listMatch ? listMatch[1] : item.priceListId || '';
         const resolved = resolveCartPriceLevel(item, level, priceListId);
         if (!resolved) {
-            showAlert({ icon: 'warning', title: 'Price level unavailable', text: 'This product has no valid price for the selected level.' });
             this.value = getCartPriceLevelOptions(item).selected;
+            showAlert({ icon: 'warning', title: 'Price level unavailable', text: 'Set a price for this level in the product settings.' });
             return;
         }
 
@@ -9648,6 +9648,7 @@ window.POS_ENABLE_FALLBACK = function () {
             ? null
             : parseFloat(unitPriceValue);
         const price = configuredUnitPrice !== null && Number.isFinite(configuredUnitPrice)
+            && (level !== 'wholesale' || configuredUnitPrice > 0)
             && !(level === 'retail' && multiplier <= 1)
             ? configuredUnitPrice
             : basePrice * multiplier;
@@ -9666,7 +9667,6 @@ window.POS_ENABLE_FALLBACK = function () {
             return {
                 value,
                 label: resolved?.label || `${label} (not configured)`,
-                disabled: !resolved,
             };
         });
 
@@ -10894,8 +10894,8 @@ window.POS_ENABLE_FALLBACK = function () {
                 const priceListId = listMatch ? listMatch[1] : item.priceListId || '';
                 const resolved = resolveCartPriceLevel(item, level, priceListId);
                 if (!resolved) {
-                    showAlert({ icon: 'warning', title: 'Price level unavailable', text: 'This product has no valid price for the selected level.' });
                     target.value = getCartPriceLevelOptions(item).selected;
+                    showAlert({ icon: 'warning', title: 'Price level unavailable', text: 'Set a price for this level in the product settings.' });
                     return;
                 }
 
