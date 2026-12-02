@@ -747,6 +747,19 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                         @endforeach
                     </ul>
                 @endif
+                <details class="mt-3 small">
+                    <summary class="fw-semibold">Step-by-step: resolve this imbalance</summary>
+                    <ol class="mt-2 mb-2 ps-3">
+                        <li>Open a listed reference in General Ledger and review all debit and credit postings.</li>
+                        <li>Compare the posting with its original sale, purchase, payment, or opening document, including date and branch.</li>
+                        <li>Correct the source transaction in its original screen where possible. If a journal correction is necessary, use only a verified amount and the correct accounts.</li>
+                        <li>Refresh the Balance Sheet and Trial Balance and confirm both differences are zero.</li>
+                    </ol>
+                    <p class="mb-2">Do not add a balancing amount without supporting records; this report never creates adjustment entries.</p>
+                    <a href="{{ route('general-ledger', $ledgerContext) }}">Open General Ledger</a>
+                    <span aria-hidden="true"> · </span>
+                    <a href="{{ route('manual-journal') }}">Open Manual Journal</a>
+                </details>
             </div>
         @endif
 

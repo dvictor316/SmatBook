@@ -17,6 +17,9 @@
                                         </a>
                                     </li>
                                     <li>
+                                        @include('Sales.Invoices.partials.whatsapp-share', ['buttonClass' => 'btn btn-success'])
+                                    </li>
+                                    <li>
                                         <a href="{{ route('invoices.index') }}" class="btn btn-outline-secondary">
                                             <i class="fa fa-arrow-left me-2"></i> Back to List
                                         </a>

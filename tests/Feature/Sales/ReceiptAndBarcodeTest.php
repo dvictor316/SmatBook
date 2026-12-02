@@ -41,6 +41,7 @@ class ReceiptAndBarcodeTest extends TestCase
             'company_id' => $company->id,
             'user_id' => $user->id,
             'customer_name' => 'Balance Customer',
+            'phone' => '+2348064646306',
             'balance' => 1000000,
         ]);
         $sale = Sale::create([
@@ -56,10 +57,36 @@ class ReceiptAndBarcodeTest extends TestCase
             'balance' => 500000,
             'payment_status' => 'unpaid',
         ]);
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'name' => 'Balance Test Product',
+            'sku' => 'BALANCE-WHATSAPP-1',
+            'price' => 500000,
+            'purchase_price' => 250000,
+            'stock' => 1,
+            'stock_quantity' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('sale_items')->insert([
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'product_name' => 'Balance Test Product',
+            'qty' => 1,
+            'unit_price' => 500000,
+            'subtotal' => 500000,
+            'total_price' => 500000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $this->actingAs($user)->withoutMiddleware()
             ->get(route('sales.invoice.print', $sale->id))
             ->assertOk()
+            ->assertSee('WhatsApp')
+            ->assertSee('https://wa.me/2348064646306?text=', false)
+            ->assertSee('Balance%20Test%20Product', false)
             ->assertSee('Previous Customer Balance')
             ->assertSee('1,000,000')
             ->assertSee('Customer Balance Due')
@@ -67,13 +94,26 @@ class ReceiptAndBarcodeTest extends TestCase
 
         $this->get(route('sales.invoice.print', ['id' => $sale->id, 'format' => 'thermal', 'paper' => 80]))
             ->assertOk()
+            ->assertSee('WhatsApp')
+            ->assertSee('https://wa.me/2348064646306?text=', false)
             ->assertSee('Previous Balance')
             ->assertSee('Current Invoice Balance')
             ->assertSee('Total Customer Balance')
             ->assertSee('1,500,000');
 
+        $this->withViewErrors([])->get(route('sales.show', $sale->id))
+            ->assertOk()
+            ->assertSee('WhatsApp')
+            ->assertSee('https://wa.me/2348064646306?text=', false);
+        $this->get(route('invoice-details', ['id' => $sale->id]))
+            ->assertOk()
+            ->assertSee('WhatsApp');
+        $this->get(route('invoice-details-admin', ['id' => $sale->id]))
+            ->assertOk()
+            ->assertSee('WhatsApp');
         $this->get(route('invoice-details.print', ['id' => $sale->id]))
             ->assertOk()
+            ->assertSee('WhatsApp')
             ->assertSee('Previous Customer Balance')
             ->assertSee('Customer Balance Due')
             ->assertSee('1,500,000');

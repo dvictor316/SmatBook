@@ -498,6 +498,7 @@
                 <a href="{{ route('sales.invoice.print', $sale->id) }}?format=thermal&amp;paper=58" class="btn btn-outline-primary">
                     <i class="bi bi-receipt me-1"></i> Thermal 58mm
                 </a>
+                @include('Sales.Invoices.partials.whatsapp-share', ['buttonClass' => 'btn btn-success'])
                 <button
                     type="button"
                     class="btn btn-outline-primary"

@@ -294,7 +294,12 @@
                                 Txn #{{ $entry->transaction_id ?? 'N/A' }}
                                 ·
                                 {{ $entry->transaction_type ?? 'Entry' }}
-                                · Ref: {{ $entry->reference ?: 'N/A' }}
+                                · Ref:
+                                @if(!empty($entry->reference))
+                                    <a href="{{ route('general-ledger', ['reference' => $entry->reference]) }}">{{ $entry->reference }}</a>
+                                @else
+                                    N/A
+                                @endif
                                 · Related: {{ $entry->related_type ?: 'N/A' }} #{{ $entry->related_id ?: 'N/A' }}
                                 · {{ $entry->description ?: 'No description' }}
                                 · Δ {{ \App\Support\GeoCurrency::format(abs(((float) $entry->total_debit) - ((float) $entry->total_credit)), 'NGN', $currencyCode, $currencyLocale) }}
@@ -302,6 +307,19 @@
                         @endforeach
                     </ul>
                 @endif
+                <details class="mt-3 small">
+                    <summary class="fw-semibold">Step-by-step: resolve this imbalance</summary>
+                    <ol class="mt-2 mb-2 ps-3">
+                        <li>Open a listed reference in General Ledger and review all debit and credit postings.</li>
+                        <li>Compare the posting with its original sale, purchase, payment, or opening document, including date and branch.</li>
+                        <li>Correct the source transaction in its original screen where possible. If a journal correction is necessary, use only a verified amount and the correct accounts.</li>
+                        <li>Refresh both reports and confirm the debit/credit difference is zero.</li>
+                    </ol>
+                    <p class="mb-2">Do not add a balancing amount without supporting records; this report never creates adjustment entries.</p>
+                    <a href="{{ route('general-ledger') }}">Open General Ledger</a>
+                    <span aria-hidden="true"> · </span>
+                    <a href="{{ route('manual-journal') }}">Open Manual Journal</a>
+                </details>
             </div>
         @endif
 

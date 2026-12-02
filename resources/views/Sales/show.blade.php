@@ -117,7 +117,8 @@
                     || $errors->has('note')
                     || $errors->has('attachment');
             @endphp
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap justify-content-end gap-2">
+                @include('Sales.Invoices.partials.whatsapp-share', ['buttonClass' => 'btn btn-sm btn-success px-3 shadow-sm'])
                 <a href="{{ route('sales.invoice.print', $sale->id) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary px-3 shadow-sm">
                     <i class="fas fa-file-invoice me-1"></i> Standard Receipt
                 </a>

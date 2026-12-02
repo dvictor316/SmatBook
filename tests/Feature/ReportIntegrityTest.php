@@ -401,11 +401,15 @@ class ReportIntegrityTest extends TestCase
             ->withSession($this->branchSession($company))
             ->get(route('balance-sheet'))->assertOk()
             ->assertSee('Ledger imbalance detected')
+            ->assertSee('Step-by-step: resolve this imbalance')
+            ->assertSee(route('manual-journal'), false)
             ->assertSee('Administrator action required')
             ->assertDontSee('System verified balanced; no adjustment posted.');
 
         $this->get(route('trial-balance'))->assertOk()
             ->assertSee('Ledger imbalance detected')
+            ->assertSee('Step-by-step: resolve this imbalance')
+            ->assertSee(route('manual-journal'), false)
             ->assertSee('Administrator action required')
             ->assertDontSee('System verified balanced; no adjustment posted.');
         $this->assertSame($transactionsBeforeReports, DB::table('transactions')->count());

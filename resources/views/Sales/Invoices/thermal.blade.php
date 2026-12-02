@@ -23,6 +23,7 @@
             border-radius: 5px; font-weight: 700; cursor: pointer; text-decoration: none;
         }
         .receipt-toolbar .primary { background: #164e9b; color: #fff; }
+        .receipt-toolbar .whatsapp { background: #15803d; border-color: #15803d; color: #fff; }
         .thermal-receipt {
             width: var(--paper-width); margin: 0 auto 24px; padding: {{ $paperWidth === 58 ? '3mm 2mm 6mm' : '4mm 3mm 6mm' }};
             background: #fff; color: #000; box-shadow: 0 4px 24px rgba(15, 23, 42, .16); overflow: visible;
@@ -107,6 +108,7 @@
     <a href="{{ route('sales.invoice.print', $sale->id) }}?format=thermal&amp;paper=58">58mm</a>
     <a href="{{ route('sales.invoice.print', $sale->id) }}?format=thermal&amp;paper=80">80mm</a>
     <a href="{{ route('sales.invoice.print', $sale->id) }}">Standard</a>
+    @include('Sales.Invoices.partials.whatsapp-share', ['buttonClass' => 'whatsapp'])
     <button type="button" onclick="closePrintPage()">Close</button>
 </div>
 
