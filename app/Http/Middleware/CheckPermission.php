@@ -22,7 +22,7 @@ class CheckPermission
         }
 
         foreach ($permissions as $permission) {
-            if (method_exists($user, 'hasPermissionTo') && $user->hasPermissionTo((string) $permission)) {
+            if (method_exists($user, 'hasPermissionTo') && $user->hasPermissionTo((string) $permission, $request->isMethodSafe())) {
                 return $next($request);
             }
         }

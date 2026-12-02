@@ -110,21 +110,32 @@ class PermissionsAndOpeningBalanceTest extends TestCase
 
         [$admin, $company] = $this->workspace('admin', null);
         $company->update(['user_id' => $admin->id, 'owner_id' => $admin->id]);
-        $this->getJson(route('purchases.index'))->assertForbidden();
-        $admin->update(['permissions_override' => ['purchases.purchases.view_all']]);
         $this->getJson(route('purchases.index'))->assertOk();
     }
 
-    public function test_business_owner_and_staff_need_their_assigned_route_permissions(): void
+    public function test_administrator_can_view_workspace_modules_and_reports_without_assigned_permissions(): void
     {
         [$owner, $company] = $this->workspace('admin', null);
         $company->update(['user_id' => $owner->id, 'owner_id' => $owner->id]);
-        $this->getJson(route('customers.index'))->assertForbidden();
-
-        $owner->update(['permissions_override' => ['customers.customers.view_all']]);
         $this->getJson(route('customers.index'))->assertOk();
+        $this->get(route('reports.hub'))->assertOk();
+        $this->get(route('reports.purchase'))->assertOk();
+        $this->get(route('reports.outstanding-purchase-orders'))->assertOk();
 
+        $administrator = Role::firstOrCreate(['name' => 'Administrator']);
+        $owner->update(['role_id' => $administrator->id, 'permissions_override' => []]);
+        $this->get(route('reports.hub'))->assertOk();
+        $this->getJson(route('purchases.create'))->assertForbidden();
+        $this->postJson(route('reports.email-report'))->assertForbidden();
+
+        $this->workspace('admin', []);
+        $this->getJson(route('reports.hub'))->assertForbidden();
+    }
+
+    public function test_staff_need_their_assigned_route_permissions(): void
+    {
         $this->workspace('cashier', []);
+        $this->getJson(route('reports.hub'))->assertForbidden();
         $this->getJson(route('customers.create'))->assertForbidden();
         $this->workspace('cashier', ['customers.customers.create']);
         $this->getJson(route('customers.create'))->assertOk();
@@ -155,14 +166,17 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->getJson(route('purchases.index'))->assertOk();
     }
 
-    public function test_role_names_do_not_grant_named_gates_without_permissions(): void
+    public function test_administrator_view_permissions_apply_to_named_gates(): void
     {
         [$owner, $company] = $this->workspace('admin', null);
         $company->update(['user_id' => $owner->id, 'owner_id' => $owner->id]);
-        $this->assertFalse(Gate::forUser($owner)->allows('manage_products'));
+        $this->assertTrue(Gate::forUser($owner)->allows('manage_products'));
+        $this->assertTrue($owner->hasPermissionTo('inventory.products.view_purchase_price'));
 
-        $owner->update(['permissions_override' => ['inventory.products.view']]);
-        $this->assertTrue(Gate::forUser($owner->fresh())->allows('manage_products'));
+        [$staff] = $this->workspace('cashier', []);
+        $this->assertFalse(Gate::forUser($staff)->allows('manage_products'));
+        $staff->update(['permissions_override' => ['inventory.products.view']]);
+        $this->assertTrue(Gate::forUser($staff->fresh())->allows('manage_products'));
     }
 
     public function test_purchase_view_own_permission_limits_results_to_the_current_user(): void

@@ -361,7 +361,7 @@ class User extends Authenticatable
         return ! empty($this->two_factor_secret) && $this->two_factor_confirmed_at !== null;
     }
 
-    public function hasPermissionTo(string $permissionName): bool
+    public function hasPermissionTo(string $permissionName, bool $allowAdministratorRead = true): bool
     {
         $permissionName = strtolower(trim($permissionName));
 
@@ -369,11 +369,19 @@ class User extends Authenticatable
         $roleKey = $role
             ? RoleNames::key($role->name)
             : RoleNames::key($this->attributes['role'] ?? null);
-        if ($roleKey === 'administrator' && !$this->canManageRoles()) {
-            return false;
+        if ($roleKey === 'administrator') {
+            if (!$this->canManageRoles()) {
+                return false;
+            }
+
+            $action = Str::afterLast($permissionName, '.');
+            if ($allowAdministratorRead && (!$this->role_id || $role)
+                && ($action === 'view' || str_starts_with($action, 'view_'))) {
+                return true;
+            }
         }
 
-        // Per-user override takes full precedence over role permissions
+        // Per-user overrides take precedence over assigned role permissions.
         if ($this->permissions_override !== null) {
             return in_array($permissionName, array_map('strtolower', $this->permissions_override), true);
         }

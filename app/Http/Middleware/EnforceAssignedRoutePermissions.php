@@ -24,7 +24,7 @@ class EnforceAssignedRoutePermissions
         }
 
         foreach ($requiredPermissions as $permission) {
-            if ($user->hasPermissionTo($permission)) {
+            if ($user->hasPermissionTo($permission, $request->isMethodSafe())) {
                 return $next($request);
             }
         }
