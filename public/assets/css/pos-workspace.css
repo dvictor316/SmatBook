@@ -4472,9 +4472,12 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary {
     border: 1px solid rgba(240, 200, 92, 0.52) !important;
     border-bottom: 2px solid #f0c85c !important;
-    background: linear-gradient(145deg, #477db5 0%, #3b6ea5 100%) !important;
+    background: #3c6eaa !important;
     color: #ffffff !important;
-    box-shadow: 0 3px 8px rgba(11, 45, 91, 0.18) !important;
+    -webkit-text-fill-color: #ffffff !important;
+    opacity: 1 !important;
+    filter: none !important;
+    box-shadow: 0 3px 8px rgba(11, 45, 91, 0.26) !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn > i,
@@ -4487,8 +4490,10 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary > i {
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn > span,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary > span {
     color: #ffffff !important;
-    font-weight: 750 !important;
-    text-shadow: none !important;
+    -webkit-text-fill-color: #ffffff !important;
+    font-weight: 800 !important;
+    opacity: 1 !important;
+    text-shadow: 0 1px 1px rgba(5, 24, 50, 0.72) !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:hover,
