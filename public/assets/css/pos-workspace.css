@@ -4163,6 +4163,173 @@ body.pos-terminal-workspace #pos-sell-screen .pos-cart-column > .pos-card > .car
     }
 }
 
+/* Checkout: a calm payment workspace with a clearly separated order summary. */
+body.pos-terminal-workspace #pos-checkout-screen {
+    max-width: 1500px !important;
+    margin: 24px auto !important;
+    padding: 26px !important;
+    border: 1px solid #dce5f2 !important;
+    border-radius: 20px !important;
+    background: #fff !important;
+    box-shadow: 0 16px 44px rgba(17, 43, 82, .09) !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-header {
+    align-items: center !important;
+    gap: 16px !important;
+    padding: 2px 2px 22px !important;
+    border: 0 !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-step-label {
+    color: #9b7220 !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    letter-spacing: .13em !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-header h1 {
+    margin: 5px 0 0 !important;
+    color: #102f5e !important;
+    font-size: clamp(22px, 2vw, 29px) !important;
+    letter-spacing: -.025em !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen #pos-back-to-sale {
+    min-height: 42px !important;
+    padding: 10px 15px !important;
+    border: 1px solid #c9d7e9 !important;
+    border-radius: 10px !important;
+    background: #f7faff !important;
+    color: #173e77 !important;
+    font-weight: 700 !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen #pos-back-to-sale:hover {
+    background: #e8f2ff !important;
+    border-color: #97b7df !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-layout {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.35fr) minmax(320px, .85fr) !important;
+    gap: 18px !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: transparent !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-payment,
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-order {
+    min-width: 0 !important;
+    padding: 25px !important;
+    border: 1px solid #dae5f3 !important;
+    border-radius: 16px !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-payment { background: #f3f7fd !important; }
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-order {
+    background: #fff !important;
+    box-shadow: 0 8px 24px rgba(23, 54, 95, .06) !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen h2 {
+    color: #142f59 !important;
+    font-size: 17px !important;
+    font-weight: 750 !important;
+    letter-spacing: -.01em !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-payment-tabs { gap: 10px !important; }
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab {
+    min-height: 62px !important;
+    padding: 12px 15px !important;
+    border: 1px solid #cbd9eb !important;
+    border-radius: 11px !important;
+    background: #fff !important;
+    color: #183d70 !important;
+    box-shadow: 0 2px 7px rgba(20, 49, 89, .05) !important;
+    font-size: 13px !important;
+    font-weight: 750 !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab:hover,
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab:focus-visible {
+    border-color: #7da5d4 !important;
+    background: #eaf3ff !important;
+    color: #153b70 !important;
+    -webkit-text-fill-color: #153b70 !important;
+    filter: none !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab:hover *,
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab:focus-visible * {
+    color: #153b70 !important;
+    -webkit-text-fill-color: #153b70 !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active,
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active:hover {
+    border-color: #164b8d !important;
+    background: #164b8d !important;
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    filter: none !important;
+    box-shadow: inset 0 -3px 0 #e8c267, 0 4px 12px rgba(20, 65, 124, .16) !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active > i { color: #fff !important; }
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active:hover *,
+body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab.active:focus-visible * {
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen #pos-checkout-customer {
+    margin-top: 22px !important;
+    padding-top: 20px !important;
+    border-top: 1px solid #d5e1ef !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .form-control,
+body.pos-terminal-workspace #pos-checkout-screen .form-select {
+    min-height: 44px !important;
+    border: 1px solid #c8d7e9 !important;
+    border-radius: 9px !important;
+    background-color: #fff !important;
+    color: #18355d !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .form-control:focus,
+body.pos-terminal-workspace #pos-checkout-screen .form-select:focus {
+    border-color: #4d83c4 !important;
+    box-shadow: 0 0 0 3px rgba(56, 117, 187, .15) !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-notice {
+    margin-bottom: 22px !important;
+    padding: 12px 14px !important;
+    border: 1px solid #f0dfb6 !important;
+    border-radius: 10px !important;
+    background: #fffaee !important;
+    color: #75571d !important;
+    line-height: 1.5 !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen #pos-checkout-items { border-color: #e4ebf4 !important; }
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-line { padding: 14px 0 !important; color: #213d61 !important; }
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-totals > div { padding: 7px 0 !important; color: #405878 !important; }
+body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-totals .pos-checkout-total {
+    margin-top: 10px !important;
+    padding: 16px 0 4px !important;
+    border-top: 1px solid #d9e4f1 !important;
+    color: #102f5e !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen .pos-receipt-format {
+    padding: 13px !important;
+    border: 1px solid #dce7f4 !important;
+    border-radius: 10px !important;
+    background: #f7faff !important;
+}
+body.pos-terminal-workspace #pos-checkout-screen #process-btn {
+    min-height: 52px !important;
+    border-radius: 10px !important;
+    background: #164b8d !important;
+    box-shadow: 0 7px 16px rgba(22, 75, 141, .18) !important;
+}
+@media (max-width: 900px) {
+    body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-layout { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@media (max-width: 575px) {
+    body.pos-terminal-workspace #pos-checkout-screen { margin: 10px !important; padding: 16px !important; border-radius: 14px !important; }
+    body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-header { flex-wrap: wrap !important; }
+    body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-payment,
+    body.pos-terminal-workspace #pos-checkout-screen .pos-checkout-order { padding: 16px !important; }
+    body.pos-terminal-workspace #pos-checkout-screen .pos-payment-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+    body.pos-terminal-workspace #pos-checkout-screen .pos-pay-tab { min-height: 54px !important; padding: 10px !important; }
+}
+
 /* Keep the desktop shelf to five calm, evenly sized product tiles per row. */
 @media (min-width: 1024px) {
     body.pos-terminal-workspace #pos-sell-screen .pos-product-shelf-card .product-grid,
