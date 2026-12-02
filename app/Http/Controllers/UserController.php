@@ -63,8 +63,25 @@ class UserController extends Controller
      */
     public function userIndex()
     {
-        $groups = $this->scopedUsersQuery()->select('company_id', 'role_id', 'role')
+        $companyIds = $this->scopedUsersQuery()->whereNotNull('company_id')->distinct()->pluck('company_id');
+        $companies = \App\Models\Company::withoutGlobalScopes()->whereIn('id', $companyIds)
+            ->get(['id', 'user_id', 'owner_id']);
+        $ownerPairs = $companies->flatMap(fn ($company) => collect([$company->user_id, $company->owner_id])
+            ->filter()->unique()->map(fn ($id) => ['company_id' => $company->id, 'user_id' => $id]));
+        $owners = $ownerPairs->isEmpty() ? collect() : $this->scopedUsersQuery()
+            ->where(function ($query) use ($ownerPairs) {
+                foreach ($ownerPairs as $pair) {
+                    $query->orWhere(fn ($query) => $query->where('company_id', $pair['company_id'])->where('id', $pair['user_id']));
+                }
+            })->get(['id', 'company_id', 'role_id', 'role']);
+        $groups = $this->scopedUsersQuery()->whereNotIn('id', $owners->pluck('id'))
+            ->select('company_id', 'role_id', 'role')
             ->selectRaw('COUNT(*) as user_count')->groupBy('company_id', 'role_id', 'role')->get();
+        foreach ($owners as $owner) {
+            $owner->user_count = 1;
+            $owner->category_owner_id = $owner->id;
+            $groups->push($owner);
+        }
         $roleModels = Role::query()->whereIn('id', $groups->pluck('role_id')->filter()->unique())->get()->keyBy('id');
         $categories = [];
         foreach ($groups as $group) {
@@ -72,6 +89,9 @@ class UserController extends Controller
             $name = $assigned && $assigned->isAvailableTo((int) $group->company_id)
                 ? $assigned->name : (string) ($group->role ?: 'User');
             $key = RoleNames::key($name) ?: 'user';
+            if (isset($group->category_owner_id) && $key !== 'super_admin') {
+                $key = 'administrator';
+            }
             $label = match ($key) {
                 'administrator' => 'Administrators', 'super_admin' => 'Super administrators',
                 'cashier' => 'Cashiers', 'agent' => 'Agents', 'state_manager' => 'State managers',
@@ -89,9 +109,14 @@ class UserController extends Controller
         $search = is_string($searchInput) ? trim($searchInput) : '';
         $query = $this->scopedUsersQuery();
         if ($category !== 'all') {
-            $query->where(function ($query) use ($categories, $category) {
+            $query->where(function ($query) use ($categories, $category, $owners) {
                 foreach ($categories[$category]['groups'] as $group) {
-                    $query->orWhere(function ($query) use ($group) {
+                    $query->orWhere(function ($query) use ($group, $owners) {
+                        if (isset($group->category_owner_id)) {
+                            $query->where('id', $group->category_owner_id);
+                        } else {
+                            $query->whereNotIn('id', $owners->pluck('id'));
+                        }
                         $query->where('company_id', $group->company_id)
                             ->where('role_id', $group->role_id)->where('role', $group->role);
                     });

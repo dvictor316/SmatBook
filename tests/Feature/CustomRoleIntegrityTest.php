@@ -91,6 +91,20 @@ class CustomRoleIntegrityTest extends TestCase
             ->assertSee('No users found.');
     }
 
+    public function test_business_owner_with_custom_role_is_grouped_as_administrator_without_reclassifying_staff(): void
+    {
+        [$company, $owner] = $this->workspace();
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Business Sales']);
+        $owner->update(['role_id' => $role->id, 'role' => 'business_sales', 'name' => 'Business Owner']);
+        User::factory()->create(['company_id' => $company->id, 'role_id' => $role->id,
+            'role' => 'business_sales', 'name' => 'Sales Staff']);
+
+        $this->get(route('users.index', ['category' => 'administrator']))->assertOk()
+            ->assertViewHas('users', fn ($users) => $users->pluck('name')->all() === ['Business Owner']);
+        $this->get(route('users.index', ['category' => 'business_sales']))->assertOk()
+            ->assertViewHas('users', fn ($users) => $users->pluck('name')->all() === ['Sales Staff']);
+    }
+
     public function test_creating_staff_with_a_custom_role_keeps_the_exact_role_assignment(): void
     {
         [$company] = $this->workspace();
