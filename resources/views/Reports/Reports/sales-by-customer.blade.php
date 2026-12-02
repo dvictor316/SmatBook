@@ -57,25 +57,31 @@
     </div>
 
     <div class="row g-2 mb-3">
-        <div class="col-6 col-lg-3">
+        <div class="col-6 col-md-4 col-xl">
             <div class="card shadow-none border mb-0"><div class="card-body py-2">
                 <div class="small text-muted">Sales total</div>
                 <div class="fw-bold">{{ $fmt($grandTotal) }}</div>
             </div></div>
         </div>
-        <div class="col-6 col-lg-3">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card shadow-none border mb-0"><div class="card-body py-2">
+                <div class="small text-muted">Items total</div>
+                <div class="fw-bold">{{ $fmt(collect($rows)->sum('items_total')) }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-4 col-xl">
             <div class="card shadow-none border mb-0"><div class="card-body py-2">
                 <div class="small text-muted">Payments received</div>
                 <div class="fw-bold text-success">{{ $fmt(collect($rows)->sum('total_paid')) }}</div>
             </div></div>
         </div>
-        <div class="col-6 col-lg-3">
+        <div class="col-6 col-md-4 col-xl">
             <div class="card shadow-none border mb-0"><div class="card-body py-2">
                 <div class="small text-muted">Outstanding</div>
                 <div class="fw-bold text-danger">{{ $fmt(collect($rows)->sum('total_balance')) }}</div>
             </div></div>
         </div>
-        <div class="col-6 col-lg-3">
+        <div class="col-6 col-md-4 col-xl">
             <div class="card shadow-none border mb-0"><div class="card-body py-2">
                 <div class="small text-muted">Customers</div>
                 <div class="fw-bold">{{ number_format($rows->count()) }}</div>
@@ -92,6 +98,7 @@
                         <th>Customer</th>
                         <th class="text-center">Invoices</th>
                         <th class="text-end">Total Amount</th>
+                        <th class="text-end">Items Total</th>
                         <th class="text-end">Paid</th>
                         <th class="text-end">Balance</th>
                         <th class="text-end">Gross Profit</th>
@@ -109,6 +116,7 @@
                             </td>
                             <td class="text-center">{{ number_format($row->invoice_count) }}</td>
                             <td class="text-end fw-bold">{{ $fmt($row->total_amount) }}</td>
+                            <td class="text-end">{{ $fmt($row->items_total) }}</td>
                             <td class="text-end text-success">{{ $fmt($row->total_paid) }}</td>
                             <td class="text-end text-danger">{{ $fmt($row->total_balance) }}</td>
                             <td class="text-end fw-bold {{ $row->gross_profit >= 0 ? 'text-success' : 'text-danger' }}">{{ $fmt($row->gross_profit) }}</td>
@@ -125,13 +133,14 @@
                             </td>
                         </tr>
                         <tr class="collapse no-print" id="customer-invoices-{{ $loop->index }}">
-                            <td colspan="9" class="bg-light p-2">
+                            <td colspan="10" class="bg-light p-2">
                                         <div class="table-responsive">
                                             <table class="table table-sm sbc-detail-table mb-0">
                                                 <thead><tr>
                                                     <th>Date</th>
                                                     <th>Invoice / receipt</th>
                                                     <th class="text-end">Total</th>
+                                                    <th class="text-end">Items total</th>
                                                     <th class="text-end">Paid</th>
                                                     <th class="text-end">Balance</th>
                                                     <th>Status</th>
@@ -146,13 +155,14 @@
                                                                 @if($invoice['receipt_no'] !== '')<small class="d-block text-muted">{{ $invoice['receipt_no'] }}</small>@endif
                                                             </td>
                                                             <td class="text-end">{{ $fmt($invoice['total']) }}</td>
+                                                            <td class="text-end">{{ $fmt($invoice['items_total']) }}</td>
                                                             <td class="text-end text-success">{{ $fmt($invoice['paid']) }}</td>
                                                             <td class="text-end text-danger">{{ $fmt($invoice['balance']) }}</td>
                                                             <td><span class="badge {{ $invoice['status'] === 'paid' ? 'bg-success' : ($invoice['status'] === 'partial' ? 'bg-warning text-dark' : 'bg-secondary') }}">{{ ucfirst($invoice['status']) }}</span></td>
                                                             <td><a class="btn btn-sm btn-outline-primary" href="{{ route('sales.show', $invoice['id']) }}">View</a></td>
                                                         </tr>
                                                         <tr class="table-light">
-                                                            <td colspan="7" class="py-1">
+                                                            <td colspan="8" class="py-1">
                                                                 <details class="sbc-details">
                                                                     <summary class="small text-primary">View products by category ({{ number_format($invoice['items']->count()) }})</summary>
                                                                     @if($invoice['items']->isNotEmpty())
@@ -199,7 +209,7 @@
                             </td>
                         </tr>
                         @empty
-                        <tr><td colspan="9" class="text-center text-muted py-4">
+                        <tr><td colspan="10" class="text-center text-muted py-4">
                             @if($customerSearch !== '')
                                 No sales found for customer "{{ $customerSearch }}" with the selected filters.
                             @else
@@ -212,6 +222,7 @@
                     <tfoot><tr class="table-active fw-bold">
                         <td colspan="3" class="text-end">Grand Total</td>
                         <td class="text-end">{{ $fmt($grandTotal) }}</td>
+                        <td class="text-end">{{ $fmt(collect($rows)->sum('items_total')) }}</td>
                         <td class="text-end text-success">{{ $fmt(collect($rows)->sum('total_paid')) }}</td>
                         <td class="text-end text-danger">{{ $fmt(collect($rows)->sum('total_balance')) }}</td>
                         <td class="text-end text-success">{{ $fmt($grandProfit) }}</td>

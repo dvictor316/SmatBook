@@ -187,12 +187,15 @@ class ReportIntegrityTest extends TestCase
             ->assertSee('Beverages')
             ->assertSee('Customer Sale Product')
             ->assertSee('CUSTOMER-SALE-SKU')
-            ->assertSee('View products by category (1)');
+            ->assertSee('View products by category (1)')
+            ->assertSee('Items Total');
 
         $rows = $response->viewData('rows');
         $this->assertCount(1, $rows);
         $this->assertSame('INV-BY-CUSTOMER-1', $rows->first()->invoices->first()['invoice_no']);
         $this->assertSame('Customer Sale Product', $rows->first()->invoices->first()['items']->first()['product_name']);
+        $this->assertSame(300.0, $rows->first()->items_total);
+        $this->assertSame(300.0, $rows->first()->invoices->first()['items_total']);
 
         $this->get(route('reports.sales-by-customer', [
             'from_date' => today()->toDateString(),

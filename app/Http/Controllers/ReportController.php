@@ -4874,6 +4874,7 @@ class ReportController extends Controller
                             'invoice_no' => trim((string) ($sale->invoice_no ?: $sale->order_number)),
                             'receipt_no' => trim((string) ($sale->receipt_no ?? '')),
                             'total' => $financials['total'],
+                            'items_total' => (float) $items->sum('line_total'),
                             'paid' => $financials['paid'],
                             'balance' => $financials['balance'],
                             'status' => $financials['status'],
@@ -4891,6 +4892,7 @@ class ReportController extends Controller
                         ?: 'Walk-in'
                     )),
                     'invoice_count' => $customerSales->count(),
+                    'items_total' => (float) $invoices->sum('items_total'),
                     'phone' => trim((string) ($customerSales->last()->customer?->phone ?? '')),
                     'invoices' => $invoices,
                     'total_amount' => (float) $financials->sum('total'),
