@@ -39,6 +39,16 @@ class AccessDeniedRecoveryTest extends TestCase
         return $user;
     }
 
+    public function test_login_destination_skips_the_dashboard_when_access_is_revoked(): void
+    {
+        $this->staff(['inventory.products.view']);
+        $request = request();
+        $request->setLaravelSession(app('session')->driver());
+        $destination = app(\App\Support\AccessDeniedRedirect::class)->loginDestination($request);
+        $this->assertSame(route('inventory.Products'), $destination);
+        $this->assertNull(session('error'));
+    }
+
     public function test_denied_pages_and_actions_return_to_the_accessible_origin(): void
     {
         $this->staff(['inventory.products.view']);

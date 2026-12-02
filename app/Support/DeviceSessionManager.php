@@ -45,6 +45,7 @@ class DeviceSessionManager
             $current->ip_address = $request->ip();
             $current->user_agent = substr((string) $request->userAgent(), 0, 1000);
             $current->company_id = $companyId;
+            $current->device_fingerprint = $fingerprint;
 
             if ($current->isDirty()) {
                 $current->save();
@@ -62,9 +63,17 @@ class DeviceSessionManager
         $this->pruneExpired($user->id, $companyId);
         $this->pruneMissingBackedSessions($user->id);
 
+        // Older fingerprints included the user agent, which changes when a phone
+        // requests the desktop site. Match those rows using their recorded agent.
+        $deviceId = (string) $request->session()->get(self::DEVICE_COOKIE);
+        $legacyIds = ActiveUserSession::query()->where('user_id', $user->id)
+            ->get(['id', 'device_fingerprint', 'user_agent'])
+            ->filter(fn ($row) => hash_equals((string) $row->device_fingerprint, sha1((string) $row->user_agent . '|' . $deviceId)))
+            ->pluck('id');
+
         ActiveUserSession::query()
             ->where('user_id', $user->id)
-            ->where('device_fingerprint', $fingerprint)
+            ->where(fn ($query) => $query->where('device_fingerprint', $fingerprint)->orWhereIn('id', $legacyIds))
             ->where('session_id', '!=', $sessionId)
             ->delete();
 
@@ -86,6 +95,7 @@ class DeviceSessionManager
         if ($workspaceLimit !== null && $companyId) {
             $activeWorkspaceSessions = ActiveUserSession::query()
                 ->where('company_id', $companyId)
+                ->where('user_id', '!=', $user->id)
                 ->distinct('user_id')
                 ->count('user_id');
 
@@ -341,9 +351,6 @@ class DeviceSessionManager
         $request->session()->put(self::DEVICE_COOKIE, $deviceId);
         cookie()->queue(cookie(self::DEVICE_COOKIE, $deviceId, 60 * 24 * 365 * 2, null, null, $request->isSecure(), true, false, 'Lax'));
 
-        return sha1(implode('|', [
-            (string) $request->userAgent(),
-            $deviceId,
-        ]));
+        return sha1($deviceId);
     }
 }

@@ -8,6 +8,20 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class AccessDeniedRedirect
 {
+    public function loginDestination(Request $request): string
+    {
+        foreach (['user.dashboard', 'inventory.Products', 'reports.stock', 'sales.showPos', 'reports.hub', 'profile'] as $name) {
+            if (Route::has($name)) {
+                $url = route($name);
+                if ($this->isAccessible($request, $url, [])) {
+                    return $url;
+                }
+            }
+        }
+
+        return route('access.recovery');
+    }
+
     public function respond(Request $request)
     {
         $message = 'You do not have permission to access that page or perform that action.';

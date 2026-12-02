@@ -16,6 +16,27 @@ class DeviceSessionManagerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_desktop_mode_recognizes_a_legacy_session_from_the_same_browser(): void
+    {
+        config(['session.driver' => 'array']);
+        $user = User::factory()->create(['role' => 'admin']);
+        ActiveUserSession::create([
+            'user_id' => $user->id, 'session_id' => 'old-mobile-session',
+            'device_fingerprint' => sha1('Mobile Chrome|same-browser-id'),
+            'user_agent' => 'Mobile Chrome', 'last_seen_at' => now(),
+        ]);
+        $session = app('session')->driver();
+        $session->setId('new-desktop-session');
+        $session->start();
+        $request = Request::create('/dashboard', 'GET', cookies: ['spb_device_id' => 'same-browser-id'],
+            server: ['HTTP_USER_AGENT' => 'Desktop Chrome']);
+        $request->setLaravelSession($session);
+
+        $this->assertTrue(app(DeviceSessionManager::class)->ensureCurrentSession($request, $user)['allowed']);
+        $this->assertDatabaseMissing('active_user_sessions', ['session_id' => 'old-mobile-session']);
+        $this->assertDatabaseHas('active_user_sessions', ['session_id' => $session->getId(), 'user_id' => $user->id]);
+    }
+
     public function test_repeated_requests_reuse_the_same_active_session_row(): void
     {
         $user = User::factory()->create(['role' => 'admin']);

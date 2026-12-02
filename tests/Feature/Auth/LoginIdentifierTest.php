@@ -15,6 +15,21 @@ class LoginIdentifierTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_staff_without_dashboard_permission_signs_in_to_an_accessible_page(): void
+    {
+        $owner = $this->makeUser();
+        $staff = User::factory()->create([
+            'company_id' => $owner->company_id, 'email' => 'staff-login@example.test',
+            'role' => 'cashier', 'password' => Hash::make('Password123'), 'allow_login' => 1,
+            'permissions_override' => ['inventory.products.view'],
+        ]);
+
+        $this->post(route('saas-login.post'), [
+            'login' => $staff->email, 'password' => 'Password123',
+        ])->assertRedirect(route('inventory.Products'))->assertSessionHasNoErrors()->assertSessionMissing('error');
+        $this->assertAuthenticatedAs($staff);
+    }
+
     public function test_owner_without_primary_company_link_can_login_to_verified_owned_workspace(): void
     {
         $user = $this->makeUser();

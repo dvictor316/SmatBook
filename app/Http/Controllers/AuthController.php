@@ -889,7 +889,7 @@ class AuthController extends Controller
                 return redirect()->route('sales.showPos', ['desktop_offline' => 1]);
             }
 
-            return redirect()->route('user.dashboard');
+            return redirect()->to(app(\App\Support\AccessDeniedRedirect::class)->loginDestination($request));
         }
 
         app(ActiveBranchResolver::class)->ensureSession($user);
@@ -1152,7 +1152,7 @@ class AuthController extends Controller
         if ($this->isAssignedWorkspaceStaff($user)) {
             $this->forceAssignedWorkspaceSession(request(), $user);
 
-            return redirect()->route('user.dashboard');
+            return redirect()->to(app(\App\Support\AccessDeniedRedirect::class)->loginDestination(request()));
         }
 
         // Super Admin
