@@ -1,5 +1,22 @@
 @php
     $user = Auth::user();
+    $headerCanAccessPermission = static function (...$permissions) use ($user): bool {
+        if (!$user) {
+            return false;
+        }
+        if ($user->isSuperAdmin()
+            || ($user->permissions_override === null && ($user->hasRole('administrator') || $user->hasRole('admin')))) {
+            return true;
+        }
+
+        foreach ($permissions as $permission) {
+            if ($user->hasPermissionTo($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    };
     $notifications = [];
     $unreadNotificationCount = 0;
     $unreadChatCount = 0;
@@ -233,7 +250,7 @@
             'icon' => 'fa-cash-register',
             'keywords' => ['pos', 'terminal', 'checkout', 'cashier'],
         ] : null,
-        Route::has('purchases.index') ? [
+        Route::has('purchases.index') && $headerCanAccessPermission('purchases.purchases.view_all', 'purchases.purchases.view_own', 'purchases.purchases.view') ? [
             'title' => 'Purchases',
             'subtitle' => 'Purchase orders and procurement',
             'url' => route('purchases.index'),
@@ -247,7 +264,7 @@
             'icon' => 'fa-receipt',
             'keywords' => ['expenses', 'costs', 'spend', 'payments'],
         ] : null,
-        Route::has('purchase-orders') ? [
+        Route::has('purchase-orders') && $headerCanAccessPermission('purchase_orders.purchase_orders.view') ? [
             'title' => 'Purchase Orders',
             'subtitle' => 'Purchase order workflow and procurement planning',
             'url' => route('purchase-orders'),

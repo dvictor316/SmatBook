@@ -8,6 +8,23 @@
 
     $currentSubdomain = $currentSubdomain ?? 'admin';
     $routeParams = ['subdomain' => $currentSubdomain];
+    $canAccessPurchase = static function (...$permissions) use ($user): bool {
+        if (!$user) {
+            return false;
+        }
+        if ($user->isSuperAdmin()
+            || ($user->permissions_override === null && ($user->hasRole('administrator') || $user->hasRole('admin')))) {
+            return true;
+        }
+
+        foreach ($permissions as $permission) {
+            if ($user->hasPermissionTo($permission)) {
+                return true;
+            }
+        }
+
+        return false;
+    };
 @endphp
 
 <div class="sidebar spb-enterprise-sidebar" id="sidebar">
@@ -51,30 +68,38 @@
                     </ul>
                 </li>
 
+                @if($canAccessPurchase('purchases.purchases.view_all', 'purchases.purchases.view_own', 'purchases.purchases.view', 'purchases.purchases.create', 'purchases.purchases.edit', 'purchases.purchases.delete', 'purchases.purchases.add_payment', 'purchases.purchases.delete_payment', 'purchase_orders.purchase_orders.view', 'purchase_orders.purchase_orders.create', 'purchase_orders.purchase_orders.edit', 'purchase_orders.purchase_orders.delete', 'vendors.vendors.view_all', 'vendors.vendors.view_own', 'vendors.vendors.create', 'vendors.vendors.edit', 'vendors.vendors.delete'))
                 <li class="submenu {{ Request::is('purchases*', 'purchase-*', 'rfq*', 'grn*', 'suppliers*', 'debit-notes*') ? 'active subdrop' : '' }}">
                     <a href="#"><i class="fe fe-shopping-bag"></i><span>Purchases</span><span class="menu-arrow"></span></a>
                     <ul>
-                        <li><a href="{{ route('purchases.index') }}">Purchases</a></li>
-                        @if(Route::has('purchases.create'))
+                        @if($canAccessPurchase('purchases.purchases.view_all', 'purchases.purchases.view_own', 'purchases.purchases.view'))
+                            <li><a href="{{ route('purchases.index') }}">Purchases</a></li>
+                        @endif
+                        @if($canAccessPurchase('purchases.purchases.create') && Route::has('purchases.create'))
                             <li><a href="{{ route('purchases.create') }}">Bills</a></li>
                         @endif
-                        <li><a href="{{ route('purchase-requisitions.index') }}">Purchase Requisitions</a></li>
-                        <li><a href="{{ route('rfq.index') }}">RFQ</a></li>
-                        <li><a href="{{ route('purchase-orders') }}">Purchase Orders</a></li>
-                        <li><a href="{{ route('grn.index') }}">Goods Received Notes</a></li>
-                        <li><a href="{{ route('landed-costs.index') }}">Landed Costs</a></li>
-                        @if(Route::has('purchase-returns.index'))
+                        @if($canAccessPurchase('purchase_orders.purchase_orders.view'))
+                            <li><a href="{{ route('purchase-requisitions.index') }}">Purchase Requisitions</a></li>
+                            <li><a href="{{ route('rfq.index') }}">RFQ</a></li>
+                            <li><a href="{{ route('purchase-orders') }}">Purchase Orders</a></li>
+                            <li><a href="{{ route('grn.index') }}">Goods Received Notes</a></li>
+                            <li><a href="{{ route('landed-costs.index') }}">Landed Costs</a></li>
+                        @endif
+                        @if($canAccessPurchase('purchases.purchases.view_all', 'purchases.purchases.view_own', 'purchases.purchases.view') && Route::has('purchase-returns.index'))
                             <li><a href="{{ route('purchase-returns.index') }}">Purchase Returns</a></li>
                         @endif
-                        @if(Route::has('debit-notes.index'))
+                        @if($canAccessPurchase('purchases.purchases.view_all', 'purchases.purchases.view_own', 'purchases.purchases.view') && Route::has('debit-notes.index'))
                             <li><a href="{{ route('debit-notes.index') }}">Debit Notes</a></li>
                         @endif
-                        @if(Route::has('supplier-payments.index'))
+                        @if($canAccessPurchase('vendors.vendors.view_all', 'vendors.vendors.view_own') && Route::has('supplier-payments.index'))
                             <li><a href="{{ route('supplier-payments.index') }}">Supplier Payments</a></li>
                         @endif
-                        <li><a href="{{ route('suppliers.index') }}">Suppliers</a></li>
+                        @if($canAccessPurchase('vendors.vendors.view_all', 'vendors.vendors.view_own'))
+                            <li><a href="{{ route('suppliers.index') }}">Suppliers</a></li>
+                        @endif
                     </ul>
                 </li>
+                @endif
 
                 <li class="submenu {{ Request::is('product-list*', 'categories*', 'units*', 'inventory*', 'bom*', 'manufacturing*') ? 'active subdrop' : '' }}">
                     <a href="#"><i class="fe fe-package"></i><span>Inventory</span><span class="menu-arrow"></span></a>

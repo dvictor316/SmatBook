@@ -13,6 +13,7 @@ use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Permission;
+use App\Models\Purchase;
 use App\Models\Role;
 use App\Models\Sale;
 use App\Models\User;
@@ -58,6 +59,92 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->workspace('cashier', ['inventory.products.create']);
         $this->postJson(route('inventory.Products.store'), ['stock_cartons' => 2])->assertForbidden();
         $this->postJson(route('inventory.Products.import'))->assertForbidden();
+    }
+
+    public function test_revoked_purchase_permissions_block_module_pages_and_actions(): void
+    {
+        foreach (['cashier', 'admin'] as $role) {
+            $this->workspace($role, []);
+
+            foreach ([
+                ['getJson', route('purchases.index')],
+                ['getJson', route('purchases.create')],
+                ['getJson', route('purchase-details', 999)],
+                ['getJson', route('purchases.pdf', 999)],
+                ['getJson', route('purchase-orders')],
+                ['getJson', route('add-purchases-order')],
+                ['getJson', route('purchase-requisitions.index')],
+                ['getJson', route('rfq.index')],
+                ['getJson', route('grn.index')],
+                ['getJson', route('landed-costs.index')],
+                ['getJson', route('suppliers.index')],
+                ['postJson', route('purchases.store')],
+                ['postJson', route('purchase-orders.store')],
+                ['deleteJson', route('purchase-orders.destroy', 999)],
+                ['postJson', route('purchases.record-payment', 999)],
+                ['getJson', route('purchase-report')],
+            ] as [$method, $url]) {
+                $this->{$method}($url)->assertForbidden();
+            }
+        }
+    }
+
+    public function test_purchase_permissions_are_action_specific(): void
+    {
+        $this->workspace('cashier', ['purchases.purchases.view_all']);
+        $this->getJson(route('purchases.index'))->assertOk();
+        $this->getJson(route('purchases.create'))->assertForbidden();
+        $this->getJson(route('purchase-orders'))->assertForbidden();
+
+        $this->workspace('cashier', ['purchase_orders.purchase_orders.view']);
+        $this->getJson(route('purchase-orders'))->assertOk();
+        $this->getJson(route('add-purchases-order'))->assertForbidden();
+        $this->getJson(route('purchases.index'))->assertForbidden();
+
+        $this->workspace('cashier', ['purchases.purchases.create']);
+        $this->get(route('add-purchase-return'))->assertOk();
+
+        [$admin, $company] = $this->workspace('admin', null);
+        $company->update(['user_id' => $admin->id, 'owner_id' => $admin->id]);
+        $this->getJson(route('purchases.index'))->assertOk();
+    }
+
+    public function test_purchase_view_own_permission_limits_results_to_the_current_user(): void
+    {
+        [$user, $company] = $this->workspace('cashier', ['purchases.purchases.view_own']);
+        $otherUser = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']);
+
+        foreach ([
+            [$user->id, 'OWN-PURCHASE-ACCESS'],
+            [$otherUser->id, 'OTHER-PURCHASE-ACCESS'],
+        ] as [$userId, $purchaseNo]) {
+            Purchase::create([
+                'company_id' => $company->id,
+                'user_id' => $userId,
+                'branch_id' => 'hq',
+                'branch_name' => 'Headquarters',
+                'purchase_no' => $purchaseNo,
+                'total_amount' => 100,
+                'status' => 'received',
+            ]);
+        }
+
+        $response = $this->get(route('purchases.index'))->assertOk();
+        $purchases = $response->viewData('purchases');
+        $this->assertSame(1, $purchases->total());
+        $this->assertSame('OWN-PURCHASE-ACCESS', $purchases->first()->purchase_no);
+    }
+
+    public function test_revoked_purchase_permissions_hide_purchase_navigation(): void
+    {
+        $this->workspace('cashier', ['dashboard.overview.view']);
+
+        foreach (['basic', 'pro', 'enterprise'] as $sidebar) {
+            $html = view("layout.partials.sidebars.{$sidebar}")->render();
+            $this->assertStringNotContainsString('>Purchases</span>', $html);
+            $this->assertStringNotContainsString('Purchase Orders</a>', $html);
+            $this->assertStringNotContainsString('>Suppliers</a>', $html);
+        }
     }
 
     public function test_role_permission_revocation_is_effective_on_the_next_request(): void

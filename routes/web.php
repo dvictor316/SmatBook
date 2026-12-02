@@ -1007,44 +1007,46 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
 
     Route::prefix('advance-payments')->name('advance-payments.')->middleware('plan.access:basic,professional,enterprise')->group(function () {
         Route::get('/customers', [AdvancePaymentController::class, 'customers'])->name('customers');
-        Route::get('/suppliers', [AdvancePaymentController::class, 'suppliers'])->name('suppliers');
+        Route::get('/suppliers', [AdvancePaymentController::class, 'suppliers'])
+            ->middleware('permission:vendors.vendors.view_all,vendors.vendors.view_own')
+            ->name('suppliers');
     });
 
     // Vendors
     Route::controller(VendorController::class)->prefix('vendors')->name('vendors.')->middleware('plan.access:basic,professional,enterprise')->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/create', 'create')->name('create');
-        Route::get('/import/template', 'downloadImportTemplate')->name('import.template');
-        Route::post('/import', 'import')->name('import');
-        Route::post('/', 'store')->name('store');
-        Route::get('/{id}', 'show')->name('show');
-        Route::get('/{id}/edit', 'edit')->name('edit');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
-        Route::get('/{id}/transactions/create', 'createTransaction')->name('transactions.create');
-        Route::post('/{id}/transactions', 'storeTransaction')->name('transactions.store');
-        Route::put('/{id}/transactions/{transactionId}', 'updateTransaction')->name('transactions.update');
-        Route::delete('/{id}/transactions/{transactionId}', 'destroyTransaction')->name('transactions.destroy');
-        Route::post('/{id}/profile', 'updateLedgerProfile')->name('profile.update');
-        Route::get('/{id}/ledger', 'vendorLedger')->name('ledger');
+        Route::get('/', 'index')->middleware('permission:vendors.vendors.view_all,vendors.vendors.view_own')->name('index');
+        Route::get('/create', 'create')->middleware('permission:vendors.vendors.create')->name('create');
+        Route::get('/import/template', 'downloadImportTemplate')->middleware('permission:vendors.vendors.create')->name('import.template');
+        Route::post('/import', 'import')->middleware('permission:vendors.vendors.create')->name('import');
+        Route::post('/', 'store')->middleware('permission:vendors.vendors.create')->name('store');
+        Route::get('/{id}', 'show')->middleware('permission:vendors.vendors.view_all,vendors.vendors.view_own')->name('show');
+        Route::get('/{id}/edit', 'edit')->middleware('permission:vendors.vendors.edit')->name('edit');
+        Route::put('/{id}', 'update')->middleware('permission:vendors.vendors.edit')->name('update');
+        Route::delete('/{id}', 'destroy')->middleware('permission:vendors.vendors.delete')->name('destroy');
+        Route::get('/{id}/transactions/create', 'createTransaction')->middleware('permission:vendors.vendors.edit')->name('transactions.create');
+        Route::post('/{id}/transactions', 'storeTransaction')->middleware('permission:vendors.vendors.edit')->name('transactions.store');
+        Route::put('/{id}/transactions/{transactionId}', 'updateTransaction')->middleware('permission:vendors.vendors.edit')->name('transactions.update');
+        Route::delete('/{id}/transactions/{transactionId}', 'destroyTransaction')->middleware('permission:vendors.vendors.edit')->name('transactions.destroy');
+        Route::post('/{id}/profile', 'updateLedgerProfile')->middleware('permission:vendors.vendors.edit')->name('profile.update');
+        Route::get('/{id}/ledger', 'vendorLedger')->middleware('permission:vendors.vendors.view_all,vendors.vendors.view_own')->name('ledger');
     });
-    Route::get('/Customers/ledger/{id}', [VendorController::class, 'ledger'])->middleware('plan.access:basic,professional,enterprise')->name('ledger');
-    Route::get('/ledger', [VendorController::class, 'ledger_general'])->middleware('plan.access:basic,professional,enterprise')->name('ledger.general');
+    Route::get('/Customers/ledger/{id}', [VendorController::class, 'ledger'])->middleware(['plan.access:basic,professional,enterprise', 'permission:vendors.vendors.view_all,vendors.vendors.view_own'])->name('ledger');
+    Route::get('/ledger', [VendorController::class, 'ledger_general'])->middleware(['plan.access:basic,professional,enterprise', 'permission:vendors.vendors.view_all,vendors.vendors.view_own'])->name('ledger.general');
 
     // Suppliers
     Route::controller(SupplierController::class)->prefix('suppliers')->name('suppliers.')->middleware('plan.access:basic,professional,enterprise')->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/create', 'create')->name('create');
-        Route::get('/import/template', 'downloadImportTemplate')->name('import.template');
-        Route::post('/import', 'import')->name('import');
-        Route::post('/', 'store')->name('store');
-        Route::get('/{id}/pay', 'pay')->name('pay');
-        Route::post('/{id}/pay', 'storePayment')->name('store-payment');
-        Route::get('/{id}/statement', 'statement')->name('statement');
-        Route::get('/{id}', 'show')->name('show');
-        Route::get('/{id}/edit', 'edit')->name('edit');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::get('/', 'index')->middleware('permission:vendors.vendors.view_all,vendors.vendors.view_own')->name('index');
+        Route::get('/create', 'create')->middleware('permission:vendors.vendors.create')->name('create');
+        Route::get('/import/template', 'downloadImportTemplate')->middleware('permission:vendors.vendors.create')->name('import.template');
+        Route::post('/import', 'import')->middleware('permission:vendors.vendors.create')->name('import');
+        Route::post('/', 'store')->middleware('permission:vendors.vendors.create')->name('store');
+        Route::get('/{id}/pay', 'pay')->middleware('permission:vendors.vendors.edit')->name('pay');
+        Route::post('/{id}/pay', 'storePayment')->middleware('permission:vendors.vendors.edit')->name('store-payment');
+        Route::get('/{id}/statement', 'statement')->middleware('permission:vendors.vendors.view_all,vendors.vendors.view_own')->name('statement');
+        Route::get('/{id}', 'show')->middleware('permission:vendors.vendors.view_all,vendors.vendors.view_own')->name('show');
+        Route::get('/{id}/edit', 'edit')->middleware('permission:vendors.vendors.edit')->name('edit');
+        Route::put('/{id}', 'update')->middleware('permission:vendors.vendors.edit')->name('update');
+        Route::delete('/{id}', 'destroy')->middleware('permission:vendors.vendors.delete')->name('destroy');
     });
 
     // Products
@@ -1256,7 +1258,27 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
     });
 
     // Purchases
-    Route::resource('purchases', PurchaseController::class)->middleware('plan.access:basic,professional,enterprise');
+    Route::get('/purchases', [PurchaseController::class, 'index'])
+        ->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.view_all,purchases.purchases.view_own,purchases.purchases.view'])
+        ->name('purchases.index');
+    Route::get('/purchases/create', [PurchaseController::class, 'create'])
+        ->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.create'])
+        ->name('purchases.create');
+    Route::post('/purchases', [PurchaseController::class, 'store'])
+        ->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.create'])
+        ->name('purchases.store');
+    Route::get('/purchases/{purchase}', [PurchaseController::class, 'show'])
+        ->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.view_all,purchases.purchases.view_own,purchases.purchases.view'])
+        ->name('purchases.show');
+    Route::get('/purchases/{purchase}/edit', [PurchaseController::class, 'edit'])
+        ->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.edit'])
+        ->name('purchases.edit');
+    Route::match(['put', 'patch'], '/purchases/{purchase}', [PurchaseController::class, 'update'])
+        ->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.edit'])
+        ->name('purchases.update');
+    Route::delete('/purchases/{purchase}', [PurchaseController::class, 'destroy'])
+        ->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.delete'])
+        ->name('purchases.destroy');
     Route::get('/purchase-add', function (\Illuminate\Http\Request $request) {
         $params = array_filter([
             'product_id' => $request->query('product_id'),
@@ -1264,30 +1286,32 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         ], fn ($value) => filled($value));
 
         return redirect()->route('purchases.create', $params);
-    })->middleware('plan.access:basic,professional,enterprise')->name('purchase-add.legacy');
-    Route::post('/purchases/{id}/mark-paid', [PurchaseController::class, 'markPaid'])->middleware('plan.access:basic,professional,enterprise')->name('purchases.mark-paid');
-    Route::post('/purchases/{id}/payments', [PurchaseController::class, 'recordPayment'])->middleware('plan.access:basic,professional,enterprise')->name('purchases.record-payment');
-    Route::delete('/purchases/{purchaseId}/payments/{paymentId}', [PurchaseController::class, 'destroyPayment'])->middleware('plan.access:basic,professional,enterprise')->name('purchases.destroy-payment');
+    })->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.create'])->name('purchase-add.legacy');
+    Route::post('/purchases/{id}/mark-paid', [PurchaseController::class, 'markPaid'])->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.add_payment'])->name('purchases.mark-paid');
+    Route::post('/purchases/{id}/payments', [PurchaseController::class, 'recordPayment'])->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.add_payment'])->name('purchases.record-payment');
+    Route::delete('/purchases/{purchaseId}/payments/{paymentId}', [PurchaseController::class, 'destroyPayment'])->middleware(['plan.access:basic,professional,enterprise', 'permission:purchases.purchases.delete_payment'])->name('purchases.destroy-payment');
     Route::controller(PurchaseController::class)->middleware('plan.access:basic,professional,enterprise')->group(function () {
-        Route::get('/add-purchase-return', 'createReturn')->name('add-purchase-return');
-        Route::get('/purchase-returns/create', 'createReturn')->name('purchase-returns.create');
-        Route::post('/purchase-returns/store', 'storeReturn')->name('purchase-returns.store');
-        Route::get('/edit-purchase-return/{id}', 'editReturn')->name('edit-purchase-return');
-        Route::get('/get-purchase-items/{id}', 'getPurchaseItems')->name('get-purchase-items');
-        Route::get('/debit-notes', 'debitNotes')->name('debit-notes');
-        Route::get('/purchase-orders', 'purchaseOrders')->name('purchase-orders');
-        Route::get('/add-purchases-order', 'createOrder')->name('add-purchases-order');
-        Route::post('/purchase-orders/store', 'storeOrder')->name('purchase-orders.store');
-        Route::get('/edit-purchases-order/{id}', 'editOrder')->name('edit-purchases-order');
-        Route::put('/purchase-orders/{id}', 'updateOrder')->name('purchase-orders.update');
-        Route::delete('/purchase-orders/{id}', 'destroyOrder')->name('purchase-orders.destroy');
-        Route::get('/purchase-details/{id}', 'show')->name('purchase-details');
-        Route::get('/purchases/{id}/pdf', 'downloadPDF')->name('purchases.pdf');
-        Route::get('/purchases/{id}/excel', 'exportExcel')->name('purchases.excel');
-        Route::get('/purchase-transaction', 'purchase_transaction')->name('purchase-transaction');
-        Route::get('/purchase-report', 'purchaseReport')->name('purchase-report');
+        Route::get('/add-purchase-return', 'createReturn')->middleware('permission:purchases.purchases.create')->name('add-purchase-return');
+        Route::get('/purchase-returns/create', 'createReturn')->middleware('permission:purchases.purchases.create')->name('purchase-returns.create');
+        Route::post('/purchase-returns/store', 'storeReturn')->middleware('permission:purchases.purchases.create')->name('purchase-returns.store');
+        Route::get('/edit-purchase-return/{id}', 'editReturn')->middleware('permission:purchases.purchases.edit')->name('edit-purchase-return');
+        Route::get('/get-purchase-items/{id}', 'getPurchaseItems')->middleware('permission:purchases.purchases.create,purchases.purchases.edit')->name('get-purchase-items');
+        Route::get('/debit-notes', 'debitNotes')->middleware('permission:purchases.purchases.view_all,purchases.purchases.view_own,purchases.purchases.view')->name('debit-notes');
+        Route::get('/purchase-orders', 'purchaseOrders')->middleware('permission:purchase_orders.purchase_orders.view')->name('purchase-orders');
+        Route::get('/add-purchases-order', 'createOrder')->middleware('permission:purchase_orders.purchase_orders.create')->name('add-purchases-order');
+        Route::post('/purchase-orders/store', 'storeOrder')->middleware('permission:purchase_orders.purchase_orders.create')->name('purchase-orders.store');
+        Route::get('/edit-purchases-order/{id}', 'editOrder')->middleware('permission:purchase_orders.purchase_orders.edit')->name('edit-purchases-order');
+        Route::put('/purchase-orders/{id}', 'updateOrder')->middleware('permission:purchase_orders.purchase_orders.edit')->name('purchase-orders.update');
+        Route::delete('/purchase-orders/{id}', 'destroyOrder')->middleware('permission:purchase_orders.purchase_orders.delete')->name('purchase-orders.destroy');
+        Route::get('/purchase-details/{id}', 'show')->middleware('permission:purchases.purchases.view_all,purchases.purchases.view_own,purchases.purchases.view')->name('purchase-details');
+        Route::get('/purchases/{id}/pdf', 'downloadPDF')->middleware('permission:purchases.purchases.view_all,purchases.purchases.view_own,purchases.purchases.view')->name('purchases.pdf');
+        Route::get('/purchases/{id}/excel', 'exportExcel')->middleware('permission:purchases.purchases.view_all,purchases.purchases.view_own,purchases.purchases.view')->name('purchases.excel');
+        Route::get('/purchase-transaction', 'purchase_transaction')->middleware('permission:purchases.purchases.view_all,purchases.purchases.view_own,purchases.purchases.view')->name('purchase-transaction');
+        Route::get('/purchase-report', 'purchaseReport')->middleware('permission:purchases.purchases.view_all,purchases.purchases.view_own,purchases.purchases.view')->name('purchase-report');
     });
-    Route::get('/admin/purchase-orders', [PurchaseOrderViewController::class, 'showOrdersTable'])->name('admin.purchase.orders');
+    Route::get('/admin/purchase-orders', [PurchaseOrderViewController::class, 'showOrdersTable'])
+        ->middleware('permission:purchase_orders.purchase_orders.view')
+        ->name('admin.purchase.orders');
 
     // Expenses
     Route::get('/expenses/import-template', [ExpenseController::class, 'downloadImportTemplate'])->middleware('plan.access:basic,professional,enterprise')->name('expenses.import-template');
@@ -1607,22 +1631,22 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
 
     // Purchase Requisitions
     Route::prefix('purchase-requisitions')->name('purchase-requisitions.')->middleware('plan.access:basic,professional,enterprise')->group(function () {
-        Route::get('/', [\App\Http\Controllers\PurchaseRequisitionController::class, 'index'])->name('index');
-        Route::get('/create', [\App\Http\Controllers\PurchaseRequisitionController::class, 'create'])->name('create');
-        Route::post('/', [\App\Http\Controllers\PurchaseRequisitionController::class, 'store'])->name('store');
-        Route::get('/{purchaseRequisition}', [\App\Http\Controllers\PurchaseRequisitionController::class, 'show'])->name('show');
-        Route::post('/{purchaseRequisition}/approve', [\App\Http\Controllers\PurchaseRequisitionController::class, 'approve'])->name('approve');
-        Route::post('/{purchaseRequisition}/reject', [\App\Http\Controllers\PurchaseRequisitionController::class, 'reject'])->name('reject');
-        Route::delete('/{purchaseRequisition}', [\App\Http\Controllers\PurchaseRequisitionController::class, 'destroy'])->name('destroy');
+        Route::get('/', [\App\Http\Controllers\PurchaseRequisitionController::class, 'index'])->middleware('permission:purchase_orders.purchase_orders.view')->name('index');
+        Route::get('/create', [\App\Http\Controllers\PurchaseRequisitionController::class, 'create'])->middleware('permission:purchase_orders.purchase_orders.create')->name('create');
+        Route::post('/', [\App\Http\Controllers\PurchaseRequisitionController::class, 'store'])->middleware('permission:purchase_orders.purchase_orders.create')->name('store');
+        Route::get('/{purchaseRequisition}', [\App\Http\Controllers\PurchaseRequisitionController::class, 'show'])->middleware('permission:purchase_orders.purchase_orders.view')->name('show');
+        Route::post('/{purchaseRequisition}/approve', [\App\Http\Controllers\PurchaseRequisitionController::class, 'approve'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('approve');
+        Route::post('/{purchaseRequisition}/reject', [\App\Http\Controllers\PurchaseRequisitionController::class, 'reject'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('reject');
+        Route::delete('/{purchaseRequisition}', [\App\Http\Controllers\PurchaseRequisitionController::class, 'destroy'])->middleware('permission:purchase_orders.purchase_orders.delete')->name('destroy');
     });
 
     // Goods Received Notes
     Route::prefix('grn')->name('grn.')->middleware('plan.access:basic,professional,enterprise')->group(function () {
-        Route::get('/', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'index'])->name('index');
-        Route::get('/create', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'create'])->name('create');
-        Route::post('/', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'store'])->name('store');
-        Route::get('/{goodsReceivedNote}', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'show'])->name('show');
-        Route::delete('/{goodsReceivedNote}', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'destroy'])->name('destroy');
+        Route::get('/', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'index'])->middleware('permission:purchase_orders.purchase_orders.view')->name('index');
+        Route::get('/create', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'create'])->middleware('permission:purchase_orders.purchase_orders.create')->name('create');
+        Route::post('/', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'store'])->middleware('permission:purchase_orders.purchase_orders.create')->name('store');
+        Route::get('/{goodsReceivedNote}', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'show'])->middleware('permission:purchase_orders.purchase_orders.view')->name('show');
+        Route::delete('/{goodsReceivedNote}', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'destroy'])->middleware('permission:purchase_orders.purchase_orders.delete')->name('destroy');
     });
 
     // Price Lists
@@ -1788,19 +1812,19 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
 
     // Request for Quotation (Pro+)
     Route::prefix('rfq')->name('rfq.')->middleware('plan.access:professional,enterprise')->group(function () {
-        Route::get('/', [\App\Http\Controllers\RFQController::class, 'index'])->name('index');
-        Route::get('/create', [\App\Http\Controllers\RFQController::class, 'create'])->name('create');
-        Route::post('/', [\App\Http\Controllers\RFQController::class, 'store'])->name('store');
-        Route::get('/{rfq}', [\App\Http\Controllers\RFQController::class, 'show'])->name('show');
-        Route::get('/{rfq}/edit', [\App\Http\Controllers\RFQController::class, 'edit'])->name('edit');
-        Route::put('/{rfq}', [\App\Http\Controllers\RFQController::class, 'update'])->name('update');
-        Route::delete('/{rfq}', [\App\Http\Controllers\RFQController::class, 'destroy'])->name('destroy');
-        Route::post('/{rfq}/suppliers', [\App\Http\Controllers\RFQController::class, 'addSupplier'])->name('suppliers.add');
-        Route::delete('/{rfq}/suppliers/{rfqSupplier}', [\App\Http\Controllers\RFQController::class, 'removeSupplier'])->name('suppliers.remove');
-        Route::post('/{rfq}/send', [\App\Http\Controllers\RFQController::class, 'sendToSuppliers'])->name('send');
-        Route::post('/{rfq}/suppliers/{rfqSupplier}/quote', [\App\Http\Controllers\RFQController::class, 'receiveQuote'])->name('quote');
-        Route::get('/{rfq}/compare', [\App\Http\Controllers\RFQController::class, 'compareQuotes'])->name('compare');
-        Route::post('/{rfq}/winner', [\App\Http\Controllers\RFQController::class, 'selectWinner'])->name('winner');
+        Route::get('/', [\App\Http\Controllers\RFQController::class, 'index'])->middleware('permission:purchase_orders.purchase_orders.view')->name('index');
+        Route::get('/create', [\App\Http\Controllers\RFQController::class, 'create'])->middleware('permission:purchase_orders.purchase_orders.create')->name('create');
+        Route::post('/', [\App\Http\Controllers\RFQController::class, 'store'])->middleware('permission:purchase_orders.purchase_orders.create')->name('store');
+        Route::get('/{rfq}', [\App\Http\Controllers\RFQController::class, 'show'])->middleware('permission:purchase_orders.purchase_orders.view')->name('show');
+        Route::get('/{rfq}/edit', [\App\Http\Controllers\RFQController::class, 'edit'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('edit');
+        Route::put('/{rfq}', [\App\Http\Controllers\RFQController::class, 'update'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('update');
+        Route::delete('/{rfq}', [\App\Http\Controllers\RFQController::class, 'destroy'])->middleware('permission:purchase_orders.purchase_orders.delete')->name('destroy');
+        Route::post('/{rfq}/suppliers', [\App\Http\Controllers\RFQController::class, 'addSupplier'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('suppliers.add');
+        Route::delete('/{rfq}/suppliers/{rfqSupplier}', [\App\Http\Controllers\RFQController::class, 'removeSupplier'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('suppliers.remove');
+        Route::post('/{rfq}/send', [\App\Http\Controllers\RFQController::class, 'sendToSuppliers'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('send');
+        Route::post('/{rfq}/suppliers/{rfqSupplier}/quote', [\App\Http\Controllers\RFQController::class, 'receiveQuote'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('quote');
+        Route::get('/{rfq}/compare', [\App\Http\Controllers\RFQController::class, 'compareQuotes'])->middleware('permission:purchase_orders.purchase_orders.view')->name('compare');
+        Route::post('/{rfq}/winner', [\App\Http\Controllers\RFQController::class, 'selectWinner'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('winner');
     });
 
     // Stock Valuation (read-only report)
@@ -1809,14 +1833,14 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
 
     // Landed Costs (Pro+)
     Route::prefix('landed-costs')->name('landed-costs.')->middleware('plan.access:professional,enterprise')->group(function () {
-        Route::get('/', [\App\Http\Controllers\LandedCostController::class, 'index'])->name('index');
-        Route::get('/create', [\App\Http\Controllers\LandedCostController::class, 'create'])->name('create');
-        Route::post('/', [\App\Http\Controllers\LandedCostController::class, 'store'])->name('store');
-        Route::get('/{landedCost}', [\App\Http\Controllers\LandedCostController::class, 'show'])->name('show');
-        Route::get('/{landedCost}/edit', [\App\Http\Controllers\LandedCostController::class, 'edit'])->name('edit');
-        Route::put('/{landedCost}', [\App\Http\Controllers\LandedCostController::class, 'update'])->name('update');
-        Route::post('/{landedCost}/allocate', [\App\Http\Controllers\LandedCostController::class, 'allocate'])->name('allocate');
-        Route::delete('/{landedCost}', [\App\Http\Controllers\LandedCostController::class, 'destroy'])->name('destroy');
+        Route::get('/', [\App\Http\Controllers\LandedCostController::class, 'index'])->middleware('permission:purchase_orders.purchase_orders.view')->name('index');
+        Route::get('/create', [\App\Http\Controllers\LandedCostController::class, 'create'])->middleware('permission:purchase_orders.purchase_orders.create')->name('create');
+        Route::post('/', [\App\Http\Controllers\LandedCostController::class, 'store'])->middleware('permission:purchase_orders.purchase_orders.create')->name('store');
+        Route::get('/{landedCost}', [\App\Http\Controllers\LandedCostController::class, 'show'])->middleware('permission:purchase_orders.purchase_orders.view')->name('show');
+        Route::get('/{landedCost}/edit', [\App\Http\Controllers\LandedCostController::class, 'edit'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('edit');
+        Route::put('/{landedCost}', [\App\Http\Controllers\LandedCostController::class, 'update'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('update');
+        Route::post('/{landedCost}/allocate', [\App\Http\Controllers\LandedCostController::class, 'allocate'])->middleware('permission:purchase_orders.purchase_orders.edit')->name('allocate');
+        Route::delete('/{landedCost}', [\App\Http\Controllers\LandedCostController::class, 'destroy'])->middleware('permission:purchase_orders.purchase_orders.delete')->name('destroy');
     });
 
     // Financial Ratios (Enterprise)

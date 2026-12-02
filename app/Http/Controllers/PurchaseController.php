@@ -102,12 +102,30 @@ private function applyBranchScope($query, string $table = 'purchases')
     {
         $baseQuery = Purchase::query()->with($with);
         $this->applyTenantScope($baseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($baseQuery);
 
         $branchQuery = clone $baseQuery;
         $this->applyBranchScope($branchQuery, 'purchases');
         $purchase = $branchQuery->find($purchaseId);
 
         return $purchase ?: $baseQuery->find($purchaseId);
+    }
+
+    private function applyPurchaseOwnerPermissionScope($query): void
+    {
+        $user = auth()->user();
+        if (!$user || !Schema::hasColumn('purchases', 'user_id')) {
+            return;
+        }
+
+        $canViewAll = $user->isSuperAdmin()
+            || ($user->permissions_override === null && ($user->hasRole('administrator') || $user->hasRole('admin')))
+            || $user->hasPermissionTo('purchases.purchases.view_all')
+            || $user->hasPermissionTo('purchases.purchases.view');
+
+        if (!$canViewAll && $user->hasPermissionTo('purchases.purchases.view_own')) {
+            $query->where('purchases.user_id', $user->id);
+        }
     }
 
     private function canEditPurchaseSalesPrice(): bool
@@ -309,6 +327,7 @@ private function applyBranchScope($query, string $table = 'purchases')
         }
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $this->excludeSyntheticStockReceipts($purchaseQuery);
         $purchases = $purchaseQuery->orderBy('created_at', 'desc')->paginate(\App\Support\PageSize::resolve())->withQueryString();
         $purchases->getCollection()->transform(function (Purchase $purchase) {
@@ -365,6 +384,7 @@ private function applyBranchScope($query, string $table = 'purchases')
         }
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $this->excludeSyntheticStockReceipts($purchaseQuery);
         $purchaseDateColumn = Schema::hasColumn('purchases', 'purchase_date')
             ? DB::raw('COALESCE(purchases.purchase_date, purchases.created_at)')
@@ -718,6 +738,7 @@ public function show($id)
         $purchaseQuery = Purchase::with(['vendor', 'bank', 'items.product']);
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->findOrFail($id);
         
         // Use the dynamic logo logic we built
@@ -747,6 +768,7 @@ public function show($id)
         $purchaseQuery = Purchase::query();
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchaseQuery->findOrFail($id);
 
         return Excel::download(new PurchaseExport($id), 'Purchase_Export_'.time().'.xlsx');
@@ -762,6 +784,7 @@ public function show($id)
         $purchaseQuery = Purchase::with('items.product');
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->findOrFail($id);
 
         $vendorsQuery = Vendor::orderBy('name');
@@ -855,6 +878,7 @@ public function show($id)
         $purchaseQuery = Purchase::query();
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->findOrFail($id);
         
         $validated = $request->validate([
@@ -1003,6 +1027,7 @@ public function show($id)
         $purchaseQuery = Purchase::query();
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->find($id);
         if (!$purchase) {
             return redirect()->route('purchases.index')->with('error', 'Purchase not found for the active branch.');
@@ -1025,6 +1050,7 @@ public function show($id)
         $purchaseQuery = Purchase::query();
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->find($id);
         if (!$purchase) {
             return redirect()->route('purchases.index')->with('error', 'Purchase not found for the active branch.');
@@ -1174,6 +1200,7 @@ public function show($id)
         $purchaseQuery = Purchase::query();
         $this->applyTenantScope($purchaseQuery, 'purchases');
         $this->applyBranchScope($purchaseQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->findOrFail($id);
         
         DB::beginTransaction();
@@ -1318,20 +1345,10 @@ public function show($id)
      */
     public function createReturn()
     {
-        // Check role-based access
-        $user = auth()->user();
-        $isAllowed = $user && (
-            $user->isSuperAdmin()
-            || $user->hasRole('administrator')
-            || $user->hasRole('store_manager')
-            || $user->hasRole('accountant')
-        );
-
-        if (!$isAllowed) {
-            return redirect()->back()->with('error', 'Unauthorized! Only authorized roles can process returns.');
-        }
-
-        $purchases = Purchase::with('supplier')->orderBy('created_at', 'desc')->get();
+        $purchasesQuery = Purchase::with('supplier');
+        $this->applyTenantScope($purchasesQuery, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($purchasesQuery);
+        $purchases = $purchasesQuery->orderBy('created_at', 'desc')->get();
         return view('Reports.Reports.create-purchase-return', compact('purchases'));
     }
 
@@ -1340,7 +1357,8 @@ public function show($id)
      */
     public function getPurchaseItems($id)
     {
-        Purchase::query()->findOrFail($id);
+        $purchase = $this->findScopedPurchase($id);
+        abort_if(!$purchase, 404);
 
         $items = DB::table('purchase_items')
             ->join('products', 'purchase_items.product_id', '=', 'products.id')
@@ -1372,7 +1390,8 @@ public function show($id)
         ]);
 
         // Resolve the parent through the tenant scope before reading its lines.
-        $purchase = Purchase::query()->findOrFail($request->purchase_id);
+        $purchase = $this->findScopedPurchase($request->purchase_id);
+        abort_if(!$purchase, 404);
         $sourceItems = DB::table('purchase_items')
             ->where('purchase_id', $purchase->id)
             ->get()
@@ -1440,6 +1459,11 @@ public function show($id)
     public function debitNotes(Request $request)
     {
         $query = PurchaseReturn::with(['purchase', 'vendor']);
+        if (auth()->user()?->hasPermissionTo('purchases.purchases.view_own')
+            && !auth()->user()?->hasPermissionTo('purchases.purchases.view_all')
+            && !auth()->user()?->hasPermissionTo('purchases.purchases.view')) {
+            $query->whereHas('purchase', fn ($purchaseQuery) => $purchaseQuery->where('user_id', auth()->id()));
+        }
 
         // Filter by Return Number
         if ($request->filled('return_no')) {
@@ -1872,13 +1896,17 @@ public function show($id)
         $activeBranch = $this->getActiveBranchContext();
         $query = Purchase::with('vendor');
         $this->applyTenantScope($query, 'purchases');
+        $this->applyPurchaseOwnerPermissionScope($query);
 
         $this->applyBranchScope($query, 'purchases');
 
         // Search by purchase number
         if ($request->filled('search')) {
-            $query->where('purchase_no', 'like', '%' . $request->search . '%')
-                  ->orWhere('purchase_id', 'like', '%' . $request->search . '%');
+            $search = '%' . $request->search . '%';
+            $query->where(function ($searchQuery) use ($search) {
+                $searchQuery->where('purchase_no', 'like', $search)
+                    ->orWhere('purchase_id', 'like', $search);
+            });
         }
 
         // Filter by date range
