@@ -97,5 +97,8 @@ class AuthServiceProvider extends ServiceProvider
         Gate::define('manage_reports', function ($user) use ($hasAnyPermission) {
             return $hasAnyPermission($user, ['reports.reports.view']);
         });
+
+        Gate::define('delete-goods-received-notes', fn ($user) => $user->hasRole('administrator')
+            || $hasAnyPermission($user, ['purchase_orders.purchase_orders.delete']));
     }
 }

@@ -27,6 +27,9 @@
             {{ session('success') }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     @endif
+    @error('grn')
+        <div class="alert alert-danger" role="alert">{{ $message }}</div>
+    @enderror
 
     <div class="card">
         <div class="card-body p-0">
@@ -63,13 +66,13 @@
                                 </td>
                                 <td class="text-end">
                                     <a href="{{ route('grn.show', $grn) }}" class="btn btn-sm btn-outline-primary me-1">View</a>
-                                    @if($grn->status === 'pending' || $grn->status === 'draft')
+                                    @can('delete-goods-received-notes')
                                         <form action="{{ route('grn.destroy', $grn) }}" method="POST" class="d-inline"
-                                              onsubmit="return confirm('Delete this GRN?')">
+                                              onsubmit="return confirm('Delete this goods received note and reverse any stock received?')">
                                             @csrf @method('DELETE')
                                             <button class="btn btn-sm btn-outline-danger">Delete</button>
                                         </form>
-                                    @endif
+                                    @endcan
                                 </td>
                             </tr>
                         @empty

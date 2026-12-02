@@ -10,6 +10,7 @@ class GrnItem extends Model
         'grn_id', 'product_id', 'product_name',
         'ordered_quantity', 'received_quantity', 'rejected_quantity',
         'unit_cost', 'lot_number', 'serial_number', 'serial_numbers', 'expiry_date',
+        'purchase_item_id', 'stock_units',
     ];
 
     protected $casts = [

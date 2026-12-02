@@ -54,6 +54,7 @@ class EnforceAssignedRoutePermissions
 
         $specialPermission = match (true) {
             $uri === 'api/user' => [],
+            $name === 'grn.destroy' => [], // The route authorizes deletion through its GRN gate.
             $name === 'roles.delete-user' => ['user_management.users.delete'],
             $name === 'roles.permissions.json' => ['user_management.users.create', 'user_management.users.edit'],
             str_contains($name, 'receive-payment'), str_ends_with($name, '.pay') => ['finance.payments.create'],

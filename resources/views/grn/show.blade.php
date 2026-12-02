@@ -15,18 +15,23 @@
                     <li class="breadcrumb-item active">#{{ $grn->grn_number }}</li>
                 </ul>
             </div>
+            @can('delete-goods-received-notes')
             <div class="col-auto d-flex gap-2">
-                <form action="{{ route('grn.destroy', $grn) }}" method="POST" onsubmit="return confirm('Delete this GRN?')">
+                <form action="{{ route('grn.destroy', $grn) }}" method="POST" onsubmit="return confirm('Delete this goods received note and reverse any stock received?')">
                     @csrf @method('DELETE')
                     <button class="btn btn-sm btn-outline-danger">Delete</button>
                 </form>
             </div>
+            @endcan
         </div>
     </div>
 
     @if(session('success'))
         <div class="alert alert-success">{{ session('success') }}</div>
     @endif
+    @error('grn')
+        <div class="alert alert-danger" role="alert">{{ $message }}</div>
+    @enderror
 
     <div class="row">
         <div class="col-md-5">

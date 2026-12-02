@@ -3,15 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\GoodsReceivedNote;
-use App\Models\GrnItem;
-use App\Models\Purchase;
-use App\Models\Supplier;
+use App\Models\LandedCost;
 use App\Models\Product;
+use App\Models\ProductBranchStock;
+use App\Models\ProductLot;
+use App\Models\Purchase;
+use App\Models\SerialNumber;
+use App\Models\Supplier;
+use App\Support\BranchInventoryService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use App\Support\BranchInventoryService;
+use Illuminate\Validation\ValidationException;
 
 class GoodsReceivedNoteController extends Controller
 {
@@ -56,9 +61,10 @@ class GoodsReceivedNoteController extends Controller
             return $query;
         }
 
-        $persistableBranchId = $this->persistableGrnBranchId($scope['branch_id'] ?? '');
-        if ($persistableBranchId !== null) {
-            $query->where('goods_received_notes.branch_id', $persistableBranchId);
+        if ($scope['branch_id'] !== '') {
+            $persistableBranchId = $this->persistableGrnBranchId($scope['branch_id']);
+            $query->where(fn ($query) => $query->where('stock_branch_id', $scope['branch_id'])
+                ->orWhere(fn ($legacy) => $legacy->whereNull('stock_branch_id')->where('branch_id', $persistableBranchId)));
         }
 
         return $query;
@@ -147,8 +153,9 @@ class GoodsReceivedNoteController extends Controller
             $purchaseOrder = null;
             if (!empty($data['purchase_order_id'])) {
                 $purchaseOrder = Purchase::query()
-                    ->with('items.product')
+                    ->with('items')
                     ->tap(fn ($query) => $this->applyTenantBranchScope($query, 'purchases'))
+                    ->lockForUpdate()
                     ->findOrFail($data['purchase_order_id']);
 
                 if ((int) $purchaseOrder->supplier_id !== (int) $supplier->id) {
@@ -159,6 +166,7 @@ class GoodsReceivedNoteController extends Controller
             $grn = GoodsReceivedNote::create([
                 'company_id'        => $companyId,
                 'branch_id'         => $grnBranchId,
+                'stock_branch_id'   => (string) $branchId,
                 'grn_number'        => $this->nextGrnNumber(),
                 'supplier_id'       => $supplier->id,
                 'purchase_order_id' => $data['purchase_order_id'] ?? null,
@@ -170,13 +178,14 @@ class GoodsReceivedNoteController extends Controller
                 'created_by'        => Auth::id(),
             ]);
 
-            $receiptStatuses = [];
+            $products = Product::query()
+                ->tap(fn ($query) => $this->applyTenantBranchScope($query, 'products'))
+                ->whereKey(array_column($data['items'], 'product_id'))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
             foreach ($data['items'] as $item) {
-                $product = Product::query()
-                    ->tap(fn ($query) => $this->applyTenantBranchScope($query, 'products'))
-                    ->findOrFail($item['product_id']);
-
+                $product = $products->get($item['product_id']);
+                abort_unless($product, 404);
                 $orderedQuantity = (float) ($item['ordered_quantity'] ?? 0);
                 $receivedQuantity = (float) $item['received_quantity'];
                 $stockQuantity = $product->purchaseQuantityToBase($receivedQuantity);
@@ -188,7 +197,7 @@ class GoodsReceivedNoteController extends Controller
                         ? $purchaseOrder->items->firstWhere('id', $purchaseItemId)
                         : $purchaseOrder->items->firstWhere('product_id', $product->id);
 
-                    if (!$purchaseItem) {
+                    if (!$purchaseItem || (int) $purchaseItem->product_id !== (int) $product->id) {
                         throw new \RuntimeException("{$product->name} is not on the selected purchase order.");
                     }
 
@@ -206,13 +215,12 @@ class GoodsReceivedNoteController extends Controller
                         $purchaseItem->received_qty = round($alreadyReceived + $receivedQuantity, 4);
                         $purchaseItem->save();
                     }
-
-                    $newRemaining = max(0, $orderedQuantity - (float) ($purchaseItem->received_qty ?? $alreadyReceived + $receivedQuantity));
-                    $receiptStatuses[] = $newRemaining > 0 ? 'partial' : 'received';
                 }
 
                 $grn->items()->create([
                     'product_id'          => $product->id,
+                    'purchase_item_id'    => $purchaseItem?->id,
+                    'stock_units'         => $stockQuantity,
                     'product_name'        => $item['product_name'] ?: $product->name,
                     'unit'                => Schema::hasColumn('grn_items', 'unit') ? ($product->unit_type ?? null) : null,
                     'ordered_quantity'    => $orderedQuantity,
@@ -226,7 +234,9 @@ class GoodsReceivedNoteController extends Controller
                     'total_cost'          => round($receivedQuantity * (float) ($item['unit_cost'] ?? 0), 2),
                 ]);
 
+                $product->inventoryMovementBranch = ['id' => $branchId, 'name' => session('active_branch_name')];
                 if (Schema::hasColumn('products', 'stock')) {
+                    Product::setInventoryContext("Goods received {$grn->grn_number}");
                     $product->increment('stock', $stockQuantity);
                 }
                 if (Schema::hasColumn('products', 'stock_quantity')) {
@@ -274,10 +284,112 @@ class GoodsReceivedNoteController extends Controller
     public function destroy(GoodsReceivedNote $goodsReceivedNote)
     {
         $this->authorizeGrnAccess($goodsReceivedNote);
-        abort_if($goodsReceivedNote->status === 'accepted', 422,
-            'Cannot delete an accepted GRN.');
-        $goodsReceivedNote->delete();
-        return redirect()->route('grn.index')->with('success', 'GRN deleted.');
+        DB::transaction(function () use ($goodsReceivedNote) {
+            $grn = GoodsReceivedNote::query()->lockForUpdate()->findOrFail($goodsReceivedNote->id);
+            $this->authorizeGrnAccess($grn);
+            $companyId = (int) $grn->company_id;
+
+            foreach ([LandedCost::class => 'landed costs', ProductLot::class => 'product lots', SerialNumber::class => 'serial numbers'] as $model => $label) {
+                if ($model::withoutGlobalScope('tenant')->where('company_id', $companyId)->where('grn_id', $grn->id)->exists()) {
+                    throw ValidationException::withMessages(['grn' => "This receipt is linked to {$label}. Remove those links before deleting it."]);
+                }
+            }
+
+            $posted = in_array($grn->status, ['received', 'accepted', 'partially_received', 'posted', 'complete', 'completed', 'partial'], true);
+            $items = $grn->items->filter(fn ($line) => $line->stock_units !== null || $posted);
+            if ($items->isNotEmpty()) {
+                $this->reverseReceipt($grn, $items);
+            }
+
+            $grn->delete();
+        }, 3);
+
+        return redirect()->route('grn.index')->with('success', 'Goods Received Note deleted.');
+    }
+
+    private function reverseReceipt(GoodsReceivedNote $grn, Collection $items): void
+    {
+        $companyId = (int) $grn->company_id;
+        $purchaseOrder = null;
+        if ($grn->purchase_order_id) {
+            $purchaseOrder = Purchase::withoutGlobalScope('tenant')->where('company_id', $companyId)
+                ->with(['items' => fn ($query) => $query->withoutGlobalScope('tenant')
+                    ->where(fn ($query) => $query->where('company_id', $companyId)->orWhereNull('company_id'))])
+                ->lockForUpdate()->find($grn->purchase_order_id);
+            if (!$purchaseOrder) {
+                throw ValidationException::withMessages(['grn' => 'The linked purchase order could not be found.']);
+            }
+        }
+
+        $products = Product::withoutGlobalScope('company_id')->where('company_id', $companyId)
+            ->whereKey($items->pluck('product_id')->filter()->unique()->all())
+            ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $branchStocks = ProductBranchStock::withoutGlobalScope('tenant')
+            ->whereIn('product_id', $products->keys())
+            ->where(fn ($query) => $query->where('company_id', $companyId)->orWhereNull('company_id'));
+        $branchId = $grn->stock_branch_id ?? $grn->branch_id ?? $purchaseOrder?->branch_id;
+        if ($branchId === null) {
+            // Older receipts could not record a nonnumeric branch ID.
+            $branches = (clone $branchStocks)->distinct()->pluck('branch_id');
+            if ($branches->count() > 1) {
+                throw ValidationException::withMessages(['grn' => 'The original receiving branch cannot be determined for this receipt.']);
+            }
+            $branchId = $branches->first();
+        }
+        $activeBranchId = $this->scopeContext()['branch_id'];
+        abort_if(filled($branchId) && $activeBranchId !== '' && (string) $branchId !== $activeBranchId, 403);
+        $receivingStocks = filled($branchId)
+            ? $branchStocks->where('branch_id', $branchId)->orderBy('id')->lockForUpdate()->get()->keyBy('product_id')
+            : collect();
+
+        foreach ($items as $line) {
+            $product = $products->get($line->product_id);
+            if (!$product) {
+                throw ValidationException::withMessages(['grn' => "The product {$line->product_name} could not be found."]);
+            }
+
+            $receivedQuantity = (float) $line->received_quantity;
+            $stockUnits = (float) ($line->stock_units ?? $product->purchaseQuantityToBase($receivedQuantity));
+            if ($purchaseOrder) {
+                $candidates = $purchaseOrder->items->where('product_id', $product->id);
+                if (!$line->purchase_item_id && $candidates->count() > 1) {
+                    $candidates = $candidates->where('qty', (float) $line->ordered_quantity);
+                }
+                $purchaseItem = $line->purchase_item_id
+                    ? $candidates->firstWhere('id', $line->purchase_item_id)
+                    : ($candidates->count() === 1 ? $candidates->first() : null);
+                if (!$purchaseItem || round((float) $purchaseItem->received_qty - $receivedQuantity, 4) < 0) {
+                    throw ValidationException::withMessages(['grn' => "The received quantity for {$product->name} no longer matches the purchase order."]);
+                }
+                $purchaseItem->received_qty = round((float) $purchaseItem->received_qty - $receivedQuantity, 4);
+                $purchaseItem->save();
+            }
+
+            $remaining = round((float) ($product->stock ?? $product->stock_quantity) - $stockUnits, 6);
+            if ($remaining < 0) {
+                throw ValidationException::withMessages(['grn' => "There is not enough stock to reverse this receipt for {$product->name}."]);
+            }
+            $branchStock = $receivingStocks->get($product->id);
+            if (filled($branchId) && round($stockUnits, 2) > 0) {
+                $branchRemaining = round((float) ($branchStock?->quantity ?? 0) - round($stockUnits, 2), 2);
+                if ($branchRemaining < 0) {
+                    throw ValidationException::withMessages(['grn' => "There is not enough stock in the receiving branch to reverse {$product->name}."]);
+                }
+                $branchStock->update(['quantity' => $branchRemaining]);
+            }
+            if ($stockUnits > 0) {
+                $product->inventoryMovementBranch = ['id' => $branchId, 'name' => $branchStock?->branch_name];
+                Product::setInventoryContext("Reversed goods receipt {$grn->grn_number}");
+                $product->update(['stock' => $remaining, 'stock_quantity' => $remaining]);
+            }
+        }
+
+        if ($purchaseOrder && !in_array($purchaseOrder->status, ['paid', 'partial', 'closed', 'cancelled', 'canceled', 'returned'], true)) {
+            $hasReceived = $purchaseOrder->items->contains(fn ($item) => (float) $item->received_qty > 0);
+            $hasOutstanding = $purchaseOrder->items->contains(fn ($item) => $item->qty - (float) $item->received_qty > 0.0001);
+            $purchaseOrder->status = !$hasReceived ? 'pending' : ($hasOutstanding ? 'partially_received' : 'received');
+            $purchaseOrder->save();
+        }
     }
 
     private function nextGrnNumber(): string
@@ -299,11 +411,11 @@ class GoodsReceivedNoteController extends Controller
     {
         $scope = $this->scopeContext();
 
-        if ($scope['company_id'] > 0 && Schema::hasColumn('goods_received_notes', 'company_id')) {
-            abort_unless((int) $grn->company_id === $scope['company_id'], 403);
-        }
+        abort_unless($scope['company_id'] > 0 && (int) $grn->company_id === $scope['company_id'], 403);
 
-        if (Schema::hasColumn('goods_received_notes', 'branch_id')) {
+        if ($grn->stock_branch_id !== null && $scope['branch_id'] !== '') {
+            abort_unless($grn->stock_branch_id === $scope['branch_id'], 403);
+        } elseif (Schema::hasColumn('goods_received_notes', 'branch_id')) {
             $persistableBranchId = $this->persistableGrnBranchId($scope['branch_id'] ?? '');
             if ($persistableBranchId !== null) {
                 abort_unless((string) $grn->branch_id === (string) $persistableBranchId, 403);

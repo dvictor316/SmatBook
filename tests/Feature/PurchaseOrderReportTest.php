@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\{CheckPlanAccess, EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, SubscriptionActive, VerifyTenantSession};
-use App\Models\{Company, Product, Purchase, Supplier, User};
+use App\Models\{Company, GoodsReceivedNote, Product, Purchase, Supplier, Unit, User};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -24,6 +24,7 @@ class PurchaseOrderReportTest extends TestCase
             'permissions_override' => [
                 'purchase_orders.purchase_orders.view',
                 'purchase_orders.purchase_orders.create',
+                'purchase_orders.purchase_orders.delete',
                 'reports.reports.view',
             ],
         ]);
@@ -76,6 +77,14 @@ class PurchaseOrderReportTest extends TestCase
         $this->get($outstanding)->assertOk()->assertDontSee('SUNRISE-ORDER-001');
         $this->get($received)->assertOk()->assertSee('SUNRISE-ORDER-001')
             ->assertSee('Fully received')->assertSee('06 Nov 2026');
+
+        $unit = Unit::create(['name' => 'Carton', 'symbol' => 'ctn', 'company_id' => $this->user->company_id]);
+        $product->update(['purchase_unit_id' => $unit->id, 'conversion_rate' => 12]);
+        $latestReceipt = GoodsReceivedNote::where('purchase_order_id', $order->id)->latest('received_date')->firstOrFail();
+        $this->delete(route('grn.destroy', $latestReceipt))->assertRedirect(route('grn.index'));
+        $this->assertEquals(2, $product->fresh()->stock);
+        $this->get($outstanding)->assertOk()->assertSee('SUNRISE-ORDER-001')->assertSee('Outstanding: 3');
+        $this->get($received)->assertOk()->assertSee('Partially received')->assertSee('05 Nov 2026')->assertDontSee('06 Nov 2026');
     }
 
     public function test_reports_filter_legacy_orders_and_scope_results_to_the_active_workspace_and_branch(): void

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\{CheckPlanAccess, EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, SubscriptionActive, VerifyTenantSession};
 use App\Models\Company;
 use App\Models\GoodsReceivedNote;
 use App\Models\Product;
@@ -101,5 +102,46 @@ class GoodsReceivedNoteNumberTest extends TestCase
             'id' => $purchaseItem->id,
             'received_qty' => 5,
         ]);
+
+        $this->assertDatabaseHas('grn_items', [
+            'grn_id' => $grn->id, 'purchase_item_id' => $purchaseItem->id, 'stock_units' => 5,
+        ]);
+        $this->assertSame('hq', $grn->stock_branch_id);
+
+        $company->update(['owner_id' => $user->id]);
+        $user->update(['permissions_override' => []]);
+        $staff = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier',
+            'permissions_override' => ['purchase_orders.purchase_orders.view']]);
+        $this->withMiddleware()->withoutMiddleware([
+            CheckPlanAccess::class, EnforceDeviceSessionLimit::class, ForceLogoutExpiredSession::class,
+            RequireActiveBranch::class, SubscriptionActive::class, VerifyTenantSession::class,
+        ])->actingAs($staff);
+        $this->deleteJson(route('grn.destroy', $grn))->assertForbidden();
+
+        $this->actingAs($user);
+        $this->get(route('grn.index'))->assertOk()->assertSee(route('grn.destroy', $grn));
+
+        // An accepted legacy receipt also needs to be reversible after rollout.
+        $grn->update(['status' => 'accepted', 'stock_branch_id' => null]);
+        DB::table('grn_items')->where('grn_id', $grn->id)->update(['purchase_item_id' => null, 'stock_units' => null]);
+        DB::table('product_branch_stocks')->where('product_id', $product->id)->where('branch_id', 'hq')->update(['quantity' => 4]);
+        $this->deleteJson(route('grn.destroy', $grn))->assertUnprocessable()->assertJsonValidationErrors('grn');
+        $this->assertEquals(5, $purchaseItem->fresh()->received_qty);
+        $this->assertEquals(5, $product->fresh()->stock);
+        $this->assertFalse($grn->fresh()->trashed());
+
+        DB::table('product_branch_stocks')->where('product_id', $product->id)->where('branch_id', 'hq')->update(['quantity' => 5]);
+        $this->delete(route('grn.destroy', $grn))->assertRedirect(route('grn.index'))->assertSessionHas('success');
+        $this->assertSoftDeleted($grn);
+        $this->assertEquals(0, $product->fresh()->stock);
+        $this->assertEquals(0, $product->fresh()->stock_quantity);
+        $this->assertDatabaseHas('product_branch_stocks', ['product_id' => $product->id, 'branch_id' => 'hq', 'quantity' => 0]);
+        $this->assertEquals(0, $purchaseItem->fresh()->received_qty);
+        $this->assertSame('pending', $purchase->fresh()->status);
+        $this->assertDatabaseHas('inventory_history', [
+            'product_id' => $product->id, 'type' => 'out', 'quantity' => 5,
+            'branch_id' => 'hq', 'reference' => "Reversed goods receipt {$grn->grn_number}",
+        ]);
+        $this->deleteJson(route('grn.destroy', $grn))->assertNotFound();
     }
 }

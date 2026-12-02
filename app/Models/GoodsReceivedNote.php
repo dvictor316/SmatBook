@@ -15,7 +15,7 @@ class GoodsReceivedNote extends Model
 
     protected $fillable = [
         'company_id', 'branch_id', 'grn_number', 'purchase_order_id', 'supplier_id',
-        'received_date', 'status', 'notes', 'created_by',
+        'received_date', 'status', 'notes', 'created_by', 'stock_branch_id',
     ];
 
     protected $casts = [

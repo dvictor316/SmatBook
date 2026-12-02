@@ -1579,7 +1579,7 @@ public function show($id)
         $hasReceivedItems = Schema::hasColumn('purchase_items', 'received_qty')
             && $order->items->contains(fn ($item) => (float) ($item->received_qty ?? 0) > 0);
         $hasGoodsReceipts = Schema::hasTable('goods_received_notes')
-            && DB::table('goods_received_notes')->where('purchase_order_id', $order->id)->exists();
+            && $order->goodsReceivedNotes()->withoutGlobalScope('tenant')->exists();
         $hasSupplierPayments = Schema::hasTable('supplier_payments')
             && $order->supplierPayments()->exists();
 

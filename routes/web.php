@@ -1656,7 +1656,7 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         Route::get('/create', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'create'])->middleware('permission:purchase_orders.purchase_orders.create')->name('create');
         Route::post('/', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'store'])->middleware('permission:purchase_orders.purchase_orders.create')->name('store');
         Route::get('/{goodsReceivedNote}', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'show'])->middleware('permission:purchase_orders.purchase_orders.view')->name('show');
-        Route::delete('/{goodsReceivedNote}', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'destroy'])->middleware('permission:purchase_orders.purchase_orders.delete')->name('destroy');
+        Route::delete('/{goodsReceivedNote}', [\App\Http\Controllers\GoodsReceivedNoteController::class, 'destroy'])->can('delete-goods-received-notes')->name('destroy');
     });
 
     // Price Lists
