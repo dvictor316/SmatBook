@@ -19,7 +19,7 @@ class AuditAccountOpenings extends Command
         {--date= : Verified effective opening date}
         {--amount= : Verified signed opening amount}
         {--discard : Clear one incorrect saved opening without posting a journal}
-        {--reason= : Reason for discarding the saved opening}
+        {--reason= : Evidence or reason for resolving the saved opening}
         {--apply : Post the opening for the selected account}';
 
     protected $description = 'Find account openings without journals and resolve one verified opening';
@@ -41,8 +41,9 @@ class AuditAccountOpenings extends Command
             || (($apply || $discard) && (!$validCompany || !(int) $accountId
                 || !preg_match('/^-?[0-9]+(?:\.[0-9]{1,2})?$/', (string) $amount)))
             || ($apply && Validator::make(['date' => $date], ['date' => 'required|date_format:Y-m-d'])->fails())
-            || ($discard && ($reason === '' || mb_strlen($reason) > 500 || $date !== null))) {
-            $this->error('Use --all-companies or --company=ID. To resolve one opening, also specify --account=ID --amount=AMOUNT and either --apply --date=YYYY-MM-DD or --discard --reason=REASON.');
+            || (($apply || $discard) && ($reason === '' || mb_strlen($reason) > 500))
+            || ($discard && $date !== null)) {
+            $this->error('Use --all-companies or --company=ID. To resolve one opening, specify --account=ID --amount=AMOUNT --reason=EVIDENCE and either --apply --date=YYYY-MM-DD or --discard.');
 
             return self::FAILURE;
         }
@@ -95,6 +96,20 @@ class AuditAccountOpenings extends Command
                 }
 
                 LedgerService::postAccountOpeningBalance($account, $date);
+                $journal = Transaction::withoutGlobalScopes()->whereNull('deleted_at')
+                    ->where('company_id', $account->company_id)->where('reference', 'OB-ACCT-'.$account->id)
+                    ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)
+                    ->where('related_type', Account::class)->where('related_id', $account->id)->get();
+                if ($journal->count() !== 2 || abs((float) $journal->sum('debit') - abs((float) $amount)) >= 0.005
+                    || abs((float) $journal->sum('credit') - abs((float) $amount)) >= 0.005
+                    || !$journal->contains('account_id', $account->id)) {
+                    throw new \RuntimeException('Opening journal was not created as a complete balanced pair.');
+                }
+                Log::notice('Verified account opening posted by CLI.', [
+                    'company_id' => $account->company_id, 'account_id' => $account->id,
+                    'amount' => $amount, 'date' => $date, 'evidence' => $reason,
+                    'reference' => 'OB-ACCT-'.$account->id,
+                ]);
                 $this->info("Posted opening journal OB-ACCT-{$account->id} dated {$date}.");
 
                 return self::SUCCESS;

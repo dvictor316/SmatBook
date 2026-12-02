@@ -37,6 +37,11 @@ class LedgerService
 
     public static function postSale(Sale $sale, ?int $depositAccountId = null): void
     {
+        DB::transaction(fn () => self::writeSale($sale, $depositAccountId));
+    }
+
+    private static function writeSale(Sale $sale, ?int $depositAccountId): void
+    {
         if (!self::isReady()) {
             return;
         }
@@ -240,6 +245,11 @@ class LedgerService
     }
 
     public static function postPurchase(Purchase $purchase): void
+    {
+        DB::transaction(fn () => self::writePurchase($purchase));
+    }
+
+    private static function writePurchase(Purchase $purchase): void
     {
         if (!self::isReady() || str_starts_with((string) $purchase->purchase_no, 'AUTO-STK-')) {
             return;
@@ -1592,6 +1602,9 @@ class LedgerService
         ?string $branchName = null,
         ?int $companyId = null
     ): void {
+        if (!is_finite($amount)) {
+            throw new InvalidArgumentException('The journal amount must be finite.');
+        }
         $amount = round($amount, 2);
         if ($amount <= 0) {
             return;

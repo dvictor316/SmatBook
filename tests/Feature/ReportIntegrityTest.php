@@ -314,9 +314,11 @@ class ReportIntegrityTest extends TestCase
             ->assertViewHas('totalDebits', 400000.0)->assertViewHas('totalCredits', 400000.0)
             ->assertSee('Opening balances awaiting review')->assertSee('AST-99750');
 
-        $command = ['--company' => $company->id, '--account' => $legacy->id, '--date' => now()->toDateString()];
+        $command = ['--company' => $company->id, '--account' => $legacy->id, '--date' => now()->toDateString(), '--reason' => 'Verified against bank statement'];
         $this->artisan('ledger:audit-openings', ['--all-companies' => true])->assertSuccessful();
         $this->assertDatabaseMissing('transactions', ['reference' => 'OB-ACCT-'.$legacy->id]);
+        $this->artisan('ledger:audit-openings', ['--company' => $company->id, '--account' => $legacy->id,
+            '--date' => now()->toDateString(), '--amount' => '1000000', '--apply' => true])->assertFailed();
         $this->artisan('ledger:audit-openings', $command + ['--amount' => '900000', '--apply' => true])->assertFailed();
         $this->artisan('ledger:audit-openings', $command + ['--amount' => '1000000', '--apply' => true])->assertSuccessful();
         $this->artisan('ledger:audit-openings', $command + ['--amount' => '1000000', '--apply' => true])->assertFailed();
@@ -326,6 +328,33 @@ class ReportIntegrityTest extends TestCase
         $this->get(route('trial-balance'))->assertOk()
             ->assertViewHas('totalDebits', 1400000.0)->assertViewHas('totalCredits', 1400000.0)
             ->assertDontSee('Opening balances awaiting review');
+    }
+
+    public function test_sale_reposting_rolls_back_all_changes_when_a_journal_leg_fails(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $this->actingAs($user)->withSession($this->branchSession($company));
+        $sale = $this->sale($user, $company, 'ATOMIC-SALE', 120, 'completed');
+        LedgerService::postSale($sale);
+        $before = DB::table('transactions')->where('related_type', Sale::class)->where('related_id', $sale->id)
+            ->orderBy('id')->get()->toArray();
+        $this->assertCount(2, $before);
+
+        Transaction::creating(function (Transaction $transaction) use ($sale) {
+            if ($transaction->related_type === Sale::class && (int) $transaction->related_id === $sale->id
+                && (float) $transaction->credit > 0) {
+                throw new \RuntimeException('Simulated failed credit posting');
+            }
+        });
+        try {
+            LedgerService::postSale($sale);
+            $this->fail('A failed credit leg must abort the sale journal.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Simulated failed credit posting', $exception->getMessage());
+        }
+        $after = DB::table('transactions')->where('related_type', Sale::class)->where('related_id', $sale->id)
+            ->orderBy('id')->get()->toArray();
+        $this->assertEquals($before, $after);
     }
 
     public function test_discarding_an_incorrect_saved_opening_clears_the_notice_without_changing_posted_balances(): void
