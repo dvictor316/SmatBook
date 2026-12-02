@@ -319,7 +319,24 @@ class CustomRoleIntegrityTest extends TestCase
         $this->postJson(route('roles.store'), ['name' => 'Super Admin'])->assertForbidden();
     }
 
-    public function test_administrator_role_is_available_to_the_workspace_owner_only(): void
+    public function test_super_admin_bypasses_workspace_role_middleware(): void
+    {
+        [, $superAdmin] = $this->workspace();
+        $superAdmin->update(['role' => 'super_admin', 'permissions_override' => []]);
+        $this->actingAs($superAdmin->fresh());
+
+        foreach (['administrator', 'cashier'] as $requiredRole) {
+            $response = app(RoleMiddleware::class)->handle(
+                Request::create('/protected'),
+                fn () => response('allowed'),
+                $requiredRole
+            );
+            $this->assertSame(200, $response->getStatusCode());
+            $this->assertSame('allowed', $response->getContent());
+        }
+    }
+
+    public function test_workspace_administrator_has_full_access_only_in_the_assigned_tenant(): void
     {
         [$company, $owner] = $this->workspace();
         $administrator = Role::firstOrCreate(['name' => 'Administrator']);
@@ -335,10 +352,11 @@ class CustomRoleIntegrityTest extends TestCase
             'company_id' => $company->id,
             'role' => 'administrator',
             'role_id' => $administrator->id,
-            'permissions_override' => ['roles.roles.delete'],
+            'permissions_override' => [],
         ]);
-        $this->assertFalse($staff->hasRole('administrator'));
-        $this->assertFalse($staff->hasPermissionTo('roles.roles.delete'));
+        $this->assertTrue($staff->hasRole('administrator'));
+        $this->assertTrue($staff->canManageRoles());
+        $this->assertTrue($staff->hasPermissionTo('user_management.users.delete'));
 
         $this->actingAs($staff);
         $response = app(RoleMiddleware::class)->handle(
@@ -346,7 +364,12 @@ class CustomRoleIntegrityTest extends TestCase
             fn () => response('allowed'),
             'administrator'
         );
-        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame(200, $response->getStatusCode());
+
+        $otherCompany = Company::withoutGlobalScopes()->create(['name' => 'Other Role Workspace']);
+        $this->withSession(['current_tenant_id' => $otherCompany->id]);
+        $this->assertFalse($staff->canManageRoles());
+        $this->assertFalse($staff->hasPermissionTo('roles.roles.delete'));
     }
 
     public function test_staff_cannot_be_created_or_changed_to_administrator(): void

@@ -307,7 +307,7 @@ class User extends Authenticatable
             return false;
         }
 
-        return $roleKey !== 'administrator' || $this->canManageRoles();
+        return true;
     }
 
     public function isSuperAdmin(): bool
@@ -324,6 +324,10 @@ class User extends Authenticatable
         $companyId = (int) (session('current_tenant_id') ?: $this->company_id);
         if ($companyId <= 0) {
             return false;
+        }
+
+        if ($this->hasRole('administrator') && (int) $this->company_id === $companyId) {
+            return true;
         }
 
         return $this->roleManagementAccessByCompany[$companyId] ??= Company::withoutGlobalScope('tenant')

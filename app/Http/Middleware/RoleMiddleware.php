@@ -26,6 +26,10 @@ class RoleMiddleware
                 ->with('error', 'Please login to continue.');
         }
 
+        if ($user->isSuperAdmin()) {
+            return $next($request);
+        }
+
         $roleMatch = collect($roles)->contains(fn ($role) => $user->hasRole((string) $role));
 
         // Check if user has any of the allowed roles

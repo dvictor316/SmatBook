@@ -142,8 +142,12 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $emailReportResponse = $this->postJson(route('reports.email-report'));
         $this->assertNotSame(403, $emailReportResponse->getStatusCode(), $emailReportResponse->getContent());
 
-        $this->workspace('admin', []);
-        $this->getJson(route('reports.hub'))->assertForbidden();
+        [$administrator] = $this->workspace('admin', []);
+        $this->assertTrue($administrator->canManageRoles());
+        $this->getJson(route('reports.hub'))->assertOk();
+        $this->get(route('users.index'))->assertOk();
+        $this->get(route('roles.index'))->assertOk();
+        $this->getJson(route('purchases.create'))->assertOk();
     }
 
     public function test_workspace_owner_can_restore_admin_role_after_changing_to_store_manager(): void
@@ -213,8 +217,30 @@ class PermissionsAndOpeningBalanceTest extends TestCase
 
     public function test_super_admin_remains_the_emergency_access_exception(): void
     {
-        $this->workspace('super_admin', []);
+        [$superAdmin, $company] = $this->workspace('super_admin', []);
+        $this->assertTrue($superAdmin->isSuperAdmin());
+        $this->assertTrue($superAdmin->canManageRoles());
+        $this->assertTrue($superAdmin->hasPermissionTo('user_management.users.delete'));
+        $this->assertTrue($superAdmin->hasPermissionTo('finance.payments.delete'));
         $this->getJson(route('purchases.index'))->assertOk();
+        $this->get(route('users.index'))->assertOk();
+        $this->get(route('roles.index'))->assertOk();
+
+        $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin']);
+        $superAdmin->update([
+            'role' => 'super_admin',
+            'role_id' => $superAdminRole->id,
+            'permissions_override' => [],
+        ]);
+        $superAdmin = $superAdmin->fresh();
+        $this->actingAs($superAdmin)->withSession([
+            'current_tenant_id' => $company->id,
+            'active_branch_scope' => 'all',
+        ]);
+
+        $this->assertTrue($superAdmin->isSuperAdmin());
+        $this->assertTrue($superAdmin->hasPermissionTo('roles.roles.delete'));
+        $this->get(route('super_admin.users.index'))->assertOk();
     }
 
     public function test_administrator_view_permissions_apply_to_named_gates(): void
