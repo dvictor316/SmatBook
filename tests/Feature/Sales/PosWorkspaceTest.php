@@ -88,6 +88,8 @@ class PosWorkspaceTest extends TestCase
         $this->assertSame(1, $xpath->query('//*[@id="pos-add-customer"]')->length);
         $this->assertStringContainsString('class="cart-price-toggle"', $html);
         $this->assertStringContainsString('class="cart-price-editor" hidden', $html);
+        $this->assertStringContainsString('cart-price-level-select', $html);
+        $this->assertStringContainsString('Special Discount', $html);
         if ($preview = getenv('POS_PREVIEW_PATH')) {
             file_put_contents($preview, $html);
         }

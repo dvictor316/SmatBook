@@ -193,6 +193,41 @@ class InvoiceCreditPaymentModeTest extends TestCase
         $this->assertDatabaseHas('sales', ['id' => $saleId, 'subtotal' => 875, 'total' => 875]);
     }
 
+    public function test_pos_selected_price_level_is_saved_with_the_sale_item(): void
+    {
+        [$company, $user, $customer] = $this->workspace();
+        $customer->forceFill(['branch_id' => 'hq', 'branch_name' => 'Headquarters'])->save();
+        $productId = $this->product($company, $user);
+        DB::table('products')->where('id', $productId)->update([
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'wholesale_price' => 750,
+        ]);
+
+        $response = $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id,
+            'payment_method' => 'Credit',
+            'total' => 750,
+            'paid' => 0,
+            'items' => [[
+                'id' => $productId,
+                'qty' => 1,
+                'price' => 750,
+                'unitType' => 'unit',
+                'stockUnits' => 1,
+                'priceLevel' => 'wholesale',
+                'priceLevelLabel' => 'Wholesale',
+            ]],
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $response->json('sale_id'),
+            'product_id' => $productId,
+            'unit_price' => 750,
+            'price_level' => 'wholesale',
+        ]);
+    }
+
     public function test_editing_and_cloning_an_unpaid_sale_cannot_bypass_the_customer_credit_limit(): void
     {
         [$company, $user, $customer] = $this->workspace();

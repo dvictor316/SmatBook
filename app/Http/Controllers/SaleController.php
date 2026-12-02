@@ -1824,6 +1824,7 @@ public function store(Request $request)
         'items.*.unitType' => 'nullable|string|max:50',
         'items.*.stockUnits' => 'nullable|numeric|gt:0',
         'items.*.priceLevel' => 'nullable|in:list,retail,wholesale,special',
+        'items.*.priceListId' => 'nullable|integer|min:1',
         'source' => 'nullable|string|max:40',
         'source_id' => 'nullable|integer',
         'source_reference' => 'nullable|string|max:120',
@@ -2236,6 +2237,17 @@ $sale = Sale::create([
             }
             if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'discount_value')) {
                 $itemPayload['discount_value'] = $discountValue;
+            }
+            $priceLevel = strtolower(trim((string) ($itemData['priceLevel'] ?? 'retail')));
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'price_level')) {
+                $itemPayload['price_level'] = $priceLevel;
+            }
+            if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'price_list_id')) {
+                $priceListId = (int) ($itemData['priceListId'] ?? $itemData['price_list_id'] ?? 0);
+                $isActivePriceList = $priceListId > 0 && $activePriceListsForPos->contains(
+                    fn ($priceList) => (int) data_get($priceList, 'id', 0) === $priceListId
+                );
+                $itemPayload['price_list_id'] = $priceLevel === 'list' && $isActivePriceList ? $priceListId : null;
             }
             if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'company_id')) {
                 $itemPayload['company_id'] = $sale->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id;
