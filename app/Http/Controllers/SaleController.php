@@ -294,14 +294,19 @@ class SaleController extends Controller
             return null;
         }
 
-        $productItems = collect($priceList['items'][$productId] ?? []);
+        $items = $priceList['items'] ?? [];
+        $productItems = collect($items[$productId] ?? []);
+        if (count($items) > 0 && $productItems->isEmpty()) {
+            return null;
+        }
+
         if ($productItems->isNotEmpty()) {
             $match = $productItems
                 ->filter(fn ($row) => $quantity >= (float) ($row['min_quantity'] ?? 1))
                 ->last();
 
-            if ($match) {
-                return max(0, (float) ($match['price'] ?? 0));
+            if ((float) ($match['price'] ?? 0) > 0) {
+                return (float) $match['price'];
             }
         }
 
@@ -317,9 +322,12 @@ class SaleController extends Controller
         return null;
     }
 
-    private function resolvePosSystemUnitPrice(Product $product, array $itemData, Collection $priceLists): float
+    private function resolvePosSystemUnitPrice(Product $product, array $itemData, Collection $priceLists): array
     {
         $unitType = strtolower(trim((string) ($itemData['unitType'] ?? 'unit')));
+        $requestedUnit = in_array($unitType, ['unit', 'units'], true)
+            ? strtolower(trim((string) ($product->base_unit_name ?: $product->stockUnitSymbol())))
+            : $unitType;
         if (app(SchemaColumnCache::class)->hasColumn('product_units', 'is_sales_unit')) {
             $activeUnits = $product->productUnits()->where('status', 'active')->get();
             if ($activeUnits->isNotEmpty()) {
@@ -327,9 +335,6 @@ class SaleController extends Controller
                     throw new \RuntimeException("{$product->name} has no units enabled for sale.");
                 }
 
-                $requestedUnit = in_array($unitType, ['unit', 'units'], true)
-                    ? strtolower(trim((string) ($product->base_unit_name ?: $product->stockUnitSymbol())))
-                    : $unitType;
                 $hasConfiguredCartonUnit = $activeUnits->contains(function ($unit) {
                     $unitName = strtolower(trim((string) ($unit->unit_name ?: $unit->unit_symbol)));
                     $unitSymbol = strtolower(trim((string) ($unit->unit_symbol ?: $unit->unit_name)));
@@ -355,7 +360,7 @@ class SaleController extends Controller
                 }
             }
         }
-        $unitConversion = $product->resolveUnitConversion($unitType);
+        $unitConversion = $product->resolveUnitConversion($requestedUnit);
         $multiplier = max(1, (float) ($unitConversion['conversion_factor'] ?? 1));
         $priceLevel = strtolower(trim((string) ($itemData['priceLevel'] ?? 'retail')));
         $quantity = max(0.01, (float) ($itemData['qty'] ?? 1));
@@ -373,13 +378,23 @@ class SaleController extends Controller
                 $quantity,
                 $retailPrice
             );
-            if ($listPrice !== null) {
+            if ($listPrice > 0) {
                 $basePrice = $listPrice;
+            } else {
+                $priceLevel = 'retail';
             }
-        } elseif ($priceLevel === 'wholesale' && $wholesalePrice > 0) {
-            $basePrice = $wholesalePrice;
-        } elseif ($priceLevel === 'special' && $specialPrice > 0) {
-            $basePrice = $specialPrice;
+        } elseif ($priceLevel === 'wholesale') {
+            if ($wholesalePrice > 0 || (float) ($unitConversion['wholesale_price'] ?? 0) > 0) {
+                $basePrice = $wholesalePrice;
+            } else {
+                $priceLevel = 'retail';
+            }
+        } elseif ($priceLevel === 'special') {
+            if ($specialPrice > 0) {
+                $basePrice = $specialPrice;
+            } else {
+                $priceLevel = 'retail';
+            }
         }
 
         $unitPrice = match ($priceLevel) {
@@ -388,13 +403,11 @@ class SaleController extends Controller
             default => null,
         };
 
-        if ($unitPrice !== null && is_numeric($unitPrice)
-            && ($priceLevel !== 'wholesale' || (float) $unitPrice > 0)
-            && !($priceLevel === 'retail' && $multiplier <= 1)) {
-            return round(max(0, (float) $unitPrice), 2);
-        }
+        $useUnitPrice = (float) $unitPrice > 0
+            && !($priceLevel === 'retail' && $multiplier <= 1 && $retailPrice > 0);
+        $price = $useUnitPrice ? (float) $unitPrice : $basePrice * $multiplier;
 
-        return round(max(0, $basePrice * $multiplier), 2);
+        return [round(max(0, $price), 2), $priceLevel];
     }
 
     private function decrementSellableStock(Product $product, float $quantity, SaleItem $saleItem, string $invoiceNumber): void
@@ -1543,6 +1556,7 @@ public function storePosSuspendedSale(Request $request)
             'priceLevel' => $item['priceLevel'] ?? 'retail',
             'priceLevelLabel' => $item['priceLevelLabel'] ?? null,
             'priceListId' => $item['priceListId'] ?? null,
+            'manualPrice' => isset($item['manualPrice']) ? filter_var($item['manualPrice'], FILTER_VALIDATE_BOOLEAN) : null,
             'discountType' => $discountType,
             'discountValue' => $discountValue,
             'discount' => $discountType === 'fixed' ? 0 : $discountValue,
@@ -2187,8 +2201,10 @@ $sale = Sale::create([
             }
 
             $submittedPrice = round(max(0, (float) ($itemData['price'] ?? 0)), 2);
-            $unitPrice = $posCanEditPrices && $submittedPrice > 0
-                ? $submittedPrice
+            $requestedPriceLevel = strtolower(trim((string) ($itemData['priceLevel'] ?? 'retail')));
+            $usesManualPrice = filter_var($itemData['manualPrice'] ?? true, FILTER_VALIDATE_BOOLEAN);
+            [$unitPrice, $priceLevel] = $posCanEditPrices && $usesManualPrice && $submittedPrice > 0
+                ? [$submittedPrice, $requestedPriceLevel]
                 : $this->resolvePosSystemUnitPrice($product, $itemData, $activePriceListsForPos);
             $discountType = strtolower((string) ($itemData['discountType'] ?? $itemData['discount_type'] ?? 'percent'));
             $discountValue = (float) ($itemData['discountValue'] ?? $itemData['discount_value'] ?? ($itemData['discount'] ?? 0));
@@ -2239,7 +2255,6 @@ $sale = Sale::create([
             if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'discount_value')) {
                 $itemPayload['discount_value'] = $discountValue;
             }
-            $priceLevel = strtolower(trim((string) ($itemData['priceLevel'] ?? 'retail')));
             if (app(SchemaColumnCache::class)->hasColumn('sale_items', 'price_level')) {
                 $itemPayload['price_level'] = $priceLevel;
             }
@@ -2790,7 +2805,7 @@ $sale = Sale::create([
     {
         $merged = [];
 
-        foreach ($items as $item) {
+        foreach ($items as $index => $item) {
             if (!is_array($item)) {
                 continue;
             }
@@ -2818,6 +2833,8 @@ $sale = Sale::create([
                 number_format($price, 2, '.', ''),
                 $priceLevel,
                 $priceListId,
+                $priceLevel === 'list' ? $index : '',
+                filter_var($item['manualPrice'] ?? true, FILTER_VALIDATE_BOOLEAN) ? 'manual' : 'catalog',
                 $discountType,
                 number_format($discountValue, 2, '.', ''),
                 number_format($discountPercent, 4, '.', ''),

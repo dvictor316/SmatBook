@@ -5692,6 +5692,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
 <link rel="stylesheet" href="{{ asset('assets/css/pos-workspace.css') }}?v={{ filemtime(public_path('assets/css/pos-workspace.css')) }}">
 <script src="{{ asset('js/pos-product-search.js') }}?v={{ filemtime(public_path('js/pos-product-search.js')) }}"></script>
 <script src="{{ asset('js/pos-live-search.js') }}?v={{ filemtime(public_path('js/pos-live-search.js')) }}"></script>
+<script src="{{ asset('js/pos-price-levels.js') }}?v={{ filemtime(public_path('js/pos-price-levels.js')) }}"></script>
 <div class="pos-full-page-wrapper">
     @php
         $rawPlan = strtolower(
@@ -6999,69 +7000,30 @@ $(document).ready(function() {
         };
     }
 
-    function getPriceListProductPrice(listId, productId, quantity, retailPrice) {
-        const list = posPriceListById.get(String(listId || ''));
-        if (!list) return null;
-
-        const productItems = list.items && list.items[String(productId)];
-        const hasAnyItems = list.items && Object.keys(list.items).length > 0;
-
-        if (hasAnyItems && !productItems) return null;
-
-        if (productItems) {
-            let match = null;
-            productItems.forEach(row => {
-                if (quantity >= (parseFloat(row.min_quantity) || 1)) match = row;
-            });
-            const itemPrice = match ? parseFloat(match.price) || 0 : 0;
-            if (itemPrice > 0) return itemPrice;
-        }
-
-        const discountValue = parseFloat(list.discount_value) || 0;
-        const baseRetail = parseFloat(retailPrice) || 0;
-        if (discountValue > 0 && baseRetail > 0) {
-            if (list.discount_type === 'fixed') {
-                return Math.max(0, baseRetail - discountValue);
-            }
-            if (list.discount_type === 'percentage') {
-                return Math.max(0, baseRetail - (baseRetail * discountValue / 100));
-            }
-        }
-
-        if (productItems) {
-            let match = null;
-            productItems.forEach(row => {
-                if (quantity >= (parseFloat(row.min_quantity) || 1)) match = row;
-            });
-            return match ? parseFloat(match.price) || 0 : null;
-        }
-
-        return null;
-    }
-
-    function getSelectedBasePrice(selectedOption) {
+    function getSelectedBasePrice(selectedOption, unitMeta = resolveUnitMetrics(selectedOption)) {
         const tier = $('#price-tier').val() || 'retail';
-        const priceListId = $('#price-list-select').val() || '';
-        const quantity = parseFloat($('#quantity').val()) || 1;
-        const retailPrice = parseFloat(selectedOption.data('price')) || parseFloat(selectedOption.data('retail')) || 0;
-        const listPrice = getPriceListProductPrice(priceListId, selectedOption.val(), quantity, retailPrice);
-        const wholesalePrice = parseFloat(selectedOption.data('wholesale')) || 0;
-        const specialPrice = parseFloat(selectedOption.data('special')) || 0;
-
-        if (tier === 'list' && listPrice !== null) {
-            const list = posPriceListById.get(String(priceListId));
-            return { value: listPrice, key: 'list', label: list ? list.name : 'Selected Price List' };
-        }
-
-        if (tier === 'wholesale' && wholesalePrice > 0) {
-            return { value: wholesalePrice, key: 'wholesale', label: 'Wholesale' };
-        }
-
-        if (tier === 'special' && specialPrice > 0) {
-            return { value: specialPrice, key: 'special', label: 'Special Discount' };
-        }
-
-        return { value: retailPrice, key: 'retail', label: 'Retail / Default' };
+        const data = selectedOption.data();
+        const selectedUnit = $('input[name="unit_type"]:checked');
+        const input = {
+            data,
+            productId: selectedOption.val(),
+            quantity: Math.max(0.01, Number($('#quantity').val()) || 1),
+            list: posPriceListById.get(String($('#price-list-select').val() || '')),
+            unit: {
+                wholesale_price: selectedUnit.attr('data-wholesale-price'),
+                selling_price: selectedUnit.attr('data-selling-price'),
+            },
+            multiplier: unitMeta.multiplier,
+        };
+        const resolved = PosPriceLevels.resolve({ ...input, level: tier });
+        if (!resolved && tier !== 'retail') $('#price-tier').val('retail');
+        const price = resolved || PosPriceLevels.resolve({ ...input, level: 'retail' });
+        return {
+            value: price?.basePrice ?? 0,
+            key: price?.level || 'retail',
+            label: price?.label || 'Retail / Default',
+            unitPrice: price?.price ?? 0,
+        };
     }
 
     function resolveCartPriceLevel(item, level, priceListId = item.priceListId || '') {
@@ -7070,47 +7032,16 @@ $(document).ready(function() {
         }).get(0);
         if (!productOption) return null;
 
+        const unitOptions = Array.isArray(item.unitOptions) && item.unitOptions.length
+            ? item.unitOptions
+            : readUnitOptions($(productOption));
         const data = $(productOption).data();
-        const retailPrice = parseFloat(data.price ?? data.retail ?? '0') || 0;
-        const wholesalePrice = parseFloat(data.wholesale || '0') || 0;
-        const specialPrice = parseFloat(data.special || '0') || 0;
-        const unitOptions = Array.isArray(item.unitOptions) ? item.unitOptions : readUnitOptions($(productOption));
-        const unitName = String(item.unitType || 'unit').toLowerCase();
-        const unit = unitOptions.find((option) => [option.name, option.symbol]
-            .some((value) => String(value || '').toLowerCase() === unitName));
-        const multiplier = Math.max(1, parseFloat(item.unitMultiplier || unit?.conversion_factor || '1') || 1);
-        let basePrice;
-        let label;
-
-        if (level === 'list') {
-            basePrice = getPriceListProductPrice(priceListId, item.id, Number(item.qty) || 1, retailPrice);
-            const list = posPriceListById.get(String(priceListId));
-            if (!list || basePrice === null || basePrice <= 0) return null;
-            label = list.name || 'Selected Price List';
-        } else if (level === 'wholesale' && (wholesalePrice > 0 || parseFloat(unit?.wholesale_price || '0') > 0)) {
-            basePrice = wholesalePrice > 0 ? wholesalePrice : retailPrice;
-            label = 'Wholesale';
-        } else if (level === 'special' && specialPrice > 0) {
-            basePrice = specialPrice;
-            label = 'Special Discount';
-        } else if (level === 'retail' && retailPrice > 0) {
-            basePrice = retailPrice;
-            label = 'Retail / Default';
-        } else {
-            return null;
-        }
-
-        const unitPriceValue = level === 'wholesale' ? unit?.wholesale_price : level === 'retail' ? unit?.selling_price : null;
-        const configuredUnitPrice = unitPriceValue === undefined || unitPriceValue === null || unitPriceValue === ''
-            ? null
-            : parseFloat(unitPriceValue);
-        const price = configuredUnitPrice !== null && Number.isFinite(configuredUnitPrice)
-            && (level !== 'wholesale' || configuredUnitPrice > 0)
-            && !(level === 'retail' && multiplier <= 1)
-            ? configuredUnitPrice
-            : basePrice * multiplier;
-
-        return price > 0 ? { level, price: Math.round((price + Number.EPSILON) * 100) / 100, basePrice, label } : null;
+        const unit = PosPriceLevels.findUnit(unitOptions, item.unitType, data.baseUnit);
+        return PosPriceLevels.resolve({
+            data, productId: item.id, quantity: Number(item.qty) || 1,
+            level, list: posPriceListById.get(String(priceListId)), unit,
+            multiplier: item.unitMultiplier || unit?.conversion_factor,
+        });
     }
 
     function getCartPriceLevelOptions(item) {
@@ -7148,18 +7079,9 @@ $(document).ready(function() {
         }
 
         const unitMeta = resolveUnitMetrics(selectedOption);
-        const basePrice = getSelectedBasePrice(selectedOption);
-        const selectedUnit = $('input[name="unit_type"]:checked');
-        const configuredPriceValue = basePrice.key === 'wholesale'
-            ? selectedUnit.attr('data-wholesale-price')
-            : basePrice.key === 'retail' ? selectedUnit.attr('data-selling-price') : null;
-        const configuredPrice = configuredPriceValue === undefined || configuredPriceValue === null || configuredPriceValue === ''
-            ? null
-            : parseFloat(configuredPriceValue);
-        const computedPrice = configuredPrice !== null && Number.isFinite(configuredPrice) && !(basePrice.key === 'retail' && unitMeta.multiplier <= 1)
-            ? configuredPrice
-            : basePrice.value * unitMeta.multiplier;
-        $('#unit-price-input').val(computedPrice.toFixed(2));
+        const basePrice = getSelectedBasePrice(selectedOption, unitMeta);
+        const computedPrice = basePrice.unitPrice;
+        $('#unit-price-input').val(computedPrice.toFixed(2)).data('system-price', computedPrice);
 
         return { unitMeta, basePrice, computedPrice };
     }
@@ -7543,6 +7465,7 @@ $(document).ready(function() {
     }
 
     function calculateCartLine(item) {
+        PosPriceLevels.repriceCartList(item, resolveCartPriceLevel);
         const qty = parseFloat(item.qty) || 1;
         const price = parseFloat(item.price) || 0;
         const discount = Math.max(0, parseFloat(item.discountValue ?? item.discount) || 0);
@@ -7609,14 +7532,13 @@ $(document).ready(function() {
             }
             $('#product-select').data('last-unit-product', String(productId));
         }
-        const pricingState = applySelectedProductPricing(opt);
-        const unitMeta = pricingState ? pricingState.unitMeta : resolveUnitMetrics(opt);
-        const basePrice = pricingState ? pricingState.basePrice : getSelectedBasePrice(opt);
+        const unitMeta = resolveUnitMetrics(opt);
         $('#qty-label').text(`Quantity (${unitMeta.maxQty || 0} ${unitMeta.unitName} available)`);
         $('#quantity').attr('max', Math.max(unitMeta.maxQty, 0.01));
         if ((parseFloat($('#quantity').val()) || 0.01) > Math.max(unitMeta.maxQty, 0.01)) {
             $('#quantity').val(Math.max(unitMeta.maxQty, 0.01));
         }
+        const { basePrice } = applySelectedProductPricing(opt);
         $('#unit-helper-copy').text(
             unitMeta.type === 'unit'
                 ? `Selling in single ${unitMeta.baseUnit}${unitMeta.baseUnit.endsWith('s') ? '' : 's'} using the ${basePrice.label.toLowerCase()} price.`
@@ -7660,7 +7582,14 @@ $(document).ready(function() {
     });
 
     $(document).on('change', 'input[name="unit_type"]', () => $('#product-select').trigger('change'));
-    $('#price-tier').on('change', () => $('#product-select').trigger('change'));
+    $('#price-tier').on('change', function () {
+        if (window.POS_VANILLA_BOUND) return;
+        const requested = this.value;
+        $('#product-select').trigger('change');
+        if (requested !== this.value) {
+            showAlert({ icon: 'warning', title: 'Price level unavailable', text: 'Select a price level configured for this product.' });
+        }
+    });
     $('#price-list-select').on('change', function () {
         if ($(this).val()) {
             $('#price-tier').val('list');
@@ -7668,6 +7597,15 @@ $(document).ready(function() {
         $('#product-select').trigger('change');
     });
     $(document).on('input', '#quantity, #discount, #tax', calculate);
+    $('#quantity').on('input', function () {
+        if (window.POS_VANILLA_BOUND || $('#price-tier').val() !== 'list') return;
+        const opt = $('#product-select').find(':selected');
+        const priceInput = $('#unit-price-input');
+        if (opt.val() && Number(priceInput.val()) === priceInput.data('system-price')) {
+            applySelectedProductPricing(opt);
+            calculate();
+        }
+    });
     $(document).on('change', '#discount-type', function() {
         const type = $('#discount-type').val();
         $('#discount-helper').text(type === 'fixed' ? 'Fixed amount off item subtotal' : 'Percent of item subtotal');
@@ -7725,9 +7663,10 @@ $(document).ready(function() {
             baseUnitPrice: selectedPriceLevel.value,
             unitPriceLevel: selectedPriceLevel.key,
             unitOptions: readUnitOptions(opt),
-            priceListId: $('#price-list-select').val() || '',
+            priceListId: selectedPriceLevel.key === 'list' ? $('#price-list-select').val() || '' : '',
             imageUrl: opt.data('img') || '',
             price: parseFloat($('#unit-price-input').val()),
+            manualPrice: Number($('#unit-price-input').val()) !== selectedPriceLevel.unitPrice,
             discount: res.discType === 'fixed' ? 0 : (parseFloat($('#discount').val()) || 0),
             discountType: res.discType,
             discountValue: parseFloat($('#discount').val()) || 0,
@@ -8050,7 +7989,7 @@ $(document).ready(function() {
         item.priceLevelLabel = resolved.label;
         item.unitPriceLevel = level;
         item.baseUnitPrice = resolved.basePrice;
-        if (level === 'list') item.priceListId = priceListId;
+        item.priceListId = level === 'list' ? priceListId : '';
         item.price = resolved.price;
         item.manualPrice = false;
         calculateCartLine(item);
@@ -8081,7 +8020,6 @@ $(document).ready(function() {
         item.unitLabel = String(option.symbol || option.name || item.unitType);
         item.unitMultiplier = factor;
         item.stockUnits = qty * factor;
-        item.manualPrice = false;
         const resolved = resolveCartPriceLevel(item, item.priceLevel || 'retail', item.priceListId || '');
         if (!resolved) {
             Object.assign(item, {
@@ -8094,6 +8032,7 @@ $(document).ready(function() {
             showAlert({ icon: 'warning', title: 'Price level unavailable', text: 'This unit has no valid price for the selected level.' });
             return;
         }
+        item.manualPrice = false;
         item.price = resolved.price;
         item.baseUnitPrice = resolved.basePrice;
         item.priceLevelLabel = resolved.label;
@@ -9532,84 +9471,36 @@ window.POS_ENABLE_FALLBACK = function () {
         return active ? active.value : 'unit';
     }
 
-    function getVanillaPriceListProductPrice(listId, productId, quantity, retailPrice) {
-        const list = vanillaPriceListById.get(String(listId || ''));
-        if (!list) return null;
-
-        const productItems = list.items && list.items[String(productId)];
-        const hasAnyItems = list.items && Object.keys(list.items).length > 0;
-
-        // If price list has specific items but this product is not among them, skip
-        if (hasAnyItems && !productItems) return null;
-
-        // Use item-specific price if set to a positive value
-        if (productItems) {
-            let match = null;
-            productItems.forEach(row => {
-                if (quantity >= (parseFloat(row.min_quantity) || 1)) match = row;
-            });
-            const itemPrice = match ? parseFloat(match.price) || 0 : 0;
-            if (itemPrice > 0) return itemPrice;
-        }
-
-        // Apply global discount_type / discount_value to the retail price
-        const discountValue = parseFloat(list.discount_value) || 0;
-        const baseRetail = parseFloat(retailPrice) || 0;
-        if (discountValue > 0 && baseRetail > 0) {
-            if (list.discount_type === 'fixed') {
-                return Math.max(0, baseRetail - discountValue);
-            }
-            if (list.discount_type === 'percentage') {
-                return Math.max(0, baseRetail - (baseRetail * discountValue / 100));
-            }
-        }
-
-        // Product is in items but has no price and no global discount — return 0
-        if (productItems) {
-            let match = null;
-            productItems.forEach(row => {
-                if (quantity >= (parseFloat(row.min_quantity) || 1)) match = row;
-            });
-            return match ? parseFloat(match.price) || 0 : null;
-        }
-
-        return null;
-    }
-
-    function getBasePrice(data) {
+    function getBasePrice(data, unitMeta = getUnitMetrics(data)) {
         const tier = priceTierInput?.value || 'retail';
-        const productId = data.id || '';
-        const quantity = parseFloat(qtyInput?.value || '1') || 1;
-        const priceListId = priceListInput?.value || '';
-        const retail = parseFloat(data.price || data.retail || '0') || 0;
-        const listPrice = getVanillaPriceListProductPrice(priceListId, productId, quantity, retail);
-        const wholesale = parseFloat(data.wholesale || '0') || 0;
-        const special = parseFloat(data.special || '0') || 0;
-
-        if (tier === 'list' && listPrice !== null) {
-            const list = vanillaPriceListById.get(String(priceListId));
-            return { value: listPrice, key: 'list', label: list ? list.name : 'Selected Price List' };
-        }
-
-        if (tier === 'wholesale' && wholesale > 0) {
-            return { value: wholesale, key: 'wholesale', label: 'Wholesale' };
-        }
-
-        if (tier === 'special' && special > 0) {
-            return { value: special, key: 'special', label: 'Special Discount' };
-        }
-
-        return { value: retail, key: 'retail', label: 'Retail / Default' };
+        const selectedUnit = document.querySelector('input[name="unit_type"]:checked');
+        const input = {
+            data,
+            productId: data.id || productSelect?.value,
+            quantity: Math.max(0.01, Number(qtyInput?.value) || 1),
+            list: vanillaPriceListById.get(String(priceListInput?.value || '')),
+            unit: {
+                wholesale_price: selectedUnit?.dataset.wholesalePrice,
+                selling_price: selectedUnit?.dataset.sellingPrice,
+            },
+            multiplier: unitMeta.multiplier,
+        };
+        const resolved = PosPriceLevels.resolve({ ...input, level: tier });
+        if (!resolved && tier !== 'retail' && priceTierInput) priceTierInput.value = 'retail';
+        const price = resolved || PosPriceLevels.resolve({ ...input, level: 'retail' });
+        return {
+            value: price?.basePrice ?? 0,
+            key: price?.level || 'retail',
+            label: price?.label || 'Retail / Default',
+            unitPrice: price?.price ?? 0,
+        };
     }
 
     function resolveCartPriceLevel(item, level, priceListId = item.priceListId || '') {
         const productOption = findOptionById(item.id);
-        const data = productOption?.dataset || {};
         if (!productOption) return null;
 
-        const retailPrice = parseFloat(data.price || data.retail || '0') || 0;
-        const wholesalePrice = parseFloat(data.wholesale || '0') || 0;
-        const specialPrice = parseFloat(data.special || '0') || 0;
+        const data = productOption.dataset;
         let unitOptions = Array.isArray(item.unitOptions) ? item.unitOptions : [];
         if (!unitOptions.length) {
             try {
@@ -9618,42 +9509,12 @@ window.POS_ENABLE_FALLBACK = function () {
                 unitOptions = [];
             }
         }
-        const unitName = String(item.unitType || 'unit').toLowerCase();
-        const unit = unitOptions.find((option) => [option.name, option.symbol]
-            .some((value) => String(value || '').toLowerCase() === unitName));
-        const multiplier = Math.max(1, parseFloat(item.unitMultiplier || unit?.conversion_factor || '1') || 1);
-        let basePrice;
-        let label;
-
-        if (level === 'list') {
-            basePrice = getVanillaPriceListProductPrice(priceListId, item.id, Number(item.qty) || 1, retailPrice);
-            const list = vanillaPriceListById.get(String(priceListId));
-            if (!list || basePrice === null || basePrice <= 0) return null;
-            label = list.name || 'Selected Price List';
-        } else if (level === 'wholesale' && (wholesalePrice > 0 || parseFloat(unit?.wholesale_price || '0') > 0)) {
-            basePrice = wholesalePrice > 0 ? wholesalePrice : retailPrice;
-            label = 'Wholesale';
-        } else if (level === 'special' && specialPrice > 0) {
-            basePrice = specialPrice;
-            label = 'Special Discount';
-        } else if (level === 'retail' && retailPrice > 0) {
-            basePrice = retailPrice;
-            label = 'Retail / Default';
-        } else {
-            return null;
-        }
-
-        const unitPriceValue = level === 'wholesale' ? unit?.wholesale_price : level === 'retail' ? unit?.selling_price : null;
-        const configuredUnitPrice = unitPriceValue === undefined || unitPriceValue === null || unitPriceValue === ''
-            ? null
-            : parseFloat(unitPriceValue);
-        const price = configuredUnitPrice !== null && Number.isFinite(configuredUnitPrice)
-            && (level !== 'wholesale' || configuredUnitPrice > 0)
-            && !(level === 'retail' && multiplier <= 1)
-            ? configuredUnitPrice
-            : basePrice * multiplier;
-
-        return price > 0 ? { level, price: roundPosMoney(price), basePrice, label } : null;
+        const unit = PosPriceLevels.findUnit(unitOptions, item.unitType, data.baseUnit);
+        return PosPriceLevels.resolve({
+            data, productId: item.id, quantity: Number(item.qty) || 1,
+            level, list: vanillaPriceListById.get(String(priceListId)), unit,
+            multiplier: item.unitMultiplier || unit?.conversion_factor,
+        });
     }
 
     function getCartPriceLevelOptions(item) {
@@ -9894,23 +9755,16 @@ window.POS_ENABLE_FALLBACK = function () {
         }
 
         const unitMeta = getUnitMetrics(data);
-        const basePrice = getBasePrice(data);
-        const selectedUnit = document.querySelector('input[name="unit_type"]:checked');
-        const configuredPriceValue = basePrice.key === 'wholesale'
-            ? selectedUnit?.dataset.wholesalePrice
-            : basePrice.key === 'retail' ? selectedUnit?.dataset.sellingPrice : null;
-        const configuredPrice = configuredPriceValue === undefined || configuredPriceValue === null || configuredPriceValue === ''
-            ? null
-            : parseFloat(configuredPriceValue);
-        const computedPrice = configuredPrice !== null && Number.isFinite(configuredPrice) && !(basePrice.key === 'retail' && unitMeta.multiplier <= 1)
-            ? configuredPrice
-            : basePrice.value * unitMeta.multiplier;
-        if (priceInput) priceInput.value = computedPrice.toFixed(2);
         if (qtyInput) {
             const currentQty = parseFloat(qtyInput.value || '0') || 0;
             if (currentQty <= 0 || currentQty > Math.max(unitMeta.maxQty, 0.01)) {
                 qtyInput.value = unitMeta.maxQty >= 1 ? '1' : String(Math.max(unitMeta.maxQty, 0.01));
             }
+        }
+        const basePrice = getBasePrice(data, unitMeta);
+        if (priceInput) {
+            priceInput.value = basePrice.unitPrice.toFixed(2);
+            priceInput.dataset.systemPrice = String(basePrice.unitPrice);
         }
         if (qtyLabel) {
             qtyLabel.textContent = `Quantity (${unitMeta.maxQty > 0 ? unitMeta.maxQty.toFixed(2).replace(/\.00$/, '') : '0'} ${unitMeta.unitLabel}${unitMeta.maxQty === 1 ? '' : 's'} available)`;
@@ -10029,6 +9883,7 @@ window.POS_ENABLE_FALLBACK = function () {
     }
 
     function calculateCartItem(item) {
+        PosPriceLevels.repriceCartList(item, resolveCartPriceLevel);
         const qty = Math.max(0.01, parseFloat(item.qty || '0') || 0.01);
         const price = Math.max(0, parseFloat(item.price || '0') || 0);
         const discountValue = Math.max(0, parseFloat(item.discountValue ?? item.discount ?? '0') || 0);
@@ -10118,6 +9973,7 @@ window.POS_ENABLE_FALLBACK = function () {
             Number(item.price || 0).toFixed(2),
             item.priceLevel || 'retail',
             item.priceListId || '',
+            item.manualPrice ? 'manual' : 'catalog',
             item.discountType || 'percent',
             Number(item.discountValue ?? item.discount ?? 0).toFixed(2),
             Number(item.tax || 0).toFixed(2),
@@ -10903,7 +10759,7 @@ window.POS_ENABLE_FALLBACK = function () {
                 item.priceLevelLabel = resolved.label;
                 item.unitPriceLevel = level;
                 item.baseUnitPrice = resolved.basePrice;
-                if (level === 'list') item.priceListId = priceListId;
+                item.priceListId = level === 'list' ? priceListId : '';
                 item.price = resolved.price;
                 item.manualPrice = false;
                 calculateCartItem(item);
@@ -10933,7 +10789,6 @@ window.POS_ENABLE_FALLBACK = function () {
                 item.unitType = String(option.name || option.symbol || target.value).toLowerCase();
                 item.unitLabel = String(option.symbol || option.name || item.unitType);
                 item.unitMultiplier = multiplier;
-                item.manualPrice = false;
                 const resolved = resolveCartPriceLevel(item, item.priceLevel || 'retail', item.priceListId || '');
                 if (!resolved) {
                     Object.assign(item, {
@@ -10946,6 +10801,7 @@ window.POS_ENABLE_FALLBACK = function () {
                     alertFallback('This unit has no valid price for the selected level.');
                     return;
                 }
+                item.manualPrice = false;
                 item.price = resolved.price;
                 item.baseUnitPrice = resolved.basePrice;
                 item.priceLevelLabel = resolved.label;
@@ -11123,8 +10979,8 @@ window.POS_ENABLE_FALLBACK = function () {
             }
             const data = option.dataset || {};
             const unitMeta = getUnitMetrics(data);
-            const priceMeta = getBasePrice(data);
-            const price = parseFloat(priceInput?.value || (priceMeta.value * unitMeta.multiplier) || '0') || 0;
+            const priceMeta = getBasePrice(data, unitMeta);
+            const price = parseFloat(priceInput?.value || priceMeta.unitPrice || '0') || 0;
             const qty = parseFloat(qtyInput?.value || '0');
             if (!Number.isFinite(qty) || qty <= 0) {
                 alertFallback('Quantity must be greater than zero.');
@@ -11161,8 +11017,9 @@ window.POS_ENABLE_FALLBACK = function () {
                 priceLevel: priceMeta.key,
                 imageUrl: data.img || '',
                 priceLevelLabel: priceMeta.label,
-                priceListId: priceListInput?.value || '',
+                priceListId: priceMeta.key === 'list' ? priceListInput?.value || '' : '',
                 price,
+                manualPrice: price !== priceMeta.unitPrice,
                 discountType: calc.discountType,
                 discountValue: calc.discount,
                 tax: parseFloat(taxInput?.value || '0') || 0,
@@ -11230,9 +11087,13 @@ window.POS_ENABLE_FALLBACK = function () {
     });
 
     priceTierInput?.addEventListener('change', function () {
+        const requested = this.value;
         const option = findOptionById(currentProductId);
         if (option) {
             applyVanillaSelection({ dataset: { ...option.dataset, id: option.value }});
+            if (requested !== this.value) {
+                showAlert({ icon: 'warning', title: 'Price level unavailable', text: 'Select a price level configured for this product.' });
+            }
         }
     });
     priceListInput?.addEventListener('change', function () {
@@ -11251,6 +11112,14 @@ window.POS_ENABLE_FALLBACK = function () {
         priceInput.title = 'Only admins can edit POS prices.';
     }
 
+    qtyInput?.addEventListener('input', function () {
+        if (priceTierInput?.value !== 'list' || !priceInput || Number(priceInput.value) !== Number(priceInput.dataset.systemPrice)) return;
+        const option = findOptionById(currentProductId);
+        if (!option) return;
+        const price = getBasePrice({ ...option.dataset, id: option.value }).unitPrice;
+        priceInput.value = price.toFixed(2);
+        priceInput.dataset.systemPrice = String(price);
+    });
     [qtyInput, discountInput, taxInput, priceInput].forEach((input) => {
         input?.addEventListener('input', updateItemTotal);
     });

@@ -5,6 +5,7 @@ namespace Tests\Feature\Sales;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Payment;
+use App\Models\PriceList;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use App\Models\Sale;
@@ -233,6 +234,51 @@ class InvoiceCreditPaymentModeTest extends TestCase
             'unit_price' => 750,
             'price_level' => 'wholesale',
         ]);
+    }
+
+    public function test_pos_checkout_uses_the_catalog_price_for_the_selected_product_and_quantity(): void
+    {
+        [$company, $owner, $customer] = $this->workspace();
+        $company->update(['owner_id' => $owner->id]);
+        $customer->forceFill(['branch_id' => 'hq', 'branch_name' => 'Headquarters'])->save();
+        $productId = $this->product($company, $owner);
+        $otherProduct = Product::create([
+            'company_id' => $company->id, 'user_id' => $owner->id, 'name' => 'Other Product',
+            'sku' => 'OTHER-LIST-PRODUCT', 'price' => 1000, 'purchase_price' => 500,
+        ]);
+        DB::table('products')->where('id', $productId)->update(['branch_id' => 'hq', 'branch_name' => 'Headquarters']);
+        $list = PriceList::create([
+            'company_id' => $company->id, 'name' => 'Volume prices', 'code' => 'POS-VOLUME',
+            'type' => 'discount', 'adjustment_value' => 10, 'is_active' => true,
+        ]);
+        $list->items()->create(['product_id' => $productId, 'unit_price' => 0, 'min_quantity' => 1]);
+        $list->items()->create(['product_id' => $productId, 'unit_price' => 750, 'min_quantity' => 2]);
+        $restricted = PriceList::create([
+            'company_id' => $company->id, 'name' => 'Other product only', 'code' => 'POS-OTHER',
+            'type' => 'discount', 'adjustment_value' => 25, 'is_active' => true,
+        ]);
+        $restricted->items()->create(['product_id' => $otherProduct->id, 'unit_price' => 750, 'min_quantity' => 1]);
+
+        foreach ([
+            ['list', $list->id, 1, 900, 'list'],
+            ['list', $list->id, 2, 750, 'list'],
+            ['list', $restricted->id, 1, 1000, 'retail'],
+            ['wholesale', null, 1, 1000, 'retail'],
+            ['special', null, 1, 1000, 'retail'],
+        ] as [$level, $listId, $qty, $expectedPrice, $expectedLevel]) {
+            $sale = $this->postJson(route('sales.store'), [
+                'customer_id' => $customer->id, 'payment_method' => 'Credit', 'total' => $expectedPrice * $qty, 'paid' => 0,
+                'items' => [[
+                    'id' => $productId, 'qty' => $qty, 'price' => 200, 'manualPrice' => false,
+                    'unitType' => 'unit', 'priceLevel' => $level, 'priceListId' => $listId,
+                ]],
+            ])->assertOk()->assertJsonPath('success', true);
+
+            $this->assertDatabaseHas('sale_items', [
+                'sale_id' => $sale->json('sale_id'), 'unit_price' => $expectedPrice, 'price_level' => $expectedLevel,
+                'price_list_id' => $expectedLevel === 'list' ? $listId : null,
+            ]);
+        }
     }
 
     public function test_editing_and_cloning_an_unpaid_sale_cannot_bypass_the_customer_credit_limit(): void
