@@ -4472,7 +4472,7 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary {
     border: 1px solid rgba(240, 200, 92, 0.52) !important;
     border-bottom: 2px solid #f0c85c !important;
-    background: linear-gradient(145deg, #0b2d5b 0%, #164b8d 100%) !important;
+    background: linear-gradient(145deg, #477db5 0%, #3b6ea5 100%) !important;
     color: #ffffff !important;
     box-shadow: 0 3px 8px rgba(11, 45, 91, 0.18) !important;
 }
