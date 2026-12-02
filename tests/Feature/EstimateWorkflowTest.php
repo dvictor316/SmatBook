@@ -42,8 +42,8 @@ class EstimateWorkflowTest extends TestCase
             ->assertSee('data-placeholder="Search products"', false)
             ->assertSee('class="form-control estimate-qty"', false)
             ->assertSee('.estimate-items-table td:nth-child(3) { min-width: 92px; width: 92px; }', false)
-            ->assertSee('.estimate-items-table td:nth-child(4) { min-width: 132px; width: 132px; }', false)
-            ->assertSee('.estimate-items-table .estimate-rate { min-width: 0; width: 100%; }', false)
+            ->assertSee('.estimate-items-table td:nth-child(4) { min-width: 180px; width: 180px; }', false)
+            ->assertSee('.estimate-items-table .estimate-rate { min-width: 180px; width: 100%; }', false)
             ->assertSee('class="estimate-totals mt-4"', false)
             ->assertDontSee('<aside class="estimate-panel">', false);
     }
