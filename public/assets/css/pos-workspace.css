@@ -4499,11 +4499,13 @@ body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:focus-visible,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn.active,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:hover,
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn-primary:focus-visible {
-    background: #d2deed !important;
-    border-color: #7896bc !important;
+    background: #ffffff !important;
+    border-color: #9bb2d0 !important;
+    border-bottom-color: #f0c85c !important;
     color: #12355f !important;
     -webkit-text-fill-color: #12355f !important;
-    transform: translateY(-1px) !important;
+    transform: none !important;
+    box-shadow: 0 3px 0 rgba(240, 200, 92, 0.8), 0 4px 8px rgba(22, 61, 120, 0.12) !important;
 }
 
 body.pos-terminal-workspace #pos-sell-screen .pos-rail-btn:hover > i,
