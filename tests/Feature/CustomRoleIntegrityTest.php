@@ -105,6 +105,27 @@ class CustomRoleIntegrityTest extends TestCase
             ->assertViewHas('users', fn ($users) => $users->pluck('name')->all() === ['Sales Staff']);
     }
 
+    public function test_business_specific_sales_roles_appear_under_administrators_without_changing_permissions(): void
+    {
+        [$company] = $this->workspace();
+        $permission = Permission::create(['name' => 'inventory.products.view']);
+        foreach (['Bilga Sales', 'Blinqit Sales'] as $name) {
+            $role = Role::create(['company_id' => $company->id, 'name' => $name]);
+            $role->permissions()->attach($permission);
+            User::factory()->create(['company_id' => $company->id, 'role_id' => $role->id,
+                'role' => \Illuminate\Support\Str::snake($name), 'name' => $name.' Staff']);
+        }
+
+        $response = $this->get(route('users.index', ['category' => 'administrator']))->assertOk();
+        $response->assertViewHas('categories', fn ($categories) => !array_key_exists('bilga_sales', $categories)
+            && !array_key_exists('blinqit_sales', $categories));
+        $response->assertViewHas('users', fn ($users) => $users->pluck('name')->contains('Bilga Sales Staff')
+            && $users->pluck('name')->contains('Blinqit Sales Staff'));
+        $staff = User::where('name', 'Bilga Sales Staff')->firstOrFail();
+        $this->assertSame('Bilga Sales', $staff->role_display_name);
+        $this->assertTrue($staff->hasPermissionTo($permission->name));
+    }
+
     public function test_creating_staff_with_a_custom_role_keeps_the_exact_role_assignment(): void
     {
         [$company] = $this->workspace();

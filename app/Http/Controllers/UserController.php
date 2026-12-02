@@ -89,6 +89,11 @@ class UserController extends Controller
             $name = $assigned && $assigned->isAvailableTo((int) $group->company_id)
                 ? $assigned->name : (string) ($group->role ?: 'User');
             $key = RoleNames::key($name) ?: 'user';
+            // These business-specific sales roles are grouped together in the
+            // user list; their underlying assignments and permissions stay intact.
+            if (in_array($key, ['bilga_sales', 'blinqit_sales'], true)) {
+                $key = 'administrator';
+            }
             if (isset($group->category_owner_id) && $key !== 'super_admin') {
                 $key = 'administrator';
             }
