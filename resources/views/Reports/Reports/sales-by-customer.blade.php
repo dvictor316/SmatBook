@@ -186,7 +186,7 @@
                                                                                                 <tr>
                                                                                                     <td class="fw-semibold">{{ $item['product_name'] }}</td>
                                                                                                     <td>{{ $item['sku'] !== '' ? $item['sku'] : '—' }}</td>
-                                                                                                    <td class="text-end">{{ \App\Support\CompactNumber::format($item['quantity'], 4) }}{{ $item['unit_type'] !== '' ? ' '.$item['unit_type'] : '' }}</td>
+                                                                                                    <td class="text-end">{{ \App\Support\CompactNumber::format($item['quantity'], 2) }}{{ $item['unit_type'] !== '' ? ' '.$item['unit_type'] : '' }}</td>
                                                                                                     <td class="text-end">{{ $fmt($item['unit_price']) }}</td>
                                                                                                     <td class="text-end fw-semibold">{{ $fmt($item['line_total']) }}</td>
                                                                                                 </tr>

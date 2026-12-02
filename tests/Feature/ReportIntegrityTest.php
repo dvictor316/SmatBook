@@ -188,7 +188,8 @@ class ReportIntegrityTest extends TestCase
             ->assertSee('Customer Sale Product')
             ->assertSee('CUSTOMER-SALE-SKU')
             ->assertSee('View products by category (1)')
-            ->assertSee('Items Total');
+            ->assertSee('Items Total')
+            ->assertDontSee('3.0000', false);
 
         $rows = $response->viewData('rows');
         $this->assertCount(1, $rows);
