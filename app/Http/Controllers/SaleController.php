@@ -1820,6 +1820,7 @@ public function store(Request $request)
 	        'items'          => 'required|array|min:1',
         'items.*.id'     => 'required|integer',
         'items.*.qty'    => 'required|numeric|gt:0',
+	        'items.*.price'  => 'nullable|numeric|min:0',
         'items.*.unitType' => 'nullable|string|max:50',
         'items.*.stockUnits' => 'nullable|numeric|gt:0',
         'items.*.priceLevel' => 'nullable|in:list,retail,wholesale,special',

@@ -45,7 +45,7 @@ class PosSuspendedSaleTest extends TestCase
             'id' => $product->id,
             'name' => 'Coffee',
             'qty' => 1,
-            'price' => 20,
+            'price' => 17.5,
             'unitType' => 'unit',
             'unitLabel' => 'pcs',
             'unitMultiplier' => 1,
@@ -66,11 +66,12 @@ class PosSuspendedSaleTest extends TestCase
         $this->getJson(route('pos.suspense.index', ['claim_token' => $token]))
             ->assertOk()
             ->assertJsonPath('sales.0.item_count', 1)
-            ->assertJsonPath('sales.0.total', 20);
+            ->assertJsonPath('sales.0.total', 17.5);
 
         $this->postJson(route('pos.suspense.claim', $id), ['claim_token' => $token])
             ->assertOk()
             ->assertJsonPath('items.0.id', $product->id)
+            ->assertJsonPath('items.0.price', 17.5)
             ->assertJsonPath('customer_name', 'Walk-in Customer');
 
         $this->getJson(route('pos.suspense.index', ['claim_token' => $token]))
@@ -95,7 +96,7 @@ class PosSuspendedSaleTest extends TestCase
             'company_id' => $company->id,
             'branch_id' => 'hq',
             'item_count' => 1,
-            'total' => 40,
+            'total' => 35,
             'claim_token' => null,
         ]);
         $this->assertSame(1, PosSuspendedSale::count());

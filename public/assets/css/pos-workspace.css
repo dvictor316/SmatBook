@@ -547,6 +547,34 @@ body.pos-terminal-workspace #pos-sell-screen .cart-item-copy small {
     font-size: 10px !important;
     line-height: 1.2 !important;
 }
+body.pos-terminal-workspace #pos-sell-screen .cart-price-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 4px 8px !important;
+    min-width: 0 !important;
+}
+body.pos-terminal-workspace #pos-sell-screen .cart-price-row small {
+    margin: 0 !important;
+}
+body.pos-terminal-workspace #pos-sell-screen .cart-price-row strong {
+    color: #243247 !important;
+    font-weight: 700 !important;
+}
+body.pos-terminal-workspace #pos-sell-screen .cart-price-toggle {
+    padding: 2px 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: #7041e8 !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    text-decoration: underline !important;
+    text-underline-offset: 2px !important;
+}
+body.pos-terminal-workspace #pos-sell-screen .cart-price-adjusted {
+    color: #7041e8 !important;
+    font-weight: 700 !important;
+}
 body.pos-terminal-workspace #pos-sell-screen .cart-item-tools {
     display: flex !important;
     flex-wrap: wrap !important;
@@ -587,7 +615,8 @@ body.pos-terminal-workspace #pos-sell-screen .cart-discount-toggle i {
     font-size: 9px !important;
 }
 body.pos-terminal-workspace #pos-sell-screen .cart-discount-editor:not([hidden]),
-body.pos-terminal-workspace #pos-sell-screen .cart-tax-editor:not([hidden]) {
+body.pos-terminal-workspace #pos-sell-screen .cart-tax-editor:not([hidden]),
+body.pos-terminal-workspace #pos-sell-screen .cart-price-editor:not([hidden]) {
     display: flex !important;
     grid-column: 1 / -1 !important;
     flex-wrap: wrap !important;
@@ -612,7 +641,8 @@ body.pos-terminal-workspace #pos-sell-screen .cart-adjustment-target strong { co
 body.pos-terminal-workspace #pos-sell-screen .cart-adjustment-help { color: #64748b !important; }
 body.pos-terminal-workspace #pos-sell-screen .cart-discount-type,
 body.pos-terminal-workspace #pos-sell-screen .cart-discount-value,
-body.pos-terminal-workspace #pos-sell-screen .cart-tax-value {
+body.pos-terminal-workspace #pos-sell-screen .cart-tax-value,
+body.pos-terminal-workspace #pos-sell-screen .cart-price-value {
     width: auto !important;
     min-width: 0 !important;
     min-height: 30px !important;
@@ -626,6 +656,7 @@ body.pos-terminal-workspace #pos-sell-screen .cart-tax-value {
 body.pos-terminal-workspace #pos-sell-screen .cart-discount-type { flex: 0 0 60px !important; }
 body.pos-terminal-workspace #pos-sell-screen .cart-discount-value { flex: 1 1 auto !important; }
 body.pos-terminal-workspace #pos-sell-screen .cart-tax-value { flex: 1 1 auto !important; }
+body.pos-terminal-workspace #pos-sell-screen .cart-price-value { flex: 1 1 110px !important; }
 body.pos-terminal-workspace #pos-sell-screen .cart-tax-suffix { flex: 0 0 auto !important; color: #475569 !important; font-weight: 700 !important; }
 body.pos-terminal-workspace #pos-sell-screen .cart-discount-apply {
     flex: 0 0 auto !important;
@@ -648,6 +679,23 @@ body.pos-terminal-workspace #pos-sell-screen .cart-tax-apply {
     color: #fff !important;
     font-size: 11px !important;
     font-weight: 600 !important;
+}
+body.pos-terminal-workspace #pos-sell-screen .cart-price-apply,
+body.pos-terminal-workspace #pos-sell-screen .cart-price-cancel {
+    flex: 0 0 auto !important;
+    min-height: 30px !important;
+    padding: 4px 10px !important;
+    border: 0 !important;
+    border-radius: 4px !important;
+    background: #7041e8 !important;
+    color: #fff !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+}
+body.pos-terminal-workspace #pos-sell-screen .cart-price-cancel {
+    border: 1px solid #cbd5e1 !important;
+    background: #fff !important;
+    color: #475569 !important;
 }
 body.pos-terminal-workspace #pos-sell-screen .cart-adjustment-summary {
     font-weight: 700 !important;

@@ -7711,7 +7711,13 @@ $(document).ready(function() {
                                     <div class="cart-item-image">${cartThumbnail}</div>
                                     <div class="cart-item-copy">
                                     <div class="cart-item-name">${itemName}</div>
-                                        <small>Retail: ${fmt.format(item.price)}</small>
+                                        <div class="cart-price-row">
+                                            <small>Price: <strong>${fmt.format(item.price)}</strong></small>
+                                            @if($posCanEditPrice)
+                                                <button type="button" class="cart-price-toggle" data-index="${i}" aria-label="Change price for ${itemName}">Change price</button>
+                                            @endif
+                                        </div>
+                                        ${item.manualPrice ? '<small class="cart-price-adjusted">Changed for this sale</small>' : ''}
                                     ${item.discVal > 0 ? `<small class="cart-adjustment-summary is-discount">Discount applied: −${fmt.format(item.discVal)}</small>` : ''}
                                     ${item.taxVal > 0 ? `<small class="cart-adjustment-summary is-tax">Tax applied (${taxRate}%): +${fmt.format(item.taxVal)}</small>` : ''}
                                     </div>
@@ -7729,6 +7735,15 @@ $(document).ready(function() {
                                         <button type="button" class="btn-remove cart-remove-button" onclick="removeItem(${i})" aria-label="Remove ${$('<div>').text(item.name).html()} from cart"><i class="fas fa-trash-alt"></i></button>
                                     </div>
                                 </div>
+                                @if($posCanEditPrice)
+                                    <div class="cart-price-editor" hidden>
+                                        <label class="cart-adjustment-target" for="cart-price-value-${i}">New unit price for <strong>${itemName}</strong></label>
+                                        <input id="cart-price-value-${i}" class="cart-price-value" type="number" min="0.01" step="0.01" inputmode="decimal" value="${Math.max(0, Number(item.price) || 0).toFixed(2)}" aria-label="New unit price for ${itemName}">
+                                        <button type="button" class="cart-price-apply" data-index="${i}">Apply price</button>
+                                        <button type="button" class="cart-price-cancel">Cancel</button>
+                                        <small class="cart-adjustment-help">Applies to this cart item only; the product's saved price will not change.</small>
+                                    </div>
+                                @endif
                                 <div class="cart-discount-editor" hidden>
                                     <div class="cart-adjustment-target">Discount for <strong>${itemName}</strong></div>
                                     <select class="cart-discount-type" aria-label="Discount type"><option value="percent">%</option><option value="fixed">₦</option></select>
@@ -7860,12 +7875,59 @@ $(document).ready(function() {
         return false;
     };
 
+    window.editCartPrice = function(i) {
+        const item = cart[i];
+        const button = document.querySelector(`.cart-price-toggle[data-index="${i}"]`);
+        const line = button?.closest('.cart-line-card');
+        const editor = line?.querySelector('.cart-price-editor');
+        if (!item || !editor) return false;
+        line.querySelector('.cart-discount-editor')?.setAttribute('hidden', '');
+        line.querySelector('.cart-tax-editor')?.setAttribute('hidden', '');
+        editor.hidden = !editor.hidden;
+        if (!editor.hidden) {
+            const input = editor.querySelector('.cart-price-value');
+            input.value = Math.max(0, Number(item.price) || 0).toFixed(2);
+            input.focus();
+            input.select();
+        }
+        return false;
+    };
+
+    window.applyCartPrice = function(i, editor, event) {
+        event?.stopPropagation?.();
+        const item = cart[i];
+        const input = editor?.querySelector('.cart-price-value');
+        const price = Number(input?.value);
+        if (!item || !Number.isFinite(price) || price <= 0) {
+            showAlert({ icon: 'warning', title: 'Invalid price', text: 'Enter a price greater than zero.' });
+            input?.focus();
+            return false;
+        }
+        item.price = Math.round((price + Number.EPSILON) * 100) / 100;
+        item.manualPrice = true;
+        calculateCartLine(item);
+        (window.POS_VANILLA_RENDER_CART || renderCart)();
+        return false;
+    };
+
     $('#cart-body').on('click', '.cart-qty-step', function () {
         if (window.POS_VANILLA_BOUND) return;
         const index = parseInt(this.dataset.index || '-1', 10);
         const item = cart[index];
         if (!item) return;
         window.updateCartQty(index, (parseFloat(item.qty) || 1) + (parseInt(this.dataset.step || '0', 10) || 0));
+    });
+    $('#cart-body').on('click', '.cart-price-toggle', function () {
+        if (window.POS_VANILLA_BOUND) return;
+        window.editCartPrice(parseInt(this.dataset.index || '-1', 10));
+    });
+    $('#cart-body').on('click', '.cart-price-apply', function (event) {
+        if (window.POS_VANILLA_BOUND) return;
+        window.applyCartPrice(parseInt(this.dataset.index || '-1', 10), this.closest('.cart-price-editor'), event);
+    });
+    $('#cart-body').on('click', '.cart-price-cancel', function () {
+        if (window.POS_VANILLA_BOUND) return;
+        this.closest('.cart-price-editor').hidden = true;
     });
     $('#cart-body').on('click', '.cart-discount-toggle', function () {
         if (window.POS_VANILLA_BOUND) return;
@@ -7906,6 +7968,7 @@ $(document).ready(function() {
         item.unitLabel = String(option.symbol || option.name || item.unitType);
         item.unitMultiplier = factor;
         item.stockUnits = qty * factor;
+        item.manualPrice = false;
         const tierPrice = item.priceLevel === 'wholesale' ? option.wholesale_price : option.selling_price;
         item.price = tierPrice !== undefined && tierPrice !== null && tierPrice !== ''
             ? (parseFloat(tierPrice) || 0)
@@ -10403,7 +10466,13 @@ window.POS_ENABLE_FALLBACK = function () {
                                 <div class="cart-item-image">${cartThumbnail}</div>
                                 <div class="cart-item-copy">
                                     <div class="cart-item-name">${escapeHtml(item.name)}</div>
-                                    <small>Retail: ${fmt.format(item.price)}</small>
+                                    <div class="cart-price-row">
+                                        <small>Price: <strong>${fmt.format(item.price)}</strong></small>
+                                        @if($posCanEditPrice)
+                                            <button type="button" class="cart-price-toggle" data-index="${i}" aria-label="Change price for ${escapeHtml(item.name)}">Change price</button>
+                                        @endif
+                                    </div>
+                                    ${item.manualPrice ? '<small class="cart-price-adjusted">Changed for this sale</small>' : ''}
                                     ${item.discVal > 0 ? `<small class="cart-adjustment-summary is-discount">Discount applied: −${fmt.format(item.discVal)}</small>` : ''}
                                     ${invoiceShare > 0 ? `<small class="cart-adjustment-summary is-discount">Invoice discount share: −${fmt.format(invoiceShare)}</small>` : ''}
                                     ${lineTax > 0 ? `<small class="cart-adjustment-summary is-tax">Tax applied (${taxRate}%): +${fmt.format(lineTax)}</small>` : ''}
@@ -10422,6 +10491,15 @@ window.POS_ENABLE_FALLBACK = function () {
                                     <button type="button" class="btn-remove cart-remove-button" data-remove="${i}" aria-label="Remove ${escapeHtml(item.name)} from cart"><i class="fas fa-trash-alt"></i></button>
                                 </div>
                             </div>
+                            @if($posCanEditPrice)
+                                <div class="cart-price-editor" hidden>
+                                    <label class="cart-adjustment-target" for="cart-price-value-${i}">New unit price for <strong>${escapeHtml(item.name)}</strong></label>
+                                    <input id="cart-price-value-${i}" class="cart-price-value" type="number" min="0.01" step="0.01" inputmode="decimal" value="${Math.max(0, Number(item.price) || 0).toFixed(2)}" aria-label="New unit price for ${escapeHtml(item.name)}">
+                                    <button type="button" class="cart-price-apply" data-index="${i}">Apply price</button>
+                                    <button type="button" class="cart-price-cancel">Cancel</button>
+                                    <small class="cart-adjustment-help">Applies to this cart item only; the product's saved price will not change.</small>
+                                </div>
+                            @endif
                             <div class="cart-discount-editor" hidden>
                                 <div class="cart-adjustment-target">Discount for <strong>${escapeHtml(item.name)}</strong></div>
                                 <select class="cart-discount-type" aria-label="Discount type"><option value="percent">%</option><option value="fixed">₦</option></select>
@@ -10612,6 +10690,7 @@ window.POS_ENABLE_FALLBACK = function () {
                 item.unitType = String(option.name || option.symbol || target.value).toLowerCase();
                 item.unitLabel = String(option.symbol || option.name || item.unitType);
                 item.unitMultiplier = multiplier;
+                item.manualPrice = false;
                 const tierPrice = item.unitPriceLevel === 'wholesale' ? option.wholesale_price : option.selling_price;
                 item.price = tierPrice !== undefined && tierPrice !== null && tierPrice !== ''
                     ? (parseFloat(tierPrice) || 0)
@@ -10634,6 +10713,50 @@ window.POS_ENABLE_FALLBACK = function () {
             target.blur();
         });
         cartBody.addEventListener('click', function (e) {
+            const priceButton = e.target.closest('.cart-price-toggle');
+            if (priceButton) {
+                if (!requirePosPermission('editPrice', 'You do not have permission to change POS prices.')) return;
+                const index = parseInt(priceButton.dataset.index || '-1', 10);
+                const item = cart[index];
+                const line = priceButton.closest('.cart-line-card');
+                const editor = line?.querySelector('.cart-price-editor');
+                if (!item || !editor) return;
+                line.querySelector('.cart-discount-editor')?.setAttribute('hidden', '');
+                line.querySelector('.cart-tax-editor')?.setAttribute('hidden', '');
+                editor.hidden = !editor.hidden;
+                if (!editor.hidden) {
+                    const input = editor.querySelector('.cart-price-value');
+                    input.value = Math.max(0, Number(item.price) || 0).toFixed(2);
+                    input.focus();
+                    input.select();
+                }
+                return;
+            }
+            const applyPriceButton = e.target.closest('.cart-price-apply');
+            if (applyPriceButton) {
+                if (!requirePosPermission('editPrice', 'You do not have permission to change POS prices.')) return;
+                const index = parseInt(applyPriceButton.dataset.index || '-1', 10);
+                const item = cart[index];
+                const editor = applyPriceButton.closest('.cart-price-editor');
+                const input = editor?.querySelector('.cart-price-value');
+                const price = Number(input?.value);
+                if (!item || !Number.isFinite(price) || price <= 0) {
+                    alertFallback('Enter a price greater than zero.');
+                    input?.focus();
+                    return;
+                }
+                item.price = Math.round((price + Number.EPSILON) * 100) / 100;
+                item.manualPrice = true;
+                calculateCartItem(item);
+                renderCart();
+                return;
+            }
+            const cancelPriceButton = e.target.closest('.cart-price-cancel');
+            if (cancelPriceButton) {
+                const editor = cancelPriceButton.closest('.cart-price-editor');
+                if (editor) editor.hidden = true;
+                return;
+            }
             const discountButton = e.target.closest('.cart-discount-toggle');
             if (discountButton) {
                 const index = parseInt(discountButton.dataset.index || '-1', 10);
