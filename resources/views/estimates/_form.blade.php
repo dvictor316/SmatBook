@@ -27,8 +27,11 @@
     .estimate-items-table td.product-cell { min-width: 210px; }
     .estimate-items-table td:nth-child(2) { min-width: 145px; }
     .estimate-items-table th:nth-child(3),
-    .estimate-items-table td:nth-child(3) { min-width: 140px; width: 140px; }
-    .estimate-items-table .estimate-qty { min-width: 120px; width: 100%; }
+    .estimate-items-table td:nth-child(3) { min-width: 92px; width: 92px; }
+    .estimate-items-table th:nth-child(4),
+    .estimate-items-table td:nth-child(4) { min-width: 132px; width: 132px; }
+    .estimate-items-table .estimate-qty,
+    .estimate-items-table .estimate-rate { min-width: 0; width: 100%; }
     .estimate-items-table td.amount-cell { min-width: 110px; }
     .estimate-totals { padding: 16px; background: #f8fafc; border: 1px solid #e5edf7; border-radius: 10px; }
     .estimate-total-item { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; background: #fff; border: 1px solid #e5edf7; border-radius: 8px; }
