@@ -4,6 +4,8 @@
 
 @section('content')
 
+<link rel="stylesheet" href="{{ asset('assets/css/enterprise-business-overview.css') }}?v={{ filemtime(public_path('assets/css/enterprise-business-overview.css')) }}">
+
 <style> 
     :root { 
         --deep-sapphire: #061a44; 
@@ -172,61 +174,22 @@
         border-bottom: 1px solid #eef4fb;
     }
     .activity-row:last-child { border-bottom: none; }
-    .insight-grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 12px;
-        margin-top: 16px;
-    }
-    .insight-card {
-        border: 1px solid #e6eef9;
-        border-radius: 16px;
-        background: rgba(255, 255, 255, 0.92);
-        padding: 14px;
-    }
-    .insight-card .label {
-        font-size: 10px;
-        color: #64748b;
-        text-transform: uppercase;
-        font-weight: 800;
-        letter-spacing: 0.08em;
-        margin-bottom: 5px;
-    }
-    .insight-card .value {
-        font-size: 0.9rem;
-        font-weight: 800;
-        color: #0f172a;
-        line-height: 1.1;
-    }
-    .insight-card .note {
-        margin-top: 6px;
-        font-size: 0.77rem;
-        color: #64748b;
-    }
-
     .enterprise-card,
-    .mini-metric,
-    .insight-card {
+    .mini-metric {
         color: #0f172a !important;
     }
 
     .enterprise-card .text-white,
-    .mini-metric .text-white,
-    .insight-card .text-white {
+    .mini-metric .text-white {
         color: #0f172a !important;
     }
 
     .enterprise-card .text-muted,
-    .mini-metric .text-muted,
-    .insight-card .text-muted {
+    .mini-metric .text-muted {
         color: #64748b !important;
     }
 
     @media (max-width: 991.98px) {
-        .insight-grid {
-            grid-template-columns: 1fr;
-        }
-
         .enterprise-header {
             flex-direction: column;
             align-items: stretch;
@@ -432,17 +395,24 @@
     @include('SuperAdmin.partials._subscription_status_banner')
 
     @php
-        $salesRows = collect($monthlySalesData ?? []);
-        $expenseRows = collect($monthlyExpenseData ?? []);
-        $profitRows = collect($monthlyProfitData ?? []);
-        $salesTotals = $salesRows->pluck('total_sales')->map(fn ($value) => (float) $value);
-        $expenseTotals = $expenseRows->pluck('total_expenses')->map(fn ($value) => (float) $value);
-        $profitTotals = $profitRows->pluck('total_profit')->map(fn ($value) => (float) $value);
-        $bestMonthIndex = $salesTotals->count() ? $salesTotals->search($salesTotals->max()) : null;
-        $bestMonthLabel = ($bestMonthIndex !== false && $bestMonthIndex !== null) ? ($salesRows[$bestMonthIndex]->month ?? 'N/A') : 'N/A';
-        $salesRunRate = $salesTotals->count() ? ($salesTotals->sum() / max($salesTotals->count(), 1)) : 0;
-        $expenseRunRate = $expenseTotals->count() ? ($expenseTotals->sum() / max($expenseTotals->count(), 1)) : 0;
-        $profitRunRate = $profitTotals->count() ? ($profitTotals->sum() / max($profitTotals->count(), 1)) : 0;
+        $reportingToday = \App\Support\ReportingPeriod::today();
+        $salesByMonth = collect($monthlySalesData ?? [])->keyBy('month_num');
+        $expensesByMonth = collect($monthlyExpenseData ?? [])->keyBy('month_num');
+        $trend = collect(range(1, $reportingToday->month))->map(fn ($month) => [
+            'label' => $reportingToday->startOfYear()->addMonths($month - 1)->format('M'),
+            'sales' => (float) ($salesByMonth->get($month)->total_sales ?? 0),
+            'expenses' => (float) ($expensesByMonth->get($month)->total_expenses ?? 0),
+        ]);
+        $salesPeak = $trend->sortByDesc('sales')->first();
+        $bestMonthLabel = $salesPeak['sales'] > 0 ? $salesPeak['label'] : '—';
+        $hasTrend = $salesByMonth->isNotEmpty() || $expensesByMonth->isNotEmpty();
+        $invoiceStatuses = [
+            ['label' => 'Paid', 'key' => 'paid', 'count' => (int) ($metrics['paidInvoices'] ?? 0)],
+            ['label' => 'Partially paid', 'key' => 'partial', 'count' => (int) ($metrics['partialInvoices'] ?? 0)],
+            ['label' => 'Unpaid', 'key' => 'unpaid', 'count' => (int) ($metrics['unpaidInvoices'] ?? 0)],
+        ];
+        $invoiceTotal = array_sum(array_column($invoiceStatuses, 'count'));
+        $paidShare = $invoiceTotal > 0 ? round($invoiceStatuses[0]['count'] / $invoiceTotal * 100) : 0;
         $branchScope = $activeBranch['scope'] ?? 'branch';
         $branchLabel = $dashboardBranchLabel ?? ($branchScope === 'all' ? 'All Branches' : ($activeBranch['name'] ?? 'Workspace Default'));
         $dashboardBaseUrl = Route::has('workspace.business.dashboard') ? route('workspace.business.dashboard') : url()->current();
@@ -480,59 +450,75 @@
             <img src="{{ asset('assets/img/logos.png') }}" class="enterprise-dashboard-logo" alt="Smat Logo"> 
         </div> 
     </div>
-    @include('SuperAdmin.partials._sales_reporting_period')
+    <details class="enterprise-period-panel" @if($reportingPeriod->key === 'custom') open @endif>
+        <summary>
+            <strong>Reporting period</strong>
+            <span class="text-muted">{{ $reportingPeriod->label() }} · {{ $reportingPeriod->dates() }}</span>
+        </summary>
+        @include('SuperAdmin.partials._sales_reporting_period')
+    </details>
 
-    <div class="mb-5">
-        @include('SuperAdmin.partials._metrics_all')
-    </div>
+    <div class="enterprise-overview">
+        <section class="enterprise-kpis" aria-label="Financial summary">
+            <article class="enterprise-revenue-card">
+                <div class="enterprise-revenue-copy">
+                    <h4 class="enterprise-kpi-label">Sales Revenue · {{ $reportingPeriod->label() }}</h4>
+                    <p class="enterprise-kpi-value">₦{{ \App\Support\CompactNumber::format($metrics['totalSales'] ?? 0, 2) }}</p>
+                    <p class="enterprise-kpi-period">{{ $branchLabel }}</p>
+                </div>
+                <div class="enterprise-paid-ring" style="--paid-share: {{ $paidShare }}%;">
+                    <strong>{{ $invoiceTotal ? $paidShare.'%' : '—' }}</strong>
+                    <small>Invoices paid</small>
+                </div>
+            </article>
+            @foreach([
+                ['label' => 'Net Profit · '.$reportingPeriod->label(), 'key' => 'netProfit', 'icon' => 'fa-chart-line', 'tone' => 'profit'],
+                ['label' => 'Expenses · '.$reportingPeriod->label(), 'key' => 'totalExpenses', 'icon' => 'fa-receipt', 'tone' => 'expenses'],
+                ['label' => 'Inventory Value', 'key' => 'inventoryValue', 'icon' => 'fa-warehouse', 'tone' => 'stock'],
+            ] as $kpi)
+                <article class="enterprise-kpi">
+                    <span class="enterprise-kpi-icon is-{{ $kpi['tone'] }}" aria-hidden="true"><i class="fas {{ $kpi['icon'] }}"></i></span>
+                    <h4 class="enterprise-kpi-label">{{ $kpi['label'] }}</h4>
+                    <p class="enterprise-kpi-value">₦{{ \App\Support\CompactNumber::format($metrics[$kpi['key']] ?? 0, 2) }}</p>
+                </article>
+            @endforeach
+        </section>
 
-    <div class="row g-4 mb-4">
-        <div class="col-xl-8">
-            <div class="card enterprise-card p-4">
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">
-                        <i class="fas fa-chart-line me-2 opacity-50 text-primary"></i> Monthly Performance Trend
-                    </h5>
-                    <div class="badge bg-soft-primary text-primary">Live Data Feed</div>
-                </div>
-                <div style="min-height: 400px;">
-                    @include('SuperAdmin.partials._monthly_sales_chart')
-                </div>
-                <div class="insight-grid">
-                    <div class="insight-card">
-                        <div class="label">Best Month</div>
-                        <div class="value">{{ $bestMonthLabel }}</div>
-                        <div class="note">Highest revenue month in the current trend window.</div>
+        <section class="enterprise-analytics" aria-label="Sales and invoice analytics">
+            <article class="enterprise-analytics-panel">
+                <h4>Monthly Performance Trend</h4>
+                <p class="enterprise-analytics-subtitle">Sales and expenses · {{ $reportingToday->year }} year to date</p>
+                @if($hasTrend)
+                    <div class="enterprise-trend-chart">
+                        <canvas id="enterpriseMonthlyTrend" role="img" aria-label="Monthly sales and expenses for {{ $reportingToday->year }}"></canvas>
                     </div>
-                    <div class="insight-card">
-                        <div class="label">Revenue Run Rate</div>
-                        <div class="value">₦{{ \App\Support\CompactNumber::format($salesRunRate, 2) }}</div>
-                        <div class="note">Average monthly revenue represented on the chart.</div>
-                    </div>
-                    <div class="insight-card">
-                        <div class="label">Profit Run Rate</div>
-                        <div class="value">₦{{ \App\Support\CompactNumber::format($profitRunRate, 2) }}</div>
-                        <div class="note">Average monthly profit after expenses.</div>
-                    </div>
-                </div>
-            </div>
-        </div>
+                    <dl class="enterprise-trend-summary">
+                        <div><dt>Best revenue month</dt><dd>{{ $bestMonthLabel }}</dd></div>
+                        <div><dt>Average monthly sales</dt><dd>₦{{ \App\Support\CompactNumber::format($trend->avg('sales'), 2) }}</dd></div>
+                        <div><dt>Average monthly expenses</dt><dd>₦{{ \App\Support\CompactNumber::format($trend->avg('expenses'), 2) }}</dd></div>
+                    </dl>
+                @else
+                    <p class="enterprise-empty mt-3">No sales or expenses have been recorded this year.</p>
+                @endif
+            </article>
 
-        <div class="col-xl-4">
-            <div class="card enterprise-card p-4">
-                <h5 class="fw-bold mb-4" style="color: var(--deep-sapphire);">
-                    <i class="fas fa-globe-africa me-2 opacity-50 text-success"></i> Global Market HeatMap
-                </h5>
-                <div class="text-center py-2">
-                    @include('SuperAdmin.partials._heatmap')
-                </div>
-                <div class="mt-4 p-3 rounded-3 bg-light">
-                    <p class="small text-muted mb-0">
-                        <i class="fas fa-info-circle me-1"></i> Regional clusters are calculated based on IP-resolved node requests.
-                    </p>
-                </div>
-            </div>
-        </div>
+            <article class="enterprise-analytics-panel">
+                <h4>Invoice Status</h4>
+                <p class="enterprise-analytics-subtitle">{{ number_format($invoiceTotal) }} {{ \Illuminate\Support\Str::plural('invoice', $invoiceTotal) }} · {{ $reportingPeriod->label() }}</p>
+                @if($invoiceTotal)
+                    <dl class="enterprise-invoice-breakdown">
+                        @foreach($invoiceStatuses as $status)
+                            <div class="is-{{ $status['key'] }}">
+                                <dt><span>{{ $status['label'] }}</span><span>{{ number_format($status['count']) }}</span></dt>
+                                <dd aria-hidden="true"><span style="--invoice-share: {{ $status['count'] / $invoiceTotal * 100 }}%;"></span></dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                @else
+                    <p class="enterprise-empty mt-3">No invoices in this reporting period.</p>
+                @endif
+            </article>
+        </section>
     </div>
 
     <div class="row g-4 mb-4">
@@ -578,11 +564,19 @@
         </div>
         <div class="col-xl-4">
             <div class="card enterprise-card p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Invoice Status</h5>
-                    <span class="text-muted small">{{ number_format($metrics['totalInvoices'] ?? 0) }} total</span>
+                <h5 class="fw-bold mb-3" style="color: var(--deep-sapphire);">Geographic Distribution</h5>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Country</th><th class="text-end">Records</th></tr></thead>
+                        <tbody>
+                            @forelse($countryHeatMap as $country => $count)
+                                <tr><td>{{ $country }}</td><td class="text-end">{{ number_format($count) }}</td></tr>
+                            @empty
+                                <tr><td colspan="2" class="text-center text-muted py-3">No countries on file.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
                 </div>
-                <div style="height: 300px;"><canvas id="enterpriseInvoiceStatusChart" aria-label="Invoice status doughnut chart"></canvas></div>
             </div>
         </div>
         <div class="col-xl-4">
@@ -738,63 +732,112 @@
 </script>
 <script src="{{ asset('assets/plugins/chartjs/chart.min.js') }}"></script>
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const topProducts = @json($topProducts ?? []);
-        const canvas = document.getElementById('enterpriseTopProductsChart');
-        if (canvas) {
-            const enterpriseBarGradient = canvas.getContext('2d').createLinearGradient(0, 0, 0, 300);
-            enterpriseBarGradient.addColorStop(0, '#f8d66d');
-            enterpriseBarGradient.addColorStop(0.5, '#d7a928');
-            enterpriseBarGradient.addColorStop(1, '#8b5e18');
+    (() => {
+        function renderEnterpriseCharts() {
+            if (!window.Chart) return;
 
-            new Chart(canvas.getContext('2d'), {
-                type: 'bar',
-                data: {
-                    labels: topProducts.map(p => p.name),
-                    datasets: [{
-                        label: 'Qty Sold',
-                        data: topProducts.map(p => Number(p.total_qty || 0)),
-                        backgroundColor: enterpriseBarGradient,
-                        borderRadius: 8
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            grid: { color: 'rgba(148, 163, 184, 0.18)' }
+            const trendCanvas = document.getElementById('enterpriseMonthlyTrend');
+            const productsCanvas = document.getElementById('enterpriseTopProductsChart');
+            const charts = [];
+
+            if (trendCanvas && !Chart.getChart(trendCanvas)) {
+                const trend = @json($trend->values());
+                const currency = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+                const compactCurrency = new Intl.NumberFormat('en-NG', {
+                    style: 'currency', currency: 'NGN', notation: 'compact', maximumFractionDigits: 1,
+                });
+
+                charts.push(new Chart(trendCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: trend.map(month => month.label),
+                        datasets: [
+                            {
+                                label: 'Sales',
+                                data: trend.map(month => month.sales),
+                                borderColor: '#15488a',
+                                backgroundColor: 'rgba(21, 72, 138, .08)',
+                                fill: true,
+                            },
+                            {
+                                label: 'Expenses',
+                                data: trend.map(month => month.expenses),
+                                borderColor: '#a87918',
+                                backgroundColor: '#a87918',
+                            },
+                        ],
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        elements: {
+                            line: { tension: .3, borderWidth: 2.5 },
+                            point: { radius: 2, hoverRadius: 5, borderWidth: 2 },
                         },
-                        x: { grid: { display: false } }
+                        plugins: {
+                            legend: { align: 'end', labels: { usePointStyle: true, boxWidth: 8, color: '#536782' } },
+                            tooltip: {
+                                callbacks: { label: item => item.dataset.label + ': ' + currency.format(item.parsed.y) },
+                            },
+                        },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { color: '#536782', maxTicksLimit: 8 } },
+                            y: {
+                                beginAtZero: true,
+                                grid: { color: '#edf1f6' },
+                                ticks: { color: '#536782', maxTicksLimit: 5, callback: value => compactCurrency.format(value) },
+                            },
+                        },
+                    },
+                }));
+            }
+
+            const topProducts = @json($topProducts ?? []);
+            if (productsCanvas && !Chart.getChart(productsCanvas)) {
+                const enterpriseBarGradient = productsCanvas.getContext('2d').createLinearGradient(0, 0, 0, 300);
+                enterpriseBarGradient.addColorStop(0, '#f8d66d');
+                enterpriseBarGradient.addColorStop(0.5, '#d7a928');
+                enterpriseBarGradient.addColorStop(1, '#8b5e18');
+
+                charts.push(new Chart(productsCanvas, {
+                    type: 'bar',
+                    data: {
+                        labels: topProducts.map(p => p.name),
+                        datasets: [{
+                            label: 'Qty Sold',
+                            data: topProducts.map(p => Number(p.total_qty || 0)),
+                            backgroundColor: enterpriseBarGradient,
+                            borderRadius: 8
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                grid: { color: 'rgba(148, 163, 184, 0.18)' }
+                            },
+                            x: { grid: { display: false } }
+                        }
                     }
-                }
-            });
+                }));
+            }
+
+            if (charts.length) {
+                document.addEventListener('livewire:navigating', () => charts.forEach(chart => chart.destroy()), { once: true });
+            }
         }
 
-        const invoiceCanvas = document.getElementById('enterpriseInvoiceStatusChart');
-        if (invoiceCanvas) {
-            new Chart(invoiceCanvas.getContext('2d'), {
-                type: 'doughnut',
-                data: {
-                    labels: ['Paid', 'Partially paid', 'Unpaid'],
-                    datasets: [{
-                        data: [Number(@json($metrics['paidInvoices'] ?? 0)), Number(@json($metrics['partialInvoices'] ?? 0)), Number(@json($metrics['unpaidInvoices'] ?? 0))],
-                        backgroundColor: ['#14946c', '#e9ad25', '#d84b58'],
-                        borderColor: '#ffffff',
-                        borderWidth: 3
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    cutout: '68%',
-                    plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 14, boxWidth: 8 } } }
-                }
-            });
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', renderEnterpriseCharts, { once: true });
+        } else {
+            renderEnterpriseCharts();
         }
-    });
+        document.addEventListener('livewire:navigated', renderEnterpriseCharts, { once: true });
+    })();
 </script>
 
 @endsection

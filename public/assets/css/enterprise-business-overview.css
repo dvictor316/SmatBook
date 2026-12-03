@@ -1,0 +1,308 @@
+.enterprise-overview {
+    --overview-ink: var(--deep-sapphire);
+    --overview-muted: #536782;
+    --overview-line: #dce5f0;
+    --overview-blue: #15488a;
+    --overview-gold: var(--smat-gold);
+    container-type: inline-size;
+    display: grid;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.enterprise-period-panel {
+    margin-bottom: 16px;
+}
+
+.enterprise-period-panel > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 10px 14px;
+    border: 1px solid #dce5f0;
+    border-radius: 12px;
+    color: var(--deep-sapphire);
+    background: #fff;
+    cursor: pointer;
+    list-style: none;
+}
+
+.enterprise-period-panel > summary::-webkit-details-marker {
+    display: none;
+}
+
+.enterprise-period-panel > summary::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    margin-inline-start: auto;
+    align-self: center;
+    border-inline-end: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(45deg);
+}
+
+.enterprise-period-panel[open] > summary::after {
+    transform: rotate(225deg);
+}
+
+.enterprise-period-panel > .spb-sales-period {
+    margin: 8px 0 0 !important;
+}
+
+.enterprise-kpis,
+.enterprise-analytics {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+
+.enterprise-kpis {
+    grid-template-columns: minmax(0, 1.95fr) repeat(3, minmax(0, 1fr));
+}
+
+.enterprise-analytics {
+    grid-template-columns: minmax(0, 2.05fr) minmax(0, 1fr);
+}
+
+.enterprise-revenue-card,
+.enterprise-kpi,
+.enterprise-analytics-panel {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid var(--overview-line);
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 4px 18px rgba(6, 26, 68, .055);
+    color: var(--overview-ink);
+    break-inside: avoid;
+}
+
+.enterprise-revenue-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    border-color: #184578;
+    background: linear-gradient(125deg, var(--deep-sapphire), #164278);
+    color: #fff;
+}
+
+.enterprise-revenue-copy {
+    min-width: 0;
+}
+
+.enterprise-overview :is(h4, .enterprise-kpi-label, .enterprise-kpi-value, .enterprise-kpi-period) {
+    margin: 0;
+}
+
+.enterprise-kpi-label {
+    font-size: .8rem;
+    font-weight: 700;
+}
+
+.enterprise-revenue-card .enterprise-kpi-label {
+    color: #dbe9fb !important;
+}
+
+.enterprise-kpi-value {
+    font-size: clamp(1.02rem, 1.9cqi, 1.55rem);
+    font-weight: 800;
+    line-height: 1.16;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.enterprise-revenue-card .enterprise-kpi-value {
+    margin: 6px 0;
+    color: #fff;
+    font-size: clamp(1.3rem, 2.6cqi, 2.15rem);
+}
+
+.enterprise-kpi-period {
+    color: var(--overview-muted);
+    font-size: .74rem;
+}
+
+.enterprise-revenue-card .enterprise-kpi-period {
+    color: #dbe9fb;
+}
+
+.enterprise-paid-ring {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    flex: 0 0 76px;
+    width: 76px;
+    aspect-ratio: 1;
+    place-content: center;
+    border-radius: 50%;
+    background: conic-gradient(var(--overview-gold) var(--paid-share), rgba(255, 255, 255, .22) 0);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+
+.enterprise-paid-ring::before {
+    position: absolute;
+    inset: 5px;
+    z-index: -1;
+    border-radius: inherit;
+    background: #143a6d;
+    content: "";
+}
+
+.enterprise-paid-ring strong {
+    font-size: .95rem;
+}
+
+.enterprise-paid-ring small {
+    color: #e4efff;
+    font-size: .64rem;
+}
+
+.enterprise-kpi {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.enterprise-kpi-icon {
+    display: grid;
+    width: 29px;
+    height: 29px;
+    margin-bottom: 2px;
+    place-items: center;
+    border-radius: 8px;
+    background: #edf4fc;
+    color: var(--overview-blue);
+    font-size: .76rem;
+}
+
+.enterprise-kpi-icon.is-expenses {
+    background: #fbf4df;
+    color: #805800;
+}
+
+.enterprise-kpi-icon.is-profit {
+    background: #e8f5ee;
+    color: #176b50;
+}
+
+.enterprise-analytics-panel h4 {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--overview-ink);
+}
+
+.enterprise-analytics-panel .enterprise-analytics-subtitle,
+.enterprise-empty {
+    margin: 4px 0 0;
+    color: var(--overview-muted);
+    font-size: .78rem;
+}
+
+.enterprise-trend-chart {
+    position: relative;
+    height: clamp(210px, 25cqi, 290px);
+    margin-top: 12px;
+}
+
+.enterprise-trend-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding-top: 12px;
+    margin: 12px 0 0;
+    border-top: 1px solid var(--overview-line);
+}
+
+.enterprise-trend-summary dt {
+    color: var(--overview-muted);
+    font-size: .74rem;
+    font-weight: 600;
+}
+
+.enterprise-trend-summary dd {
+    margin: 3px 0 0;
+    color: var(--overview-ink);
+    font-size: .88rem;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.enterprise-invoice-breakdown {
+    display: grid;
+    gap: 17px;
+    margin: 22px 0 0;
+}
+
+.enterprise-invoice-breakdown dt {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+    font-size: .8rem;
+    font-weight: 650;
+}
+
+.enterprise-invoice-breakdown dd {
+    height: 8px;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #edf2f8;
+}
+
+.enterprise-invoice-breakdown dd span {
+    display: block;
+    width: var(--invoice-share);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--overview-blue);
+}
+
+.enterprise-invoice-breakdown .is-partial dd span { background: var(--overview-gold); }
+.enterprise-invoice-breakdown .is-unpaid dd span { background: #647895; }
+
+@container (max-width: 850px) {
+    .enterprise-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .enterprise-revenue-card { grid-column: 1 / -1; }
+}
+
+@container (max-width: 680px) {
+    .enterprise-analytics { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 460px) {
+    .enterprise-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .enterprise-kpi:last-child { grid-column: 1 / -1; }
+    .enterprise-revenue-card,
+    .enterprise-kpi,
+    .enterprise-analytics-panel { padding: 14px; }
+    .enterprise-trend-summary { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+}
+
+@media print {
+    .enterprise-revenue-card {
+        border-color: var(--overview-line);
+        background: #fff;
+        color: var(--overview-ink);
+    }
+
+    .enterprise-revenue-card :is(.enterprise-kpi-label, .enterprise-kpi-value, .enterprise-kpi-period) {
+        color: var(--overview-ink) !important;
+    }
+
+    .enterprise-paid-ring,
+    .enterprise-invoice-breakdown dd {
+        print-color-adjust: exact;
+    }
+
+    .enterprise-paid-ring strong {
+        color: #fff;
+    }
+}
