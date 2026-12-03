@@ -52,6 +52,7 @@
                         <li><a href="{{ route('sales.showPos') }}">POS Terminal</a></li>
                         <li><a href="{{ route('pos.sales') }}">POS Sales</a></li>
                         @include('layout.partials.sidebars.pos-credit-approvals-link')
+                        @include('layout.partials.sidebars.deleted-invoices-link')
                         <li><a href="{{ route('quotations') }}">Quotations</a></li>
                         <li><a href="{{ route('estimates.index') }}">Sales Orders</a></li>
                         <li><a href="{{ route('invoices.index') }}">Invoices</a></li>

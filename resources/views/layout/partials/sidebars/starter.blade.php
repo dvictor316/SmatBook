@@ -23,6 +23,7 @@
     </li>
 
     @include('layout.partials.sidebars.pos-credit-approvals-link')
+    @include('layout.partials.sidebars.deleted-invoices-link')
 
     <li class="{{ Request::routeIs('product-list') ? 'active' : '' }}">
         <a href="{{ route('product-list') }}">

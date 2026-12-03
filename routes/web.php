@@ -1116,6 +1116,11 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         Route::get('/invoice/{id}', 'showInvoice')->name('invoice.show');
         Route::get('/invoice/{id}/print', 'printInvoice')->name('invoice.print');
         Route::get('/invoice/{id}/receipt.pdf', 'receiptPdf')->name('invoice.receipt-pdf');
+        Route::controller(\App\Http\Controllers\DeletedInvoiceController::class)->prefix('deleted-invoices')->name('deleted-invoices.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+            Route::post('/{id}/restore', 'restore')->whereNumber('id')->name('restore');
+        });
         Route::get('/{id}/pdf', 'downloadPDF')->name('pdf');
         Route::get('/{sale}/edit', 'edit')->middleware('permission:sales.sales.edit')->name('edit');
         Route::put('/{sale}', 'update')->middleware('permission:sales.invoices.edit')->name('update');

@@ -664,6 +664,7 @@
                         <li><a href="{{ route('sales.showPos') }}">Sales Terminal</a></li>
                         <li><a href="{{ route('pos.sales') }}">POS Sales</a></li>
                         @include('layout.partials.sidebars.pos-credit-approvals-link')
+                        @include('layout.partials.sidebars.deleted-invoices-link')
                         <li><a href="{{ route('pos.reports') }}">Items Sold</a></li>
                     </ul>
                 </li>
@@ -1392,6 +1393,7 @@
                         <li><a href="{{ route('sales.showPos') }}">Sales Terminal</a></li>
                         <li><a href="{{ route('pos.sales') }}">POS Sales</a></li>
                         @include('layout.partials.sidebars.pos-credit-approvals-link')
+                        @include('layout.partials.sidebars.deleted-invoices-link')
                         <li><a href="{{ route('pos.reports') }}">Items Sold</a></li>
                     </ul>
                 </li>

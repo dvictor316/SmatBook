@@ -16,6 +16,8 @@ class Sale extends Model
 {
     use Multitenantable, HasFactory, SoftDeletes;
 
+    protected $hidden = ['deletion_snapshot'];
+
     /**
      * Mass assignable attributes.
      */
@@ -47,6 +49,7 @@ class Sale extends Model
         'amount_paid'     => 'decimal:2',
         'balance'         => 'decimal:2',
         'payment_details' => 'array',
+        'deletion_snapshot' => 'array',
     ];
 
     /**

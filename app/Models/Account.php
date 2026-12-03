@@ -218,9 +218,12 @@ class Account extends Model
     /**
      * Calculate current balance
      */
-    public function calculateBalance($upToDate = null)
+    public function calculateBalance($upToDate = null, bool $allBranches = false)
     {
         $query = $this->transactions();
+        if ($allBranches) {
+            $query->withoutGlobalScope('tenant');
+        }
         
         if ($upToDate) {
             $query->where('transaction_date', '<=', $upToDate);
@@ -234,6 +237,7 @@ class Account extends Model
         // movement alone so the opening amount is not counted twice.
         $openingBalance = (float) ($this->opening_balance ?? 0);
         if ($this->transactions()
+            ->when($allBranches, fn ($openingQuery) => $openingQuery->withoutGlobalScope('tenant'))
             ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)
             ->where('related_type', self::class)
             ->where('related_id', $this->id)

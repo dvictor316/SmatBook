@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\Payment;
 use App\Models\User;
 use App\Notifications\CustomerCreditLimitExceededNotification;
+use App\Services\DeletedInvoiceService;
 use App\Services\JournalService;
 use App\Support\BranchInventoryService;
 use App\Support\GeoCurrency;
@@ -1650,11 +1651,15 @@ class InvoiceController extends Controller
         return back()->with('success', 'Invoice status updated successfully.');
     }
 
-    public function destroy($id)
+    public function destroy($id, DeletedInvoiceService $deletedInvoices)
     {
         $sale = $this->applyTenantScope(Sale::query(), 'sales')->findOrFail($id);
-        $this->journalService->removeInvoiceJournals($sale);
-        $sale->delete();
-        return redirect()->route('invoices.index')->with('success', 'Invoice Deleted');
+        $sale = $deletedInvoices->delete($sale, pos: false);
+
+        $message = $sale->deletion_snapshot['stock'] === null
+            ? 'Invoice moved to Deleted Invoices. The original stock movements need review.'
+            : 'Invoice moved to Deleted Invoices.';
+
+        return redirect()->route('invoices.index')->with('success', $message);
     }
 }

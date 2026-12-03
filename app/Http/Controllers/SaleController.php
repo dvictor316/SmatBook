@@ -15,7 +15,7 @@ use App\Models\Quotation;
 use App\Models\Account;
 use App\Models\Bank;
 use App\Models\Setting;
-use App\Models\Transaction;
+use App\Services\DeletedInvoiceService;
 use App\Models\User;
 use App\Traits\HasUniqueReceiptNumber;
 use App\Events\NewSaleRegistered; // The Pusher event we created
@@ -1401,83 +1401,21 @@ public function customerDetails($id = null)
         return view('Sales.show', compact('sale', 'activeBranch', 'bankAccounts'));
     }
 
-    public function destroy($id)
+    public function destroy($id, DeletedInvoiceService $deletedInvoices)
     {
-        $sale = $this->findScopedSale($id, ['items.product', 'payments']);
+        $sale = $this->findScopedSale($id);
         if (!$sale) {
             return redirect()->route('pos.sales')->with('error', 'Sale record not found.');
         }
 
-        DB::beginTransaction();
+        $sale = $deletedInvoices->delete($sale, pos: true);
+        $this->clearDashboardMetricsCache($sale->branch_id);
 
-        try {
-            $activeBranch = $this->getActiveBranchContext();
+        $message = $sale->deletion_snapshot['stock'] === null
+            ? 'Sale moved to Deleted Invoices. The original stock movements need review.'
+            : 'Sale moved to Deleted Invoices and its verified stock was returned.';
 
-            foreach ($sale->items as $item) {
-                $product = Product::query()->lockForUpdate()->find($item->product_id);
-                if (!$product) {
-                    continue;
-                }
-
-                $quantity = $this->resolveStockUnitsForSale(
-                    $product,
-                    [
-                        'unitType' => $item->unit_type ?? 'unit',
-                        'stockUnits' => $item->stock_units ?? null,
-                    ],
-                    (float) ($item->qty ?? $item->quantity ?? 0)
-                );
-
-                if ($quantity <= 0) {
-                    continue;
-                }
-
-                Product::setInventoryContext('Sale Deletion');
-                $product->increment('stock', $quantity);
-                if (app(SchemaColumnCache::class)->hasColumn('products', 'stock_quantity')) {
-                    $product->increment('stock_quantity', $quantity);
-                }
-
-                $this->branchInventory->adjustBranchStock(
-                    $product,
-                    $quantity,
-                    [
-                        'id' => $sale->branch_id ?? $activeBranch['id'],
-                        'name' => $sale->branch_name ?? $activeBranch['name'],
-                    ],
-                    (int) ($product->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id ?? 0)
-                );
-            }
-
-            if (method_exists($sale, 'payments')) {
-                $paymentIds = $sale->payments->pluck('id')->filter()->all();
-                if (!empty($paymentIds)) {
-                    Transaction::query()
-                        ->whereIn('related_id', $paymentIds)
-                        ->where('related_type', Payment::class)
-                        ->forceDelete();
-                    Payment::query()->whereIn('id', $paymentIds)->delete();
-                }
-            }
-
-            Transaction::query()
-                ->where('related_id', $sale->id)
-                ->where('related_type', Sale::class)
-                ->forceDelete();
-
-            $sale->items()->delete();
-            $sale->forceDelete();
-
-            DB::commit();
-
-            $this->clearDashboardMetricsCache($sale->branch_id ?? null);
-
-            return redirect()->route('pos.sales')->with('success', 'POS sale deleted successfully.');
-        } catch (\Throwable $e) {
-            DB::rollBack();
-
-            return back()->with('error', 'Failed to delete POS sale: ' . $e->getMessage());
-        }
+        return redirect()->route('pos.sales')->with('success', $message);
     }
 
 public function listPosSuspendedSales(Request $request)

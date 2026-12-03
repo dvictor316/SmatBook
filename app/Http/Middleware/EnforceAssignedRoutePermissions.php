@@ -73,6 +73,7 @@ class EnforceAssignedRoutePermissions
             $name === 'customers.export' => ['customers.customers.view_all', 'customers.customers.view_own', 'customers.customers.view'],
             $name === 'reports.payment-summary' => ['payment_summary.payment_summary.view'],
             $name === 'pos.price-edit-setting' => ['inventory.products.edit'],
+            str_starts_with($name, 'sales.deleted-invoices.') => [], // The controller requires workspace management access.
             str_starts_with($name, 'pos.credit-approvals.') => [
                 str_ends_with($name, '.index') ? 'approval_queue.approval_queue.view' : 'approval_queue.approval_queue.edit',
             ],

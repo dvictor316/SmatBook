@@ -51,6 +51,7 @@
                 <li><a href="{{ route('pos.sales') }}">POS Sales</a></li>
             @endif
             @include('layout.partials.sidebars.pos-credit-approvals-link')
+            @include('layout.partials.sidebars.deleted-invoices-link')
             @if(Route::has('invoices.index'))
                 <li><a href="{{ route('invoices.index') }}">Invoices</a></li>
             @endif
