@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\PermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\ViewErrorBag;
@@ -223,6 +224,43 @@ class CustomRoleIntegrityTest extends TestCase
         [$company] = $this->workspace();
         Role::create(['company_id' => $company->id, 'name' => 'Account Officer']);
         $this->getJson(route('roles.permissions.json', ['role' => 'accountant']))->assertOk()->assertExactJson(['permissions' => []]);
+    }
+
+    public function test_role_editor_exposes_catalog_permissions_and_preserves_legacy_invoice_view(): void
+    {
+        [$company] = $this->workspace();
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Invoice Clerk']);
+        $legacyView = Permission::firstOrCreate(['name' => 'sales.invoices.view']);
+        $posCreate = Permission::firstOrCreate(['name' => 'sales.pos.create']);
+        $role->permissions()->sync([$legacyView->id, $posCreate->id]);
+
+        $response = $this->get(route('roles.permissions', $role))->assertOk();
+        $editorHtml = $response->getContent();
+        foreach (PermissionCatalog::names() as $permissionName) {
+            $inputName = 'permissions['.str_replace('.', '][', $permissionName).']';
+            $this->assertTrue(
+                str_contains($editorHtml, $permissionName) || str_contains($editorHtml, $inputName),
+                "The role editor does not expose {$permissionName}."
+            );
+        }
+        $this->post(route('roles.permissions.update'), [
+            'role_id' => $role->id,
+            'permissions' => [
+                'sales' => [
+                    'invoices' => ['view' => '1'],
+                    'pos' => ['create' => '1'],
+                ],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id' => $role->id,
+            'permission_id' => $legacyView->id,
+        ]);
+        $this->assertDatabaseHas('role_has_permissions', [
+            'role_id' => $role->id,
+            'permission_id' => $posCreate->id,
+        ]);
     }
 
     public function test_renaming_a_custom_role_preserves_assigned_users_and_permissions(): void

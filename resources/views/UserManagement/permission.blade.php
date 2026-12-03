@@ -385,6 +385,7 @@
              ['t'=>'hd','l'=>'View Access'],
              ['t'=>'rd','rn'=>'perm_radio[customers_view]','p'=>'customers.customers.view_all','l'=>'View All Customers'],
              ['t'=>'rd','rn'=>'perm_radio[customers_view]','p'=>'customers.customers.view_own','l'=>'View Own Customers'],
+             ['t'=>'cb','p'=>'customers.customers.view','l'=>'View (legacy workspace access)'],
              ['t'=>'sp'],
              ['t'=>'hd','l'=>'No-Sell Filter'],
              ['t'=>'rd','rn'=>'perm_radio[customers_no_sell]','p'=>'customers.customers.view_no_sell_1month', 'l'=>'No Sell — 1 Month'],
@@ -401,6 +402,7 @@
          'items'=>[
              ['t'=>'rd','rn'=>'perm_radio[invoices_view]','p'=>'sales.invoices.view_all','l'=>'View All Invoices'],
              ['t'=>'rd','rn'=>'perm_radio[invoices_view]','p'=>'sales.invoices.view_own','l'=>'View Own Invoices'],
+             ['t'=>'cb','p'=>'sales.invoices.view','l'=>'View (legacy workspace access)'],
              ['t'=>'sp'],
              ['t'=>'cb','p'=>'sales.invoices.create','l'=>'Add'],
              ['t'=>'cb','p'=>'sales.invoices.edit',  'l'=>'Edit'],
@@ -415,6 +417,7 @@
          'items'=>[
              ['t'=>'rd','rn'=>'perm_radio[quotations_view]','p'=>'sales.quotations.view_all','l'=>'View All Quotations'],
              ['t'=>'rd','rn'=>'perm_radio[quotations_view]','p'=>'sales.quotations.view_own','l'=>'View Own Quotations'],
+             ['t'=>'cb','p'=>'sales.quotations.view','l'=>'View (legacy workspace access)'],
              ['t'=>'sp'],
              ['t'=>'cb','p'=>'sales.quotations.create','l'=>'Add'],
              ['t'=>'cb','p'=>'sales.quotations.edit',  'l'=>'Edit'],
@@ -453,6 +456,7 @@
          'items'=>[
              ['t'=>'rd','rn'=>'perm_radio[vendors_view]','p'=>'vendors.vendors.view_all','l'=>'View All Suppliers'],
              ['t'=>'rd','rn'=>'perm_radio[vendors_view]','p'=>'vendors.vendors.view_own','l'=>'View Own Suppliers'],
+             ['t'=>'cb','p'=>'vendors.vendors.view','l'=>'View (legacy workspace access)'],
              ['t'=>'sp'],
              ['t'=>'cb','p'=>'vendors.vendors.create','l'=>'Add'],
              ['t'=>'cb','p'=>'vendors.vendors.edit',  'l'=>'Edit'],
@@ -462,6 +466,7 @@
          'items'=>[
              ['t'=>'rd','rn'=>'perm_radio[purchases_view]','p'=>'purchases.purchases.view_all','l'=>'View All Purchases'],
              ['t'=>'rd','rn'=>'perm_radio[purchases_view]','p'=>'purchases.purchases.view_own','l'=>'View Own Purchases'],
+             ['t'=>'cb','p'=>'purchases.purchases.view','l'=>'View (legacy workspace access)'],
              ['t'=>'sp'],
              ['t'=>'cb','p'=>'purchases.purchases.create',        'l'=>'Add'],
              ['t'=>'cb','p'=>'purchases.purchases.edit',          'l'=>'Edit'],
@@ -514,6 +519,12 @@
              ['t'=>'cb','p'=>'finance.payments.view',  'l'=>'View'],
              ['t'=>'cb','p'=>'finance.payments.create','l'=>'Add'],
              ['t'=>'cb','p'=>'finance.payments.edit',  'l'=>'Edit'],
+         ]],
+        ['group'=>'Accounts',             'section'=>'accounts',               'icon'=>'fa-university',           'ic'=>'pal-indigo', 'cat'=>'Finance',
+         'items'=>[
+             ['t'=>'cb','p'=>'finance.accounts.view',  'l'=>'View'],
+             ['t'=>'cb','p'=>'finance.accounts.create','l'=>'Add'],
+             ['t'=>'cb','p'=>'finance.accounts.edit',  'l'=>'Edit'],
          ]],
         ['group'=>'Accounting',           'section'=>'accounting',             'icon'=>'fa-book',                'ic'=>'pal-indigo', 'cat'=>'Finance',
          'items'=>[
@@ -619,6 +630,12 @@
         ['group'=>'Reports',              'section'=>'reports',                'icon'=>'fa-chart-bar',           'ic'=>'pal-blue',   'cat'=>'Administrative',
          'items'=>[
              ['t'=>'cb','p'=>'reports.reports.view','l'=>'View Reports'],
+         ]],
+        ['group'=>'Deployment Managers',  'section'=>'deployment_managers',    'icon'=>'fa-user-cog',            'ic'=>'pal-purple', 'cat'=>'Administrative',
+         'items'=>[
+             ['t'=>'cb','p'=>'deployment.managers.view',  'l'=>'View'],
+             ['t'=>'cb','p'=>'deployment.managers.create','l'=>'Add'],
+             ['t'=>'cb','p'=>'deployment.managers.edit',  'l'=>'Edit'],
          ]],
         ['group'=>'Branches',             'section'=>'branches',               'icon'=>'fa-code-branch',         'ic'=>'pal-indigo', 'cat'=>'Administrative',
          'items'=>[

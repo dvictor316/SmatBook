@@ -89,6 +89,30 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         }
     }
 
+    public function test_invoice_list_aliases_enforce_view_permissions_without_blocking_administrators(): void
+    {
+        $this->workspace('cashier', []);
+
+        foreach ([
+            'invoices.index',
+            'invoices-paid',
+            'invoices-unpaid',
+            'invoices-cancelled',
+            'invoices-draft',
+            'invoices-overdue',
+            'invoices-refunded',
+        ] as $routeName) {
+            $this->getJson(route($routeName))->assertForbidden();
+        }
+
+        $this->workspace('cashier', ['sales.invoices.view_own']);
+        $this->get(route('invoices.index'))->assertOk();
+
+        [$admin, $company] = $this->workspace('admin', null);
+        $company->update(['user_id' => $admin->id, 'owner_id' => $admin->id]);
+        $this->get(route('invoices.index'))->assertOk();
+    }
+
     public function test_purchase_permissions_are_action_specific(): void
     {
         $this->workspace('cashier', ['purchases.purchases.view_all']);
