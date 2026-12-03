@@ -3,19 +3,20 @@
 namespace App\Support;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 final class TenantOwnershipScope
 {
     public static function apply(
-        Builder $query,
+        Builder|QueryBuilder $query,
         string $table,
         int $companyId,
         int $userId,
         bool $includeWorkspaceOwners,
         array $ownerColumns = ['user_id'],
-    ): Builder {
+    ): Builder|QueryBuilder {
         $hasCompanyId = Schema::hasColumn($table, 'company_id');
         $ownerColumns = array_values(array_filter(
             $ownerColumns,
@@ -51,7 +52,7 @@ final class TenantOwnershipScope
     }
 
     private static function applyOwnerFilter(
-        Builder $query,
+        Builder|QueryBuilder $query,
         string $table,
         array $ownerColumns,
         int $companyId,
