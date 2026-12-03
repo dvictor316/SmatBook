@@ -138,7 +138,7 @@
                                     'unit', 'pcs', 'piece', 'pieces', 'sachet' => 'pcs',
                                     default => $soldUnitType !== '' ? $soldUnitType : 'pcs',
                                 };
-                                $soldQuantity = rtrim(rtrim(\App\Support\CompactNumber::format((float) ($item->qty ?? $item->quantity ?? 0), 2), '0'), '.');
+                                $soldQuantity = rtrim(rtrim(number_format((float) ($item->qty ?? $item->quantity ?? 0), 2), '0'), '.');
                             @endphp
                             <tr style="background-color: #fcfcfc;">
                                 <td class="text-dark fw-bold">{{ $item->product->name ?? 'Product/Service' }}</td>

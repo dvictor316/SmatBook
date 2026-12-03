@@ -1523,7 +1523,7 @@ public function storePosSuspendedSale(Request $request)
         'items' => 'required|array|min:1|max:100',
         'items.*.id' => 'required|integer',
         'items.*.name' => 'required|string|max:255',
-        'items.*.qty' => 'required|numeric|gt:0',
+        'items.*.qty' => 'required|numeric|min:0.01|decimal:0,2',
         'items.*.price' => 'required|numeric|min:0',
         'items.*.unitType' => 'nullable|string|max:50',
         'items.*.unitLabel' => 'nullable|string|max:100',
@@ -1893,7 +1893,7 @@ public function store(Request $request)
 	        'wallet_amount'  => 'nullable|numeric|min:0',
 	        'items'          => 'required|array|min:1',
         'items.*.id'     => 'required|integer',
-        'items.*.qty'    => 'required|numeric|gt:0',
+        'items.*.qty'    => 'required|numeric|min:0.01|decimal:0,2',
 	        'items.*.price'  => 'nullable|numeric|min:0',
         'items.*.unitType' => 'nullable|string|max:50',
         'items.*.stockUnits' => 'nullable|numeric|gt:0',
@@ -2351,7 +2351,7 @@ $sale = Sale::create([
 
             $this->decrementSellableStock($product, $requestedStockUnits, $saleItem, $invoiceNo);
             $this->branchInventory->adjustBranchStock(
-                $product,
+                $product->refresh(),
                 -$requestedStockUnits,
                 $activeBranch,
                 (int) ($product->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id ?? 0)
@@ -3269,6 +3269,7 @@ public function create()
             'sale_id'     => 'required|exists:sales,id',
             'return_date' => 'required|date',
             'items'       => 'required|array|min:1',
+            'items.*.qty' => 'nullable|numeric|min:0|decimal:0,2',
         ]);
 
         DB::transaction(function () use ($request) {

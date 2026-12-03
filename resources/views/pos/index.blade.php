@@ -6165,7 +6165,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                     </div>
                     <div class="col-6">
                         <label id="qty-label">Quantity</label>
-                        <input type="number" id="quantity" class="form-control fw-bold tabular-nums" value="1" min="1" step="1" inputmode="numeric">
+                        <input type="number" id="quantity" class="form-control fw-bold tabular-nums" value="1" min="0.01" step="0.01" inputmode="decimal">
                     </div>
                     <div class="col-6">
                         <label style="color: var(--danger-500);">Discount</label>
@@ -6959,7 +6959,7 @@ $(document).ready(function() {
     function resolveUnitMetrics(selectedOption) {
         const activeUnit = $('input[name="unit_type"]:checked');
         const type = activeUnit.val() || 'unit';
-        const stock = parseInt(selectedOption.data('stock')) || 0;
+        const stock = parseFloat(selectedOption.data('stock')) || 0;
         const rollsPerCarton = Math.max(parseInt(selectedOption.data('upc')) || 0, 0);
         const unitsPerRoll = Math.max(parseInt(selectedOption.data('upr')) || 0, 0);
         const baseUnit = String(selectedOption.data('base-unit') || 'unit');
@@ -6985,7 +6985,7 @@ $(document).ready(function() {
             unitName = `${baseUnit}${baseUnit.endsWith('s') ? '' : 's'}`;
         }
 
-        const maxQty = multiplier > 0 ? Math.max(Math.floor(stock / multiplier), 0) : stock;
+        const maxQty = Math.max(0, Math.floor((stock / multiplier) * 100 + 1e-9) / 100);
 
         return {
             type,
@@ -7480,6 +7480,7 @@ $(document).ready(function() {
         const taxVal = afterDisc * (tax / 100);
         const total = afterDisc + taxVal;
 
+        item.stockUnits = qty * (parseFloat(item.unitMultiplier) || 1);
         item.sub = sub;
         item.discVal = discVal;
         item.taxVal = taxVal;
@@ -7627,8 +7628,8 @@ $(document).ready(function() {
         }
 
         let qty = parseFloat($('#quantity').val());
-        if (!Number.isFinite(qty) || qty <= 0) {
-            showAlert({ icon: 'warning', title: 'Invalid Quantity', text: 'Quantity must be greater than zero.', confirmButtonColor: '#2563eb' });
+        if (!Number.isFinite(qty) || qty < 0.01 || $('#quantity')[0].validity.stepMismatch) {
+            showAlert({ icon: 'warning', title: 'Invalid Quantity', text: 'Enter a quantity of at least 0.01 with up to two decimal places.', confirmButtonColor: '#2563eb' });
             $('#quantity').val(1);
             return;
         }
@@ -7750,7 +7751,7 @@ $(document).ready(function() {
                                     </div>
                                     <div class="cart-quantity-controls">
                                         <button type="button" class="cart-qty-step" data-index="${i}" data-step="-1" aria-label="Decrease quantity">−</button>
-                                        <input type="number" min="1" step="1" value="${Math.max(1, Math.round(parseFloat(item.qty) || 1))}" class="cart-qty-input" data-index="${i}" inputmode="numeric" aria-label="Quantity" onchange="updateCartQty(${i}, this.value)" onblur="updateCartQty(${i}, this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); updateCartQty(${i}, this.value); this.blur(); }">
+                                        <input type="number" min="0.01" step="0.01" value="${Number(item.qty)}" class="cart-qty-input" data-index="${i}" inputmode="decimal" aria-label="Quantity" onchange="updateCartQty(${i}, this.value)" onblur="updateCartQty(${i}, this.value)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); updateCartQty(${i}, this.value); this.blur(); }">
                                         <button type="button" class="cart-qty-step" data-index="${i}" data-step="1" aria-label="Increase quantity">+</button>
                                         <button type="button" class="btn-remove cart-remove-button" onclick="removeItem(${i})" aria-label="Remove ${$('<div>').text(item.name).html()} from cart"><i class="fas fa-trash-alt"></i></button>
                                     </div>
@@ -7820,11 +7821,20 @@ $(document).ready(function() {
     window.updateCartQty = function(i, value) {
         if (!cart[i]) return;
 
-        const parsedQty = parseFloat(value);
-        const fallbackQty = parseFloat(cart[i].qty) || 1;
-        const nextQty = Number.isFinite(parsedQty) ? Math.max(1, Math.round(parsedQty)) : Math.max(1, Math.round(fallbackQty));
+        const item = cart[i];
+        const nextQty = Number(parseFloat(value).toFixed(2));
+        if (!Number.isFinite(nextQty) || nextQty < 0.01) {
+            renderCart();
+            return;
+        }
+        const stockUnits = nextQty * (parseFloat(item.unitMultiplier) || 1);
+        if (item.stockAvailable > 0 && stockUnits > item.stockAvailable + 0.0001) {
+            showAlert({ icon: 'warning', title: 'Low Stock', text: `Only ${item.stockAvailable} ${item.baseUnit || 'units'} available for ${item.name}.` });
+            renderCart();
+            return;
+        }
 
-        cart[i].qty = nextQty;
+        item.qty = nextQty;
         calculateCartLine(cart[i]);
         renderCart();
     };
@@ -8004,9 +8014,9 @@ $(document).ready(function() {
         const option = (item.unitOptions || []).find((unit) => String(unit.name || unit.symbol || '').toLowerCase() === this.value);
         if (!option) return;
         const factor = Math.max(parseFloat(option.conversion_factor || '1') || 1, 1);
-        const qty = Math.max(1, parseFloat(item.qty || '1') || 1);
+        const qty = Number(item.qty);
         if (item.stockAvailable > 0 && qty * factor > item.stockAvailable + 0.0001) {
-            showAlert({ icon: 'warning', title: 'Low Stock', text: `Only ${Math.floor(item.stockAvailable / factor)} ${option.name || 'units'} available for ${item.name}.` });
+            showAlert({ icon: 'warning', title: 'Low Stock', text: `Only ${Math.floor((item.stockAvailable / factor) * 100 + 1e-9) / 100} ${option.name || 'units'} available for ${item.name}.` });
             this.value = String(item.unitType || 'unit').toLowerCase();
             return;
         }
@@ -8794,7 +8804,7 @@ window.POS_ENABLE_FALLBACK = function () {
                     <label class="form-label fw-bold">Catalog item</label>
                     <select id="misc-product-id" class="form-select mb-2">${optionHtml}</select>
                     <label class="form-label fw-bold">Quantity</label>
-                    <input id="misc-qty" type="number" min="1" step="1" value="1" class="form-control mb-2" inputmode="numeric">
+                    <input id="misc-qty" type="number" min="0.01" step="0.01" value="1" class="form-control mb-2" inputmode="decimal">
                     <label class="form-label fw-bold">Selling price</label>
                     <input id="misc-price" type="number" min="0" step="0.01" class="form-control mb-2" placeholder="Leave blank to use product price">
                     <label class="form-label fw-bold">Discount</label>
@@ -8810,7 +8820,7 @@ window.POS_ENABLE_FALLBACK = function () {
                 const qty = parseFloat(document.getElementById('misc-qty')?.value || '1') || 0;
                 const price = parseFloat(document.getElementById('misc-price')?.value || '0') || 0;
                 const discount = parseFloat(document.getElementById('misc-discount')?.value || '0') || 0;
-                if (!productId || qty <= 0) {
+                if (!productId || qty < 0.01 || document.getElementById('misc-qty').validity.stepMismatch) {
                     Swal.showValidationMessage('Choose an item and enter a valid quantity.');
                     return false;
                 }
@@ -9581,7 +9591,7 @@ window.POS_ENABLE_FALLBACK = function () {
             unitLabel = 'roll';
         }
 
-        const maxQty = multiplier > 0 ? stock / multiplier : stock;
+        const maxQty = Math.max(0, Math.floor((stock / multiplier) * 100 + 1e-9) / 100);
 
         return {
             type,
@@ -9995,7 +10005,7 @@ window.POS_ENABLE_FALLBACK = function () {
                 return false;
             }
 
-            existingItem.qty = (parseFloat(existingItem.qty || '0') || 0) + preparedItem.qty;
+            existingItem.qty = Number((Number(existingItem.qty) + preparedItem.qty).toFixed(2));
             calculateCartItem(existingItem);
             return true;
         }
@@ -10554,7 +10564,7 @@ window.POS_ENABLE_FALLBACK = function () {
                                 </div>
                                 <div class="cart-quantity-controls">
                                     <button type="button" class="cart-qty-step" data-index="${i}" data-step="-1" aria-label="Decrease quantity">−</button>
-                                    <input type="number" min="1" step="1" value="${Math.max(1, Math.round(parseFloat(item.qty) || 1))}" class="cart-qty-input" data-index="${i}" inputmode="numeric" aria-label="Quantity for ${escapeHtml(item.name)}">
+                                    <input type="number" min="0.01" step="0.01" value="${Number(item.qty)}" class="cart-qty-input" data-index="${i}" inputmode="decimal" aria-label="Quantity for ${escapeHtml(item.name)}">
                                     <button type="button" class="cart-qty-step" data-index="${i}" data-step="1" aria-label="Increase quantity">+</button>
                                     <button type="button" class="btn-remove cart-remove-button" data-remove="${i}" aria-label="Remove ${escapeHtml(item.name)} from cart"><i class="fas fa-trash-alt"></i></button>
                                 </div>
@@ -10715,14 +10725,12 @@ window.POS_ENABLE_FALLBACK = function () {
             if (!target || !target.classList.contains('cart-qty-input')) return;
             const index = parseInt(target.getAttribute('data-index') || '0', 10);
             if (Number.isNaN(index) || !cart[index]) return;
-            const parsedQty = parseFloat(target.value);
-            const previousQty = Math.max(1, Math.round(parseFloat(cart[index].qty || '1') || 1));
-            const qty = Number.isFinite(parsedQty) ? Math.max(1, Math.round(parsedQty)) : Math.max(1, Math.round(parseFloat(cart[index].qty || '1') || 1));
-            target.value = String(qty);
-            const price = cart[index].price;
-            const discount = cart[index].discountValue ?? cart[index].discount ?? 0;
-            const discountType = cart[index].discountType || 'percent';
-            const tax = cart[index].tax || 0;
+            const previousQty = Number(cart[index].qty);
+            const qty = target.valueAsNumber;
+            if (!Number.isFinite(qty) || qty < 0.01 || !target.validity.valid) {
+                target.value = String(previousQty);
+                return;
+            }
             const multiplier = Math.max(0.01, parseFloat(cart[index].unitMultiplier || '1') || 1);
             const stockAvailable = Math.max(0, parseFloat(cart[index].stockAvailable || '0') || 0);
             if (stockAvailable > 0 && qty * multiplier > stockAvailable + 0.0001) {
@@ -10732,9 +10740,6 @@ window.POS_ENABLE_FALLBACK = function () {
             }
 
             cart[index].qty = qty;
-            cart[index].discountValue = discount;
-            cart[index].discountType = discountType;
-            cart[index].tax = tax;
             calculateCartItem(cart[index]);
             renderCart();
         };
@@ -10774,10 +10779,10 @@ window.POS_ENABLE_FALLBACK = function () {
                 const option = (item.unitOptions || []).find((unit) => String(unit.name || unit.symbol || '').toLowerCase() === target.value);
                 if (!option) return;
                 const multiplier = Math.max(parseFloat(option.conversion_factor || '1') || 1, 1);
-                const qty = Math.max(1, parseFloat(item.qty || '1') || 1);
+                const qty = Number(item.qty);
                 const stockAvailable = Math.max(0, parseFloat(item.stockAvailable || '0') || 0);
                 if (stockAvailable > 0 && qty * multiplier > stockAvailable + 0.0001) {
-                    alertFallback(`Only ${Math.floor(stockAvailable / multiplier)} ${option.name || 'units'} available for ${item.name}.`);
+                    alertFallback(`Only ${Math.floor((stockAvailable / multiplier) * 100 + 1e-9) / 100} ${option.name || 'units'} available for ${item.name}.`);
                     target.value = String(item.unitType || 'unit').toLowerCase();
                     return;
                 }
@@ -10940,11 +10945,12 @@ window.POS_ENABLE_FALLBACK = function () {
                 const index = parseInt(stepButton.dataset.index || '-1', 10);
                 const item = cart[index];
                 if (!item) return;
-                const qty = Math.max(1, (parseFloat(item.qty || '1') || 1) + (parseInt(stepButton.dataset.step || '0', 10) || 0));
+                const qty = Number((Number(item.qty) + Number(stepButton.dataset.step)).toFixed(2));
+                if (qty < 0.01) return;
                 const multiplier = Math.max(0.01, parseFloat(item.unitMultiplier || '1') || 1);
                 const stockAvailable = Math.max(0, parseFloat(item.stockAvailable || '0') || 0);
                 if (stockAvailable > 0 && qty * multiplier > stockAvailable + 0.0001) {
-                    alertFallback(`Only ${Math.floor(stockAvailable / multiplier)} ${item.unitLabel || 'units'} available for ${item.name}.`);
+                    alertFallback(`Only ${Math.floor((stockAvailable / multiplier) * 100 + 1e-9) / 100} ${item.unitLabel || 'units'} available for ${item.name}.`);
                     return;
                 }
                 item.qty = qty;
@@ -10983,8 +10989,8 @@ window.POS_ENABLE_FALLBACK = function () {
             const priceMeta = getBasePrice(data, unitMeta);
             const price = parseFloat(priceInput?.value || priceMeta.unitPrice || '0') || 0;
             const qty = parseFloat(qtyInput?.value || '0');
-            if (!Number.isFinite(qty) || qty <= 0) {
-                alertFallback('Quantity must be greater than zero.');
+            if (!Number.isFinite(qty) || qty < 0.01 || qtyInput.validity.stepMismatch) {
+                alertFallback('Enter a quantity of at least 0.01 with up to two decimal places.');
                 if (qtyInput) qtyInput.value = '1';
                 return;
             }

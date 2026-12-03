@@ -75,7 +75,7 @@
                                                     name="items[{{ $item->product_id }}][qty]"
                                                     class="form-control return-qty"
                                                     data-price="{{ $item->unit_price }}"
-                                                    max="{{ $item->qty }}" min="0" value="0">
+                                                    max="{{ $item->qty }}" min="0" step="0.01" inputmode="decimal" value="0">
                                             </td>
                                             <td>
                                                 <input type="hidden" name="items[{{ $item->product_id }}][unit_price]" value="{{ $item->unit_price }}">
@@ -150,7 +150,7 @@ $(document).ready(function() {
                                 <input type="number" name="items[${item.product_id}][qty]"
                                        class="form-control return-qty"
                                        data-price="${item.unit_price}"
-                                       max="${item.qty}" min="0" value="0">
+                                       max="${item.qty}" min="0" step="0.01" inputmode="decimal" value="0">
                             </td>
                             <td>
                                 <input type="hidden" name="items[${item.product_id}][unit_price]" value="${item.unit_price}">

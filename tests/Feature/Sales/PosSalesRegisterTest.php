@@ -104,6 +104,42 @@ class PosSalesRegisterTest extends TestCase
         return $staff;
     }
 
+    public function test_pos_sells_a_half_unit_and_records_the_fractional_stock_movement(): void
+    {
+        $company = Company::create(['name' => 'Measured Sales Workspace', 'plan' => 'Enterprise']);
+        $owner = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        $customer = Customer::create([
+            'company_id' => $company->id, 'user_id' => $owner->id, 'customer_name' => 'Measured Sales Customer',
+        ]);
+        $product = Product::create([
+            'company_id' => $company->id, 'user_id' => $owner->id, 'branch_id' => 'hq',
+            'name' => 'Half Unit Product', 'sku' => 'HALF-UNIT', 'price' => 100, 'purchase_price' => 50,
+            'stock' => 0.5, 'stock_quantity' => 0.5,
+        ]);
+
+        $this->usePosAsStaff($company);
+        $response = $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id, 'payment_method' => 'Credit', 'total' => 45, 'paid' => 0,
+            'items' => [[
+                'id' => $product->id, 'qty' => 0.5, 'price' => 100, 'unitType' => 'unit',
+                'stockUnits' => 0.5, 'discountType' => 'fixed', 'discountValue' => 10,
+            ]],
+        ])->assertOk()->assertJsonPath('success', true)->assertJsonPath('receipt_data.items.0.qty', 0.5);
+
+        $sale = Sale::findOrFail($response->json('sale_id'));
+        $this->assertEquals(45, $sale->total);
+        $this->assertSame(0.5, $sale->items()->sole()->qty);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock' => 0, 'stock_quantity' => 0]);
+        $this->assertDatabaseHas('product_branch_stocks', ['product_id' => $product->id, 'branch_id' => 'hq', 'quantity' => 0]);
+        $this->assertDatabaseHas('inventory_history', [
+            'product_id' => $product->id, 'branch_id' => 'hq', 'quantity' => 0.5, 'type' => 'out',
+        ]);
+
+        $this->get(route('sales.invoice.show', $sale->id))->assertOk()->assertSee('0.5');
+        $this->get(route('sales.invoice.print', ['id' => $sale->id, 'format' => 'thermal']))
+            ->assertOk()->assertSee('0.5 pcs');
+    }
+
     public function test_pos_sales_register_renders_return_links_with_one_server_paginator(): void
     {
         $company = Company::create(['name' => 'Retail Company', 'industry' => 'retail', 'plan' => 'Enterprise']);
