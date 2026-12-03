@@ -50,6 +50,7 @@
             @if(Route::has('pos.sales'))
                 <li><a href="{{ route('pos.sales') }}">POS Sales</a></li>
             @endif
+            @include('layout.partials.sidebars.pos-credit-approvals-link')
             @if(Route::has('invoices.index'))
                 <li><a href="{{ route('invoices.index') }}">Invoices</a></li>
             @endif

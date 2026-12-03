@@ -22,6 +22,8 @@
         </a>
     </li>
 
+    @include('layout.partials.sidebars.pos-credit-approvals-link')
+
     <li class="{{ Request::routeIs('product-list') ? 'active' : '' }}">
         <a href="{{ route('product-list') }}">
             <i class="fe fe-package"></i>

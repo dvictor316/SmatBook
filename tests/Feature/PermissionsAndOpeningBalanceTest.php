@@ -187,6 +187,27 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->assertTrue($restoredOwner->hasPermissionTo('user_management.users.view'));
     }
 
+    public function test_pos_credit_approvals_appears_in_sales_for_workspace_owners(): void
+    {
+        [$owner, $company] = $this->workspace('admin', []);
+        $company->update(['owner_id' => $owner->id]);
+        $url = route('pos.credit-approvals.index');
+
+        foreach (['basic', 'pro', 'enterprise', 'starter'] as $sidebar) {
+            $this->assertStringContainsString($url, view("layout.partials.sidebars.{$sidebar}")->render());
+        }
+
+        $this->get($url)->assertOk()
+            ->assertSeeInOrder(['POS Sales', $url, 'POS Credit Approvals'], false)
+            ->assertSee('class="active" aria-current="page"', false);
+
+        $this->workspace('cashier', ['approval_queue.approval_queue.view']);
+        foreach (['basic', 'pro', 'enterprise', 'starter'] as $sidebar) {
+            $this->assertStringNotContainsString($url, view("layout.partials.sidebars.{$sidebar}")->render());
+        }
+        $this->getJson($url)->assertForbidden();
+    }
+
     public function test_staff_need_their_assigned_route_permissions(): void
     {
         $this->workspace('cashier', []);
