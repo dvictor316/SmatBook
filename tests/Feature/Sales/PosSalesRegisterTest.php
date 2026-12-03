@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Sales;
 
+use App\Http\Middleware\{EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, VerifyTenantSession};
 use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,6 +15,94 @@ use Illuminate\Http\Request;
 class PosSalesRegisterTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_pos_staff_can_find_and_open_an_invoice_from_the_register(): void
+    {
+        $company = Company::create(['name' => 'Register Workspace', 'plan' => 'Enterprise']);
+        $owner = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        $cashier = $this->usePosAsStaff($company);
+        $sale = Sale::create([
+            'company_id' => $company->id, 'user_id' => $cashier->id, 'branch_id' => 'hq',
+            'invoice_no' => 'INV-FIND-301', 'receipt_no' => 'REC-FIND-301', 'terminal_id' => 'POS1',
+            'total' => 100, 'amount_paid' => 100, 'payment_status' => 'paid',
+        ]);
+        $otherBranch = Sale::create([
+            'company_id' => $company->id, 'user_id' => $owner->id, 'branch_id' => 'other-branch',
+            'invoice_no' => 'INV-FIND-302', 'terminal_id' => 'POS1',
+        ]);
+
+        $this->get(route('pos.sales', ['invoice_no' => ' #inv-find-301 ']))->assertOk()
+            ->assertSeeInOrder(['Date / Time', 'Invoice Info', 'INV-FIND-301'])
+            ->assertSee(route('sales.invoice.show', $sale->id))
+            ->assertDontSee('INV-FIND-302');
+        $this->get(route('pos.sales', ['invoice_no' => 'REC-FIND-301']))->assertOk()->assertSee('INV-FIND-301');
+        $this->get(route('sales.invoice.show', $sale->id))->assertOk()->assertSee('INV-FIND-301');
+        $this->get(route('sales.show', $sale->id))->assertOk()->assertSee('INV-FIND-301');
+        $this->getJson(route('sales.invoice.show', $otherBranch->id))->assertNotFound();
+    }
+
+    public function test_pos_staff_can_sell_to_shared_customers_and_print_the_previous_balance(): void
+    {
+        $company = Company::create(['name' => 'Receipt Workspace', 'plan' => 'Enterprise']);
+        $otherCompany = Company::create(['name' => 'Other Receipt Workspace', 'plan' => 'Enterprise']);
+        $owner = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        $foreignOwner = User::factory()->create(['company_id' => $otherCompany->id]);
+        $customer = Customer::create(['company_id' => $company->id, 'user_id' => $owner->id,
+            'customer_name' => 'Shared Customer', 'balance' => 80]);
+        Customer::create(['company_id' => $company->id, 'user_id' => $owner->id,
+            'customer_name' => 'Other Branch Customer', 'branch_id' => 'other-branch']);
+        Customer::create(['company_id' => $otherCompany->id, 'user_id' => $foreignOwner->id,
+            'customer_name' => 'Foreign Workspace Customer']);
+        $previousSale = Sale::create([
+            'company_id' => $company->id, 'user_id' => $owner->id, 'customer_id' => $customer->id,
+            'branch_id' => 'other-branch', 'invoice_no' => 'PREVIOUS-RECEIPT-DEBT', 'balance' => 320,
+            'total' => 320, 'payment_status' => 'unpaid',
+        ]);
+        $product = Product::create([
+            'company_id' => $company->id, 'user_id' => $owner->id, 'branch_id' => 'hq',
+            'name' => 'Receipt Product', 'sku' => 'RECEIPT-PRODUCT', 'price' => 100, 'purchase_price' => 50, 'stock' => 10,
+        ]);
+
+        $this->usePosAsStaff($company);
+        $this->get(route('sales.showPos'))->assertOk()->assertSee('Shared Customer')
+            ->assertDontSee('Other Branch Customer')->assertDontSee('Foreign Workspace Customer')
+            ->assertSee('customers: true', false);
+        $response = $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id, 'payment_method' => 'Credit', 'total' => 100, 'paid' => 0,
+            'items' => [['id' => $product->id, 'qty' => 1, 'price' => 100, 'unitType' => 'unit']],
+        ])->assertOk()->assertJsonPath('receipt_data.previous_customer_balance', 400);
+        $this->assertStringContainsString('Previous Customer Balance', $response->json('receipt_html'));
+        $saleId = $response->json('sale_id');
+        $finalSale = Sale::findOrFail($saleId);
+        $this->assertEquals(400, data_get($finalSale->payment_details, 'previous_customer_balance'));
+        $this->get(route('pos.sales', ['invoice_no' => $finalSale->invoice_no]))
+            ->assertOk()->assertSee(route('sales.invoice.show', $saleId));
+
+        $previousSale->update(['balance' => 20]);
+        $this->get(route('sales.invoice.print', $saleId))->assertOk()->assertViewHas('previousCustomerBalance', 400.0);
+        $this->get(route('sales.invoice.print', ['id' => $saleId, 'format' => 'thermal']))
+            ->assertOk()->assertSee('Previous Balance')->assertViewHas('previousCustomerBalance', 400.0);
+
+        $company->update(['owner_id' => $owner->id]);
+        $this->actingAs($owner)->get(route('invoice-details.print', $saleId))
+            ->assertOk()->assertViewHas('previousCustomerBalance', 400.0);
+    }
+
+    private function usePosAsStaff(Company $company): User
+    {
+        $staff = User::factory()->create([
+            'company_id' => $company->id, 'role' => 'cashier',
+            'permissions_override' => ['sales.pos.view', 'sales.pos.create'],
+        ]);
+        config(['tenancy.enforce_scopes_in_console' => true]);
+        $this->actingAs($staff)->withoutMiddleware([
+            EnforceDeviceSessionLimit::class, ForceLogoutExpiredSession::class, RequireActiveBranch::class, VerifyTenantSession::class,
+        ])->withSession([
+            'current_tenant_id' => $company->id, 'active_branch_id' => 'hq', 'active_branch_name' => 'Headquarters',
+        ]);
+
+        return $staff;
+    }
 
     public function test_pos_sales_register_renders_return_links_with_one_server_paginator(): void
     {

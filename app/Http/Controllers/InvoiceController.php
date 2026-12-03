@@ -34,24 +34,6 @@ class InvoiceController extends Controller
     ) {
     }
 
-    private function customerOutstandingBalance(int $customerId, ?int $excludeSaleId = null): float
-    {
-        $customerQuery = Customer::query()->whereKey($customerId);
-        $this->applyTenantScope($customerQuery, 'customers');
-        $customer = $customerQuery->first();
-
-        $salesQuery = Sale::query();
-        $this->applyTenantScope($salesQuery, 'sales');
-
-        return app(\App\Support\CustomerReceivables::class)->outstandingBalance(
-            $customerId,
-            $customer,
-            $salesQuery,
-            $excludeSaleId,
-            true
-        );
-    }
-
     private function creditLimitWarningResponse(Request $request, Customer $customer, float $newCreditAmount, ?int $excludeSaleId = null)
     {
         $customerQuery = Customer::query()->whereKey($customer->id);
@@ -1452,7 +1434,7 @@ class InvoiceController extends Controller
             'sales'
         )->findOrFail($id);
         $sale = $this->applyComputedInvoiceState($sale);
-        $previousCustomerBalance = $this->customerOutstandingBalance((int) $sale->customer_id, (int) $sale->id);
+        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
 
         return view('Sales.Invoices.print', [
             'sale' => $sale,
@@ -1490,7 +1472,7 @@ class InvoiceController extends Controller
             'sales'
         )->findOrFail($id);
         $sale = $this->applyComputedInvoiceState($sale);
-        $previousCustomerBalance = $this->customerOutstandingBalance((int) $sale->customer_id, (int) $sale->id);
+        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
 
         return view('Sales.Invoices.print', [
             'sale' => $sale,

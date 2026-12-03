@@ -74,6 +74,9 @@
         top: 50%;
         transform: translateY(-50%);
         color: #94a3b8;
+        background: transparent;
+        border: 0;
+        padding: 0;
     }
 
     .filter-card {
@@ -531,10 +534,14 @@
                 <i class="fas fa-calendar-alt text-primary me-2"></i>
                 {{ $selectedSaleDate ? \Illuminate\Support\Carbon::parse($selectedSaleDate)->format('D, M d, Y') : date('D, M d, Y') }}
             </span>
-            <div class="header-search-container">
-                <i class="fas fa-search header-search-icon"></i>
-                <input type="text" id="quick-invoice-id-search" class="form-control header-search-input" placeholder="Quick Search Invoice ID...">
-            </div>
+            <form action="{{ route('pos.sales') }}" method="GET" class="header-search-container" role="search">
+                @if(request()->boolean('reprint'))
+                    <input type="hidden" name="reprint" value="1">
+                @endif
+                <button type="submit" class="header-search-icon" aria-label="Search invoices"><i class="fas fa-search" aria-hidden="true"></i></button>
+                <input type="search" name="invoice_no" class="form-control header-search-input" aria-label="Search by invoice or receipt number"
+                       placeholder="Search invoice or receipt number" value="{{ request('invoice_no') }}">
+            </form>
         </div>
     </div>
 
@@ -671,14 +678,14 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead>
                         <tr>
-                            <th class="ps-4">Invoice Info</th>
+                            <th class="ps-4">Date / Time</th>
+                            <th>Invoice Info</th>
                             <th>Customer</th>
                             <th>Items</th>
                             <th class="text-end">Total Amount</th>
                             <th class="text-end">{{ $selectedPaymentAccount ? 'Paid Into '.$selectedPaymentAccount->name : 'Paid' }}</th>
                             <th>Payment Mode</th>
                             <th class="text-center">Status</th>
-                            <th>Date / Time</th>
                             <th class="text-center pe-4">Actions</th>
                         </tr>
                     </thead>
@@ -712,7 +719,11 @@
                         @endphp
                         <tr>
                             <td class="ps-4">
-                                <div class="fw-bold text-dark">#{{ $sale->invoice_no }}</div>
+                                <div class="text-dark small fw-bold">{{ $sale->reporting_sale_date ? \Carbon\CarbonImmutable::parse($sale->reporting_sale_date)->format('d M Y') : '—' }}</div>
+                                <div class="text-muted" style="font-size: 10px;">{{ $sale->created_at?->copy()->setTimezone(config('reporting.timezone'))->format('h:i A') ?? '—' }}</div>
+                            </td>
+                            <td>
+                                <a class="fw-bold" href="{{ route('sales.invoice.show', $sale->id) }}">#{{ $sale->invoice_no }}</a>
                                 <small class="text-muted" style="font-size: 10px;">ID: {{ $sale->id }}</small>
                                 @if(($sale->source_type ?? null) === 'quotation')
                                     <div class="small mt-1">
@@ -755,10 +766,6 @@
                                 <span class="badge border status-badge {{ $badgeStyle }}">
                                     {{ strtoupper($sale->payment_status) }}
                                 </span>
-                            </td>
-                            <td>
-                                <div class="text-dark small fw-bold">{{ $sale->reporting_sale_date ? \Carbon\CarbonImmutable::parse($sale->reporting_sale_date)->format('d M Y') : '—' }}</div>
-                                <div class="text-muted" style="font-size: 10px;">{{ $sale->created_at?->copy()->setTimezone(config('reporting.timezone'))->format('h:i A') ?? '—' }}</div>
                             </td>
                             <td class="text-center pe-4">
                                 <div class="dropdown">
@@ -827,18 +834,4 @@
     </div>
 </div>
 
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const search = document.getElementById('quick-invoice-id-search');
-        search?.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter') {
-                const invoiceId = this.value.trim();
-                if (invoiceId) {
-                    let url = "{{ route('sales.show', ':id') }}";
-                    window.location.href = url.replace(':id', invoiceId);
-                }
-            }
-        });
-    });
-</script>
 @endsection

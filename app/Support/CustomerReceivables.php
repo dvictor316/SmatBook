@@ -16,16 +16,7 @@ class CustomerReceivables
             return null;
         }
 
-        $sales = Sale::withoutGlobalScope('company_id')
-            ->when($companyId > 0 && Schema::hasColumn('sales', 'company_id'),
-                fn ($query) => $query->where(function ($owner) use ($companyId) {
-                    $owner->where('sales.company_id', $companyId);
-                    if (Schema::hasColumn('sales', 'user_id')) {
-                        $owner->orWhere(fn ($legacy) => $legacy->whereNull('sales.company_id')
-                            ->whereIn('sales.user_id', \App\Models\User::query()->select('id')->where('company_id', $companyId)));
-                    }
-                }),
-                fn ($query) => $query->where('sales.user_id', auth()->id()));
+        $sales = $this->workspaceSales($companyId);
         $outstanding = $this->outstandingBalance((int) $customer->id, $customer, $sales, $excludeSaleId, true);
         $projected = round($outstanding + $newCredit, 2);
         if ($projected <= $limit) {
@@ -41,6 +32,44 @@ class CustomerReceivables
             'excess' => round($projected - $limit, 2),
             'blocked' => true,
         ];
+    }
+
+    public function receiptPreviousBalance(Sale $sale, ?Customer $customer = null): float
+    {
+        if (!$sale->customer_id) {
+            return 0.0;
+        }
+
+        $snapshot = data_get($sale->payment_details, 'previous_customer_balance');
+        if (is_numeric($snapshot)) {
+            return max(0, (float) $snapshot);
+        }
+
+        $companyId = (int) ($sale->company_id ?: session('current_tenant_id') ?: auth()->user()?->company_id);
+        if (!$customer && $companyId > 0) {
+            $customer = Customer::withoutGlobalScope('tenant')
+                ->where('company_id', $companyId)->find($sale->customer_id);
+        }
+
+        return $this->outstandingBalance(
+            (int) $sale->customer_id,
+            $customer,
+            $this->workspaceSales($companyId)->where('sales.id', '<', $sale->id),
+        );
+    }
+
+    private function workspaceSales(int $companyId): Builder
+    {
+        return Sale::withoutGlobalScope('company_id')
+            ->when($companyId > 0 && Schema::hasColumn('sales', 'company_id'),
+                fn ($query) => $query->where(function ($owner) use ($companyId) {
+                    $owner->where('sales.company_id', $companyId);
+                    if (Schema::hasColumn('sales', 'user_id')) {
+                        $owner->orWhere(fn ($legacy) => $legacy->whereNull('sales.company_id')
+                            ->whereIn('sales.user_id', \App\Models\User::query()->select('id')->where('company_id', $companyId)));
+                    }
+                }),
+                fn ($query) => $query->where('sales.user_id', auth()->id()));
     }
 
     public function outstandingBalance(

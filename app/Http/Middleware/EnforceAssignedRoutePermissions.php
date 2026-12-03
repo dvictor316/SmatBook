@@ -56,6 +56,9 @@ class EnforceAssignedRoutePermissions
             $uri === 'api/user' => [],
             $name === 'sales.store' => ['sales.pos.create', 'sales.invoices.create'],
             $name === 'sales.returnToPos' => ['sales.pos.view'],
+            in_array($name, ['sales.show', 'sales.invoice.show', 'sales.invoice.print', 'sales.invoice.receipt-pdf'], true) => [
+                'sales.invoices.view_all', 'sales.invoices.view_own', 'sales.invoices.view', 'sales.pos.view',
+            ],
             $name === 'pos.return.store' => ['sales.invoices.edit'],
             str_starts_with($name, 'pos.suspense.') => [
                 str_ends_with($name, '.index') ? 'sales.pos.view' : 'sales.pos.create',

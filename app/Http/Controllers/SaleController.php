@@ -546,9 +546,35 @@ class SaleController extends Controller
 
     private function scopedCustomers()
     {
-        $query = Customer::query();
+        $query = Customer::withoutGlobalScope('tenant');
         $this->applyTenantScope($query, 'customers');
-        $this->applyBranchScope($query, 'customers');
+        if (strtolower(trim((string) session('active_branch_scope', ''))) !== 'all') {
+            $branch = $this->getActiveBranchContext();
+            $branchId = trim((string) ($branch['id'] ?? ''));
+            $branchName = trim((string) ($branch['name'] ?? ''));
+            $schema = app(SchemaColumnCache::class);
+            $hasBranchId = $schema->hasColumn('customers', 'branch_id');
+            $hasBranchName = $schema->hasColumn('customers', 'branch_name');
+
+            if (($branchId !== '' || $branchName !== '') && ($hasBranchId || $hasBranchName)) {
+                $query->where(function ($scope) use ($branchId, $branchName, $hasBranchId, $hasBranchName) {
+                    if ($hasBranchId && $branchId !== '') {
+                        $scope->where('customers.branch_id', $branchId);
+                    } elseif ($hasBranchName && $branchName !== '') {
+                        $scope->where('customers.branch_name', $branchName);
+                    }
+                    $scope->orWhere(function ($shared) use ($branchName, $hasBranchId, $hasBranchName) {
+                        if ($hasBranchId) {
+                            $shared->where(fn ($id) => $id->whereNull('customers.branch_id')->orWhere('customers.branch_id', ''));
+                        }
+                        if ($hasBranchName) {
+                            $shared->where(fn ($name) => $name->whereNull('customers.branch_name')
+                                ->orWhereIn('customers.branch_name', ['', $branchName]));
+                        }
+                    });
+                });
+            }
+        }
 
         if (auth()->user()?->isDemoUser()) {
             $previewCustomerId = (int) session('demo_customer_preview_id', 0);
@@ -916,6 +942,7 @@ class SaleController extends Controller
 
     public function posSales(Request $request)
     {
+        $filters = $request->validate(['invoice_no' => ['nullable', 'string', 'max:100']]);
         $reportingPeriod = \App\Support\ReportingPeriod::fromRequest($request, 'all');
         $reportRelations = ['customer', 'user', 'items'];
         if (app(SchemaColumnCache::class)->hasTable('payments') && app(SchemaColumnCache::class)->hasTable('accounts')
@@ -959,17 +986,20 @@ class SaleController extends Controller
                 ->all();
         }
 
-        if (app(SchemaColumnCache::class)->hasColumn('sales', 'terminal_id')) {
-            $query->whereNotNull('terminal_id');
-        } elseif (app(SchemaColumnCache::class)->hasColumn('sales', 'payment_details')) {
-            $query->where(function ($builder) {
-                $builder->where('payment_details->source', 'pos')
-                    ->orWhere('payment_details', 'like', '%"source":"pos"%');
-            });
-        }
+        $this->applyPosSalesSource($query);
 
-        if ($request->invoice_no) {
-            $query->where('invoice_no', 'like', '%' . $request->invoice_no . '%');
+        $reference = ltrim(trim((string) ($filters['invoice_no'] ?? '')), '# ');
+        if ($reference !== '') {
+            $hasReceiptNo = app(SchemaColumnCache::class)->hasColumn('sales', 'receipt_no');
+            $query->where(function ($search) use ($reference, $hasReceiptNo) {
+                $search->whereRaw('LOWER(sales.invoice_no) LIKE ?', ['%'.mb_strtolower($reference).'%']);
+                if ($hasReceiptNo) {
+                    $search->orWhereRaw('LOWER(sales.receipt_no) LIKE ?', ['%'.mb_strtolower($reference).'%']);
+                }
+                if (ctype_digit($reference)) {
+                    $search->orWhere('sales.id', $reference);
+                }
+            });
         }
         if ($request->customer_name) {
             $this->applyCustomerNameFilter($query, (string) $request->customer_name);
@@ -1010,6 +1040,7 @@ class SaleController extends Controller
                             : (string) $saleDate;
 
                         $row = [
+                            'sale_date' => $formattedDate,
                             'invoice_no' => (string) ($sale->invoice_no ?? ''),
                             'customer' => (string) ($sale->customer_name ?? optional($sale->customer)->customer_name ?? optional($sale->customer)->name ?? 'Customer'),
                             'items_count' => (int) ($sale->items?->count() ?? 0),
@@ -1018,7 +1049,6 @@ class SaleController extends Controller
                             'amount_paid' => (float) ($sale->amount_paid ?? $sale->paid ?? 0),
                             'payment_method' => $sale->payment_report_label,
                             'payment_status' => strtoupper((string) ($sale->payment_status ?? '')),
-                            'sale_date' => $formattedDate,
                         ];
                         if ($this->paymentAccountId) {
                             $row['selected_account_amount'] = PosSalesAccountFilter::amount($sale, $this->paymentAccountId);
@@ -1030,6 +1060,7 @@ class SaleController extends Controller
                 public function headings(): array
                 {
                     return array_merge([
+                        'Sale Date',
                         'Invoice No',
                         'Customer',
                         'Items Count',
@@ -1038,7 +1069,6 @@ class SaleController extends Controller
                         'Amount Paid',
                         'Payment Method',
                         'Payment Status',
-                        'Sale Date',
                     ], $this->paymentAccountId ? ['Paid Into Selected Account'] : []);
                 }
             }, 'pos-sales-' . now()->format('Y-m-d-His') . '.xlsx');
@@ -1103,6 +1133,41 @@ class SaleController extends Controller
             'showChargeToRoomSummary',
             'paymentStatusSummary'
         ));
+    }
+
+    private function applyPosSalesSource($query): void
+    {
+        $schema = app(SchemaColumnCache::class);
+        $hasTerminal = $schema->hasColumn('sales', 'terminal_id');
+        $hasDetails = $schema->hasColumn('sales', 'payment_details');
+        if (!$hasTerminal && !$hasDetails) {
+            return;
+        }
+
+        $query->where(function ($source) use ($hasTerminal, $hasDetails) {
+            if ($hasTerminal) {
+                $source->whereNotNull('sales.terminal_id');
+            }
+            if ($hasDetails) {
+                $source->orWhere('sales.payment_details->source', 'pos');
+            }
+        });
+    }
+
+    private function visibleSaleDocument(int|string $id, array $relations): Sale
+    {
+        $query = Sale::with($relations);
+        $this->applyTenantScope($query, 'sales');
+        $user = auth()->user();
+        if ($user && !$user->isSuperAdmin() && $user->hasPermissionTo('sales.pos.view')
+            && !$user->hasPermissionTo('sales.invoices.view')
+            && !$user->hasPermissionTo('sales.invoices.view_all')
+            && !$user->hasPermissionTo('sales.invoices.view_own')) {
+            $this->applyPosSalesSource($query);
+            $this->applyBranchScope($query, 'sales');
+        }
+
+        return $query->findOrFail($id);
     }
 
 
@@ -1280,12 +1345,7 @@ public function customerDetails($id = null)
 
             $customers = collect();
             if ($schema->hasTable('customers')) {
-                $customerOrderColumn = $this->customerNameColumn() ?? 'id';
-                $customers = Customer::query()
-                    ->orderBy($customerOrderColumn, 'asc')
-                    ->tap(fn ($query) => $this->applyTenantScope($query, 'customers'))
-                    ->tap(fn ($query) => $this->applyBranchScope($query, 'customers'))
-                    ->get();
+                $customers = $this->scopedCustomers()->get();
             }
 
             $sales = $schema->hasTable('sales')
@@ -1332,8 +1392,7 @@ public function customerDetails($id = null)
 
     public function showSale($id)
     {
-        $sale = $this->findScopedSale($id, ['customer', 'items.product', 'user']);
-        abort_if(!$sale, 404);
+        $sale = $this->visibleSaleDocument($id, ['customer', 'items.product', 'user']);
         $activeBranch = $this->getActiveBranchContext();
         $bankAccounts = app(SchemaColumnCache::class)->hasTable('banks')
             ? $this->scopedBanks()->get()
@@ -2406,6 +2465,7 @@ $sale = Sale::create([
             'payment_status' => $finalPaymentStatus,
             'payment_details' => [
                 'source' => 'pos',
+                'previous_customer_balance' => app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale, $selectedCustomer),
                 'invoice_discount' => [
                     'type' => $invoiceDiscountType,
                     'value' => $invoiceDiscountValue,
@@ -2545,6 +2605,7 @@ $sale = Sale::create([
         $receiptData = null;
         try {
             $receiptSale = $sale->fresh()->load(['items.product:id,name', 'customer', 'user:id,name']);
+            $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($receiptSale);
             $receiptPaymentDetails = is_array($receiptSale->payment_details) ? $receiptSale->payment_details : [];
             $receiptInvoiceDiscount = is_array($receiptPaymentDetails['invoice_discount'] ?? null)
                 ? $receiptPaymentDetails['invoice_discount']
@@ -2593,6 +2654,7 @@ $sale = Sale::create([
                 'paid' => (float) ($receiptSale->amount_paid ?? $receiptSale->paid ?? 0),
                 'amount_paid' => (float) ($receiptSale->amount_paid ?? $receiptSale->paid ?? 0),
                 'balance' => (float) ($receiptSale->balance ?? 0),
+                'previous_customer_balance' => $previousCustomerBalance,
                 'change_amount' => (float) ($receiptSale->change_amount ?? 0),
                 'items' => $receiptItems,
             ];
@@ -2601,17 +2663,6 @@ $sale = Sale::create([
                 ? $receiptFormat
                 : 'standard';
             $paperWidth = $receiptFormat === 'thermal-58' ? 58 : 80;
-            $previousCustomerBalance = 0.0;
-            if ($receiptSale->customer_id) {
-                $balanceQuery = Sale::query();
-                $this->applyTenantScope($balanceQuery, 'sales');
-                $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->outstandingBalance(
-                    (int) $receiptSale->customer_id,
-                    $receiptSale->customer,
-                    $balanceQuery,
-                    (int) $receiptSale->id
-                );
-            }
             $receiptCompany = Company::find($receiptSale->company_id) ?? auth()->user()?->company;
             $receiptHtml = view($receiptFormat === 'standard' ? 'Sales.Invoices.print' : 'Sales.Invoices.thermal', [
                 'sale' => $receiptSale,
@@ -2643,8 +2694,7 @@ $sale = Sale::create([
 
     public function showInvoice($id)
     {
-        $sale = $this->findScopedSale($id, ['items.product', 'customer']);
-        abort_if(!$sale, 404);
+        $sale = $this->visibleSaleDocument($id, ['items.product', 'customer']);
         $company = Company::find($sale->company_id)
             ?? auth()->user()?->company
             ?? new Company();
@@ -2656,21 +2706,12 @@ $sale = Sale::create([
 
     public function printInvoice(Request $request, $id)
     {
-        $saleQuery = Sale::with([
+        $sale = $this->visibleSaleDocument($id, [
             'items.product:id,name',
             'customer',
             'user:id,name',
         ]);
-        $this->applyTenantScope($saleQuery, 'sales');
-        $sale = $saleQuery->findOrFail($id);
-        $balanceQuery = Sale::query();
-        $this->applyTenantScope($balanceQuery, 'sales');
-        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->outstandingBalance(
-            (int) $sale->customer_id,
-            $sale->customer,
-            $balanceQuery,
-            (int) $sale->id
-        );
+        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
 
         $format = $request->query('format') === 'thermal' ? 'thermal' : 'standard';
         $paperWidth = in_array((int) $request->query('paper'), [58, 80], true)
@@ -2689,22 +2730,12 @@ $sale = Sale::create([
 
     public function receiptPdf($id)
     {
-        $saleQuery = Sale::with([
+        $sale = $this->visibleSaleDocument($id, [
             'items.product:id,name',
             'customer',
             'user:id,name',
         ]);
-        $this->applyTenantScope($saleQuery, 'sales');
-        $sale = $saleQuery->findOrFail($id);
-
-        $balanceQuery = Sale::query();
-        $this->applyTenantScope($balanceQuery, 'sales');
-        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->outstandingBalance(
-            (int) $sale->customer_id,
-            $sale->customer,
-            $balanceQuery,
-            (int) $sale->id
-        );
+        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
         $company = Company::find($sale->company_id) ?? auth()->user()?->company;
         $paperHeightMm = min(1500, max(170, 150 + ($sale->items->count() * 18)));
         $paperHeightPoints = $paperHeightMm * 72 / 25.4;
