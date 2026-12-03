@@ -48,12 +48,16 @@ trait TenantScoped
             $canViewAllPayments = $table === 'payments'
                 && method_exists($user, 'hasPermissionTo')
                 && $user->hasPermissionTo('finance.payments.view');
+            $canViewAllCustomers = $table === 'customers'
+                && request()->isMethodSafe()
+                && ($user->hasPermissionTo('customers.customers.view_all') || $user->hasPermissionTo('customers.customers.view'));
+            $includeCompanyWideRecords = $includeCompanyWideRecords || $canViewAllCustomers;
             \App\Support\TenantOwnershipScope::apply(
                 $builder,
                 $table,
                 $companyId,
                 $userId,
-                $canViewAllPayments,
+                $canViewAllPayments || $canViewAllCustomers,
                 $canViewAllPayments ? ['user_id', 'created_by'] : ['user_id'],
             );
 

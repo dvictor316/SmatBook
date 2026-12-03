@@ -5,7 +5,9 @@ namespace Tests\Feature\Sales;
 use App\Http\Middleware\{EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, VerifyTenantSession};
 use App\Models\Company;
 use App\Models\Customer;
+use App\Models\Permission;
 use App\Models\Product;
+use App\Models\Role;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -102,6 +104,66 @@ class PosSalesRegisterTest extends TestCase
         ]);
 
         return $staff;
+    }
+
+    public function test_cashier_can_find_and_print_an_admin_invoice_with_assigned_permissions(): void
+    {
+        $company = Company::create(['name' => 'Shared Invoicing Workspace', 'plan' => 'Enterprise']);
+        $admin = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        $customer = Customer::create([
+            'company_id' => $company->id, 'user_id' => $admin->id, 'customer_name' => 'Admin Customer',
+        ]);
+        $legacyCustomer = Customer::create([
+            'user_id' => $admin->id, 'customer_name' => 'Legacy Admin Customer',
+        ]);
+        $invoice = Sale::create([
+            'company_id' => $company->id, 'user_id' => $admin->id, 'customer_id' => $customer->id,
+            'invoice_no' => 'INV-ADMIN-CASHIER', 'branch_id' => 'hq', 'total' => 50,
+        ]);
+        $product = Product::create([
+            'company_id' => $company->id, 'user_id' => $admin->id, 'branch_id' => 'hq',
+            'name' => 'Admin Invoice Item', 'sku' => 'ADMIN-INVOICE-ITEM', 'price' => 50, 'purchase_price' => 25,
+        ]);
+        $invoice->items()->create([
+            'company_id' => $company->id, 'branch_id' => 'hq', 'product_id' => $product->id,
+            'qty' => 1, 'unit_price' => 50, 'subtotal' => 50, 'total_price' => 50,
+        ]);
+        $otherCompany = Company::create(['name' => 'Separate Invoicing Workspace', 'plan' => 'Enterprise']);
+        $outsider = User::factory()->create(['company_id' => $otherCompany->id, 'role' => 'admin']);
+        $foreignCustomer = Customer::create(['user_id' => $outsider->id, 'customer_name' => 'Foreign Legacy Customer']);
+        $foreignInvoice = Sale::create([
+            'company_id' => $otherCompany->id, 'user_id' => $outsider->id, 'customer_id' => $foreignCustomer->id,
+            'invoice_no' => 'INV-FOREIGN-ADMIN', 'branch_id' => 'hq', 'total' => 100,
+        ]);
+
+        $cashier = $this->usePosAsStaff($company);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Cashier Printing']);
+        $role->permissions()->sync(collect([
+            'sales.pos.view', 'sales.pos.create', 'customers.customers.view_all', 'sales.invoices.view_all',
+        ])->map(fn ($name) => Permission::firstOrCreate(['name' => $name])->id));
+        $cashier->update(['role_id' => $role->id, 'permissions_override' => null]);
+        $this->actingAs($cashier->fresh());
+
+        $this->get(route('sales.showPos'))->assertOk()->assertSee('Find Invoice')->assertSee('Legacy Admin Customer')
+            ->assertDontSee('Foreign Legacy Customer');
+        $this->get(route('pos.sales', ['invoice_no' => $invoice->invoice_no]))->assertOk()
+            ->assertSee(route('invoices.index', ['search' => $invoice->invoice_no]));
+        $this->get(route('invoices.index', ['search' => $invoice->invoice_no]))->assertOk()
+            ->assertViewHas('invoices', fn ($invoices) => $invoices->pluck('id')->all() === [$invoice->id]);
+        $this->get(route('customers.index'))->assertOk()->assertSee('Admin Customer')->assertSee('Legacy Admin Customer')
+            ->assertDontSee('Foreign Legacy Customer');
+        $this->get(route('customers.show', $customer->id))->assertOk()->assertSee($invoice->invoice_no)
+            ->assertSee(route('invoice-details-admin.print', ['id' => $invoice->id, 'autoprint' => 1]));
+        $this->get(route('invoice-details-admin.print', $invoice->id))->assertOk()
+            ->assertSee($invoice->invoice_no)->assertSee('Admin Invoice Item');
+        $this->getJson(route('customers.show', $foreignCustomer->id))->assertNotFound();
+        $this->getJson(route('invoice-details-admin.print', $foreignInvoice->id))->assertNotFound();
+        $this->deleteJson(route('invoices.destroy', $invoice->id))->assertForbidden();
+
+        $cashier->update(['permissions_override' => ['sales.pos.view', 'customers.customers.view_all', 'sales.invoices.view_own']]);
+        $this->actingAs($cashier->fresh());
+        $this->getJson(route('customers.show', $customer->id))->assertOk()->assertDontSee($invoice->invoice_no);
+        $this->getJson(route('invoice-details-admin.print', $invoice->id))->assertNotFound();
     }
 
     public function test_pos_sells_a_half_unit_and_records_the_fractional_stock_movement(): void

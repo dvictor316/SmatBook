@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\Sale;
 use App\Models\Transaction;
 use App\Support\LedgerService;
+use App\Support\TenantOwnershipScope;
 use App\Traits\HasUniqueReceiptNumber;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -25,18 +26,20 @@ class CustomerController extends Controller
 {
     use HasUniqueReceiptNumber;
 
-    private function applyTenantScope($query)
+    private function applyTenantScope($query, bool $workspaceRead = false)
     {
         $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
         $userId = (int) (auth()->id() ?? 0);
 
-        if ($companyId > 0 && Schema::hasColumn('customers', 'company_id')) {
+        $user = auth()->user();
+        if ($workspaceRead && $user && ($user->hasPermissionTo('customers.customers.view_all') || $user->hasPermissionTo('customers.customers.view'))) {
+            TenantOwnershipScope::apply($query, 'customers', $companyId, $userId, true);
+        } elseif ($companyId > 0 && Schema::hasColumn('customers', 'company_id')) {
             $query->where('company_id', $companyId);
         } elseif ($userId > 0 && Schema::hasColumn('customers', 'user_id')) {
             $query->where('user_id', $userId);
         }
 
-        $user = auth()->user();
         if ($user && !$user->hasPermissionTo('customers.customers.view_all')
             && !$user->hasPermissionTo('customers.customers.view')
             && $user->hasPermissionTo('customers.customers.view_own')) {
@@ -217,7 +220,7 @@ class CustomerController extends Controller
      */
     public function show($id)
     {
-        $customerQuery = $this->applyTenantScope(Customer::query());
+        $customerQuery = $this->applyTenantScope(Customer::query(), workspaceRead: true);
         $this->withSalesBalances($customerQuery);
         $customer = $customerQuery->findOrFail($id);
         $this->applyCustomerListBalance($customer);
@@ -254,8 +257,11 @@ class CustomerController extends Controller
         if ($user && !$user->hasPermissionTo('sales.invoices.view_all')
             && !$user->hasPermissionTo('sales.invoices.view')
             && $user->hasPermissionTo('sales.invoices.view_own')) {
-            abort_unless(Schema::hasColumn('invoices', 'user_id'), 403);
-            $invoicesQuery->where('invoices.user_id', $user->id);
+            if (Schema::hasColumn('invoices', 'user_id')) {
+                $invoicesQuery->where('invoices.user_id', $user->id);
+            } else {
+                $invoicesQuery->whereRaw('1 = 0');
+            }
         }
         $invoices = $invoicesQuery->get();
         $customer->setRelation('invoices', $invoices);
@@ -287,7 +293,17 @@ class CustomerController extends Controller
             ]
         ];
 
-        return view('Customers.customer-details', compact('customer', 'invoices', 'invoicescards'));
+        $recentSales = collect();
+        if ($user && ($user->hasPermissionTo('sales.invoices.view_all')
+            || $user->hasPermissionTo('sales.invoices.view_own')
+            || $user->hasPermissionTo('sales.invoices.view'))) {
+            $invoiceQuery = Sale::query()->where('sales.customer_id', $customer->id);
+            $this->applySaleTenantScope($invoiceQuery, includeWorkspaceOwners: true);
+            $recentSales = $this->excludeOpeningBalanceSales($invoiceQuery)->latest('sales.created_at')
+                ->limit(20)->get(['id', 'invoice_no', 'created_at', 'total', 'payment_status']);
+        }
+
+        return view('Customers.customer-details', compact('customer', 'invoices', 'invoicescards', 'recentSales'));
     }
 
     /**
@@ -431,7 +447,7 @@ class CustomerController extends Controller
     private function buildCustomerQuery(Request $request, ?string $fixedStatus = null)
     {
         $query = Customer::query()->latest();
-        $this->applyTenantScope($query);
+        $this->applyTenantScope($query, workspaceRead: true);
 
         $search = trim((string) $request->input('search', ''));
         if ($search !== '') {
@@ -645,12 +661,15 @@ class CustomerController extends Controller
         });
     }
 
-    private function applySaleTenantScope($query)
+    private function applySaleTenantScope($query, bool $includeWorkspaceOwners = false)
     {
         $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
         $userId = (int) (auth()->id() ?? 0);
 
-        if ($companyId > 0 && Schema::hasColumn('sales', 'company_id')) {
+        $user = auth()->user();
+        if ($includeWorkspaceOwners && $user && ($user->hasPermissionTo('sales.invoices.view_all') || $user->hasPermissionTo('sales.invoices.view'))) {
+            TenantOwnershipScope::apply($query, 'sales', $companyId, $userId, true);
+        } elseif ($companyId > 0 && Schema::hasColumn('sales', 'company_id')) {
             $query->where(function ($tenant) use ($companyId, $userId) {
                 $tenant->where('sales.company_id', $companyId);
                 if ($userId > 0 && Schema::hasColumn('sales', 'user_id')) {
@@ -663,7 +682,6 @@ class CustomerController extends Controller
             $query->where('user_id', $userId);
         }
 
-        $user = auth()->user();
         if ($user && !$user->hasPermissionTo('sales.invoices.view_all')
             && !$user->hasPermissionTo('sales.invoices.view')
             && $user->hasPermissionTo('sales.invoices.view_own')) {

@@ -543,14 +543,25 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @forelse ($invoices as $invoice)
+                                    @forelse (($recentSales ?? collect())->concat($invoices) as $invoice)
+                                        @php
+                                            $isSale = $invoice instanceof \App\Models\Sale;
+                                            $status = $isSale ? $invoice->payment_status : $invoice->status;
+                                        @endphp
                                         <tr>
-                                            <td class="ps-4 fw-bold">#INV-{{ $invoice->id }}</td>
+                                            <td class="ps-4">
+                                                @if($isSale)
+                                                    <a class="fw-bold" href="{{ route('invoice-details-admin', $invoice->id) }}">{{ $invoice->invoice_no }}</a>
+                                                    <a class="ms-2 small" href="{{ route('invoice-details-admin.print', ['id' => $invoice->id, 'autoprint' => 1]) }}" target="_blank" rel="noopener">Print</a>
+                                                @else
+                                                    <span class="fw-bold">#INV-{{ $invoice->id }}</span>
+                                                @endif
+                                            </td>
                                             <td>{{ $invoice->created_at->format('d M Y') }}</td>
-                                            <td>{{ $customer->currency ?: '₦' }}{{ \App\Support\CompactNumber::format($invoice->total_amount, 2) }}</td>
+                                            <td>{{ $customer->currency ?: '₦' }}{{ \App\Support\CompactNumber::format($isSale ? $invoice->total : $invoice->total_amount, 2) }}</td>
                                             <td>
-                                                <span class="badge rounded-pill {{ $invoice->status === 'paid' ? 'bg-success text-white' : 'bg-warning text-dark' }}">
-                                                    {{ ucfirst($invoice->status) }}
+                                                <span class="badge rounded-pill {{ $status === 'paid' ? 'bg-success text-white' : 'bg-warning text-dark' }}">
+                                                    {{ ucfirst($status) }}
                                                 </span>
                                             </td>
                                         </tr>

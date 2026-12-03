@@ -527,6 +527,9 @@
                         <i class="fas fa-code-branch me-2 text-primary"></i>
                         Active Branch: {{ $activeBranch['name'] ?? 'All Business Activity' }}
                     </span>
+                    @if(\App\Support\PlanAccess::resolveTierForUser($posSalesUser) !== 'starter' && $posSalesCan(['sales.invoices.view_all', 'sales.invoices.view_own', 'sales.invoices.view']))
+                        <a class="btn btn-sm btn-outline-primary ms-2" href="{{ route('invoices.index', ['search' => ltrim(trim((string) request('invoice_no')), '# ')]) }}">Find Invoice</a>
+                    @endif
                 </div>
         </div>
         <div class="d-none d-md-flex gap-3 align-items-center">

@@ -555,7 +555,12 @@ class SaleController extends Controller
     private function scopedCustomers()
     {
         $query = Customer::withoutGlobalScope('tenant');
-        $this->applyTenantScope($query, 'customers');
+        $user = auth()->user();
+        if ($user && ($user->hasPermissionTo('customers.customers.view_all') || $user->hasPermissionTo('customers.customers.view'))) {
+            TenantOwnershipScope::apply($query, 'customers', $this->tenantCompanyId(), (int) $user->id, true);
+        } else {
+            $this->applyTenantScope($query, 'customers');
+        }
         if (strtolower(trim((string) session('active_branch_scope', ''))) !== 'all') {
             $branch = $this->getActiveBranchContext();
             $branchId = trim((string) ($branch['id'] ?? ''));

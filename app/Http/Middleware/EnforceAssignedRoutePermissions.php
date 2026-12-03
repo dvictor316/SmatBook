@@ -206,7 +206,9 @@ class EnforceAssignedRoutePermissions
             return ['reports', 'reports'];
         }
         if (in_array($first, [
-            'add-invoice', 'edit-invoice', 'invoices', 'invoice-details-admin', 'invoice-details',
+            'add-invoice', 'edit-invoice', 'invoices', 'invoices-list', 'invoices-paid', 'invoices-unpaid',
+            'invoices-cancelled', 'invoices-draft', 'invoices-overdue', 'invoices-refunded',
+            'invoice-details-admin', 'invoice-details',
             'clone-invoice', 'send-invoice', 'cashreceipt-4', 'get-invoice-items',
             'add-delivery-challans', 'edit-delivery-challans', 'delivery-challans',
         ], true)
