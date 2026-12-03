@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\{Payment, Sale, Account, Bank, Transaction, Subscription, User, Company, Customer, FinanceApproval};
 use App\Support\LedgerService;
+use App\Support\TenantOwnershipScope;
 use App\Traits\HasUniqueReceiptNumber;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth, DB, Log, File, Http, Schema, Storage};
@@ -21,6 +22,27 @@ class PaymentController extends Controller
         $companyId = (int) (session('current_tenant_id') ?? Auth::user()?->company_id ?? 0);
         $userId = (int) (Auth::id() ?? 0);
         $scoped = false;
+
+        if ($table === 'sales') {
+            $user = Auth::user();
+            $canViewAllInvoices = $user && (
+                $user->hasPermissionTo('sales.invoices.view_all')
+                || $user->hasPermissionTo('sales.invoices.view')
+            );
+            return TenantOwnershipScope::apply($query, $table, $companyId, $userId, (bool) $canViewAllInvoices);
+        }
+
+        if ($table === 'payments' && Schema::hasColumn($table, 'company_id')) {
+            $canViewAllPayments = Auth::user()?->hasPermissionTo('finance.payments.view') ?? false;
+            return TenantOwnershipScope::apply(
+                $query,
+                $table,
+                $companyId,
+                $userId,
+                $canViewAllPayments,
+                $canViewAllPayments ? ['user_id', 'created_by'] : ['user_id'],
+            );
+        }
 
         if ($table === 'payments' && $companyId > 0 && !Schema::hasColumn($table, 'company_id')) {
             $query->where(function ($sub) use ($companyId) {

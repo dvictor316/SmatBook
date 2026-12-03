@@ -356,6 +356,72 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->assertSame(['Own Vendor'], $vendors->getCollection()->pluck('name')->all());
     }
 
+    public function test_view_all_role_permissions_include_legacy_invoices_and_payment_receipts_for_workspace_staff(): void
+    {
+        [$user, $company] = $this->workspace('cashier', null);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Invoice Auditor']);
+        $permissions = collect([
+            'sales.invoices.view_all',
+            'finance.payments.view',
+        ])->map(fn ($name) => Permission::firstOrCreate(['name' => $name])->id)->all();
+        $role->permissions()->sync($permissions);
+        $user->update(['role_id' => $role->id, 'permissions_override' => null]);
+
+        $colleague = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']);
+        $outsideCompany = Company::create(['name' => 'Outside Workspace', 'plan' => 'Enterprise']);
+        $outsider = User::factory()->create(['company_id' => $outsideCompany->id, 'role' => 'cashier']);
+
+        $legacySale = Sale::create([
+            'company_id' => null,
+            'user_id' => $colleague->id,
+            'invoice_no' => 'TEAM-LEGACY-INVOICE',
+            'subtotal' => 100,
+            'total' => 100,
+            'balance' => 100,
+        ]);
+        $outsideSale = Sale::create([
+            'company_id' => $outsideCompany->id,
+            'user_id' => $outsider->id,
+            'invoice_no' => 'OUTSIDE-LEGACY-INVOICE',
+            'subtotal' => 100,
+            'total' => 100,
+            'balance' => 100,
+        ]);
+        $legacyPayment = Payment::create([
+            'company_id' => null,
+            'user_id' => $colleague->id,
+            'created_by' => $colleague->id,
+            'sale_id' => $legacySale->id,
+            'amount' => 100,
+            'method' => 'Cash',
+            'status' => 'Completed',
+            'receipt_no' => 'TEAM-LEGACY-RECEIPT',
+        ]);
+        $outsidePayment = Payment::create([
+            'company_id' => $outsideCompany->id,
+            'user_id' => $outsider->id,
+            'created_by' => $outsider->id,
+            'sale_id' => $outsideSale->id,
+            'amount' => 100,
+            'method' => 'Cash',
+            'status' => 'Completed',
+            'receipt_no' => 'OUTSIDE-LEGACY-RECEIPT',
+        ]);
+
+        config()->set('tenancy.enforce_scopes_in_console', true);
+        $this->actingAs($user)->withSession([
+            'current_tenant_id' => $company->id,
+            'active_branch_scope' => 'all',
+        ]);
+
+        $this->get(route('invoices.index'))->assertOk()
+            ->assertSee('TEAM-LEGACY-INVOICE')
+            ->assertDontSee('OUTSIDE-LEGACY-INVOICE');
+        $this->get(route('payments.receipt', $legacyPayment->id))->assertOk()
+            ->assertSee('TEAM-LEGACY-RECEIPT');
+        $this->getJson(route('payments.receipt', $outsidePayment->id))->assertNotFound();
+    }
+
     public function test_revoked_purchase_permissions_hide_purchase_navigation(): void
     {
         $this->workspace('cashier', ['dashboard.overview.view']);

@@ -38,6 +38,7 @@ use App\Support\PriceListUsage;
 use App\Support\SalesPaymentModeFilter;
 use App\Support\PosSalesAccountFilter;
 use App\Support\SchemaColumnCache;
+use App\Support\TenantOwnershipScope;
 use App\Services\Hotel\HotelFolioService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
@@ -481,7 +482,14 @@ class SaleController extends Controller
         $companyId = $this->tenantCompanyId();
         $userId = (int) (auth()->id() ?? 0);
 
-        if ($companyId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'company_id')) {
+        if ($table === 'sales') {
+            $user = auth()->user();
+            $canViewAllInvoices = $user && (
+                $user->hasPermissionTo('sales.invoices.view_all')
+                || $user->hasPermissionTo('sales.invoices.view')
+            );
+            TenantOwnershipScope::apply($query, $table, $companyId, $userId, (bool) $canViewAllInvoices);
+        } elseif ($companyId > 0 && app(SchemaColumnCache::class)->hasColumn($table, 'company_id')) {
             $query->where(function ($sub) use ($table, $companyId, $userId) {
                 $sub->where("{$table}.company_id", $companyId);
 

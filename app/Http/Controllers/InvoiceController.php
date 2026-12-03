@@ -20,6 +20,7 @@ use App\Support\GeoCurrency;
 use App\Support\InventoryQuantity;
 use App\Support\LedgerService as LedgerPostingService;
 use App\Support\PriceListUsage;
+use App\Support\TenantOwnershipScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -454,7 +455,14 @@ class InvoiceController extends Controller
         $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
         $userId = (int) (auth()->id() ?? 0);
 
-        if ($companyId > 0 && Schema::hasColumn($table, 'company_id')) {
+        if ($table === 'sales') {
+            $user = auth()->user();
+            $canViewAllInvoices = $user && (
+                $user->hasPermissionTo('sales.invoices.view_all')
+                || $user->hasPermissionTo('sales.invoices.view')
+            );
+            TenantOwnershipScope::apply($query, $table, $companyId, $userId, (bool) $canViewAllInvoices);
+        } elseif ($companyId > 0 && Schema::hasColumn($table, 'company_id')) {
             $query->where("{$table}.company_id", $companyId);
         } elseif ($userId > 0 && Schema::hasColumn($table, 'user_id')) {
             $query->where("{$table}.user_id", $userId);

@@ -35,25 +35,15 @@ trait Multitenantable {
             $hasColumn = fn (string $column) => $schema
                 ? $schema->hasColumn($table, $column)
                 : Schema::hasColumn($table, $column);
-            $hasCompany = $hasColumn('company_id');
-            $hasUser = $hasColumn('user_id');
-
-            if ($hasCompany && $companyId > 0) {
-                $builder->where(function ($query) use ($table, $companyId, $hasUser, $userId) {
-                    $query->where($table . '.company_id', $companyId);
-
-                    if ($hasUser && $userId > 0) {
-                        $query->orWhere(function ($legacy) use ($table, $userId) {
-                            $legacy->whereNull($table . '.company_id')
-                                ->where($table . '.user_id', $userId);
-                        });
-                    }
-                });
-            } elseif ($hasUser && $userId > 0) {
-                $builder->where($table . '.user_id', $userId);
-            } elseif ($hasCompany || $hasUser) {
-                $builder->whereRaw('1 = 0');
-            }
+            $canViewAllInvoices = method_exists($user, 'hasPermissionTo')
+                && ($user->hasPermissionTo('sales.invoices.view_all') || $user->hasPermissionTo('sales.invoices.view'));
+            \App\Support\TenantOwnershipScope::apply(
+                $builder,
+                $table,
+                $companyId,
+                $userId,
+                $canViewAllInvoices,
+            );
 
             $requestBranchId = trim((string) request()->get('branch_id', ''));
             $requestAllBranches = strtolower(trim((string) session('active_branch_scope', ''))) === 'all';

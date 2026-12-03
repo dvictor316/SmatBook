@@ -45,25 +45,17 @@ trait TenantScoped
 
             $schema = app(SchemaColumnCache::class);
             $hasColumn = fn (string $column) => $schema->hasColumn($table, $column);
-            $hasCompany = $hasColumn('company_id');
-            $hasUser = $hasColumn('user_id');
-
-            if ($hasCompany && $companyId > 0) {
-                $builder->where(function ($q) use ($table, $companyId, $hasUser, $userId) {
-                    $q->where("{$table}.company_id", $companyId);
-
-                    if ($hasUser) {
-                        $q->orWhere(function ($sub) use ($table, $userId) {
-                            $sub->whereNull("{$table}.company_id")
-                                ->where("{$table}.user_id", $userId);
-                        });
-                    }
-                });
-            } elseif ($hasUser && $userId > 0) {
-                $builder->where("{$table}.user_id", $userId);
-            } elseif ($hasCompany || $hasUser) {
-                $builder->whereRaw('1 = 0');
-            }
+            $canViewAllPayments = $table === 'payments'
+                && method_exists($user, 'hasPermissionTo')
+                && $user->hasPermissionTo('finance.payments.view');
+            \App\Support\TenantOwnershipScope::apply(
+                $builder,
+                $table,
+                $companyId,
+                $userId,
+                $canViewAllPayments,
+                $canViewAllPayments ? ['user_id', 'created_by'] : ['user_id'],
+            );
 
             $requestBranchId = trim((string) request()->get('branch_id', ''));
             $requestAllBranches = strtolower(trim((string) session('active_branch_scope', ''))) === 'all';
