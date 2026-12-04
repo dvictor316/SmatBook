@@ -654,9 +654,17 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
     {{-- ─── Report Page ─────────────────────────────────────────── --}}
     <div class="bs-page">
 
+        @if($isBalanced)
+            <div class="alert alert-success no-print mb-3">
+                <strong>Balance Sheet totals are balanced.</strong>
+                Assets equal liabilities plus equity. The inventory and bank checks below are separate reconciliations; they do not mean this accounting equation is out of balance.
+            </div>
+        @endif
+
         @if(($negativeInventoryAccounts ?? collect())->isNotEmpty() || (isset($inventoryStockValue) && abs($inventoryLedgerBalance - $inventoryStockValue) >= 0.01))
             <div class="alert alert-warning no-print mb-3">
-                <div class="fw-semibold mb-1">Inventory reconciliation needed</div>
+                <div class="fw-semibold mb-1">Inventory subledger variance</div>
+                <div class="small mb-1">This is a separate stock-to-ledger check, not a Balance Sheet equation error.</div>
                 <div>Posted inventory {{ $fmt($inventoryLedgerBalance) }}
                     @isset($inventoryStockValue)
                         · Stock on hand at recorded unit cost {{ $fmt($inventoryStockValue) }}
@@ -674,9 +682,9 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                     </ul>
                 @endif
                 <div class="mt-2 small">
-                    <strong>Administrator action required</strong>
+                    <strong>Review the difference against source records</strong>
                     <ol class="mb-1 ps-3">
-                        <li>Compare stock valuation with the Inventory ledger for the selected branch and date.</li>
+                        <li>Confirm the stock valuation and ledger use the same report date and branch.</li>
                         <li>Correct missing or incorrect purchase receipts, stock adjustments, and sales returns using their source records.</li>
                         <li>Use a dated adjustment journal only after a verified stock count. Do not edit report totals directly.</li>
                     </ol>
@@ -689,16 +697,11 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
         @endif
 
         @if($overdraftAdminLines->isNotEmpty())
-            <div class="alert alert-warning no-print mb-3">
-                <div class="fw-semibold mb-1">Bank overdraft requires review</div>
-                <div class="small">A bank or cash account has a credit balance and is presented as a current liability.</div>
+            <div class="alert alert-info no-print mb-3">
+                <div class="fw-semibold mb-1">Bank overdrafts are shown as liabilities</div>
+                <div class="small">A credit balance on a bank or cash account is presented under current liabilities. This is normal for a genuine overdraft and does not by itself mean the Balance Sheet is out of balance.</div>
                 <div class="mt-2 small">
-                    <strong>Administrator action required</strong>
-                    <ol class="mb-1 ps-3">
-                        <li>Match the account to the bank statement and confirm whether the overdraft is real.</li>
-                        <li>Record any missing deposits, payments, bank charges, or reversals from the source documents.</li>
-                        <li>Keep a confirmed overdraft as a liability. It should only be corrected where the underlying entry is wrong.</li>
-                    </ol>
+                    Confirm it with bank reconciliation if it was unexpected:
                     <a href="{{ route('bank-reconciliation') }}">Open bank reconciliation</a>
                     @foreach($overdraftAdminLines as $account)
                         @if($url = $accountLedgerUrl($account))

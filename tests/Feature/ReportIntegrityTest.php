@@ -624,6 +624,38 @@ class ReportIntegrityTest extends TestCase
         $this->assertSame($transactionsBeforeReports, DB::table('transactions')->count());
     }
 
+    public function test_balanced_balance_sheet_explains_bank_overdraft_as_normal_liability_presentation(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $this->withoutReportAccessMiddleware()->actingAs($user)->withSession($this->branchSession($company));
+        $bank = $this->account($company, 'Moniepoint MFB', 'Asset', 'Bank');
+        $capital = $this->account($company, 'Owner Capital', 'Equity', 'Capital');
+        foreach ([[$bank, 0, 500], [$capital, 500, 0]] as [$account, $debit, $credit]) {
+            DB::table('transactions')->insert([
+                'account_id' => $account->id,
+                'company_id' => $company->id,
+                'branch_id' => 'hq',
+                'branch_name' => 'Headquarters',
+                'transaction_date' => today()->toDateString(),
+                'reference' => 'BANK-OVERDRAFT-1',
+                'description' => 'Confirmed bank overdraft',
+                'debit' => $debit,
+                'credit' => $credit,
+                'transaction_type' => 'Journal Entry',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $this->get(route('balance-sheet'))
+            ->assertOk()
+            ->assertViewHas('isBalanced', true)
+            ->assertSee('Balance Sheet totals are balanced')
+            ->assertSee('Bank overdrafts are shown as liabilities')
+            ->assertDontSee('Bank overdraft requires review')
+            ->assertDontSee('Administrator action required');
+    }
+
     public function test_sale_reposting_rolls_back_all_changes_when_a_journal_leg_fails(): void
     {
         [$user, $company] = $this->businessUser();

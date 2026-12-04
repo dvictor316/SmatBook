@@ -535,7 +535,8 @@ class StockAdjustmentTest extends TestCase
         $this->get(route('balance-sheet'))->assertOk()
             ->assertViewHas('inventoryLedgerBalance', 20.0)
             ->assertViewHas('inventoryStockValue', 70.0)
-            ->assertSee('Inventory reconciliation needed');
+            ->assertSee('Inventory subledger variance')
+            ->assertSee('separate stock-to-ledger check');
         $this->withMiddleware()->withoutMiddleware([
             \App\Http\Middleware\CheckPlanAccess::class,
             \App\Http\Middleware\SubscriptionActive::class,
