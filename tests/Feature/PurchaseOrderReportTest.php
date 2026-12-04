@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\{CheckPlanAccess, EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, SubscriptionActive, VerifyTenantSession};
-use App\Models\{Company, GoodsReceivedNote, Product, Purchase, Supplier, Unit, User};
+use App\Models\{Company, Customer, GoodsReceivedNote, Product, ProductUnit, Purchase, Supplier, Unit, User};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -85,6 +85,64 @@ class PurchaseOrderReportTest extends TestCase
         $this->assertEquals(2, $product->fresh()->stock);
         $this->get($outstanding)->assertOk()->assertSee('SUNRISE-ORDER-001')->assertSee('Outstanding: 3');
         $this->get($received)->assertOk()->assertSee('Partially received')->assertSee('05 Nov 2026')->assertDontSee('06 Nov 2026');
+    }
+
+    public function test_receiving_updates_only_an_explicit_and_authorized_stock_unit_selling_price(): void
+    {
+        $this->withSession(['active_branch_scope' => 'branch', 'active_branch_id' => '1']);
+        $supplier = Supplier::create(['name' => 'Unit Supplier', 'company_id' => $this->user->company_id, 'branch_id' => '1']);
+        $product = Product::create([
+            'name' => 'Rice', 'sku' => 'RECEIVING-PRICE', 'price' => 150, 'retail_price' => 150, 'purchase_price' => 100,
+            'company_id' => $this->user->company_id, 'user_id' => $this->user->id, 'branch_id' => '1', 'base_unit_name' => 'pcs',
+        ]);
+        $units = ['company_id' => $product->company_id, 'user_id' => $this->user->id, 'product_id' => $product->id, 'status' => 'active'];
+        $base = ProductUnit::create($units + ['unit_name' => 'Piece', 'unit_symbol' => 'pcs', 'conversion_factor' => 1, 'selling_price' => 140, 'is_base_unit' => true]);
+        $carton = ProductUnit::create($units + ['unit_name' => 'Carton', 'unit_symbol' => 'ctn', 'conversion_factor' => 12, 'selling_price' => 1800]);
+
+        $this->post(route('purchase-orders.store'), [
+            'purchase_id' => 'RECEIVING-PRICE-PO', 'supplier_id' => $supplier->id, 'purchase_date' => '2026-11-01',
+            'items' => [['product_id' => $product->id, 'quantity' => 2, 'rate' => 100]],
+        ])->assertSessionHasNoErrors()->assertRedirect(route('purchase-orders'));
+        $order = Purchase::where('purchase_no', 'RECEIVING-PRICE-PO')->firstOrFail();
+        $receipt = [
+            'supplier_id' => $supplier->id, 'purchase_order_id' => $order->id, 'received_date' => '2026-11-05',
+            'items' => [['product_id' => $product->id, 'product_name' => $product->name, 'received_quantity' => 1, 'unit_cost' => 100, 'sales_price' => 175.5]],
+        ];
+
+        $this->get(route('grn.create', ['purchase_order_id' => $order->id]))->assertOk()->assertDontSee('Selling Price');
+        $this->postJson(route('grn.store'), $receipt)->assertForbidden();
+        $this->assertEquals(0, $product->fresh()->stock);
+        $this->user->update(['permissions_override' => [...$this->user->permissions_override, 'inventory.products.edit', 'sales.pos.view', 'sales.pos.create']]);
+
+        $this->get(route('grn.create', ['purchase_order_id' => $order->id]))->assertOk()
+            ->assertSee('Selling Price')->assertSee('data-stock-unit="pcs"', false);
+        $this->post(route('grn.store'), $receipt)->assertSessionHasNoErrors()->assertRedirect(route('grn.index'));
+        $this->assertEquals(175.5, $product->fresh()->price);
+        $this->assertEquals(175.5, $product->fresh()->retail_price);
+        $this->assertEquals(175.5, $base->fresh()->selling_price);
+        $this->assertEquals(1800, $carton->fresh()->selling_price);
+        $this->assertEquals(100, $product->fresh()->purchase_price);
+
+        $receipt['items'][0]['sales_price'] = '';
+        $this->post(route('grn.store'), $receipt)->assertSessionHasNoErrors()->assertRedirect(route('grn.index'));
+        $this->assertEquals(175.5, $product->fresh()->price);
+        $this->assertEquals(2, $product->fresh()->stock);
+        $this->assertSame('received', $order->fresh()->status);
+
+        $customer = Customer::create([
+            'company_id' => $product->company_id, 'user_id' => $this->user->id, 'customer_name' => 'Receiving Price Customer',
+        ]);
+        $sale = $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id, 'payment_method' => 'Credit', 'total' => 175.5, 'paid' => 0,
+            'items' => [['id' => $product->id, 'qty' => 1, 'price' => 150, 'manualPrice' => false, 'unitType' => 'pcs']],
+        ])->assertOk()->assertJsonPath('success', true);
+        $this->assertDatabaseHas('sale_items', ['sale_id' => $sale->json('sale_id'), 'product_id' => $product->id, 'unit_price' => 175.5]);
+
+        unset($receipt['purchase_order_id']);
+        $receipt['items'][0]['sales_price'] = 0;
+        $this->post(route('grn.store'), $receipt)->assertSessionHasNoErrors()->assertRedirect(route('grn.index'));
+        $this->assertEquals(0, $product->fresh()->price);
+        $this->assertEquals(0, $base->fresh()->selling_price);
     }
 
     public function test_reports_filter_legacy_orders_and_scope_results_to_the_active_workspace_and_branch(): void

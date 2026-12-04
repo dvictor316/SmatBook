@@ -915,7 +915,6 @@ class PurchaseStockPostingTest extends TestCase
     public function test_sales_price_requires_inventory_permission_except_for_admins_and_invalid_prices_do_not_post_stock(): void
     {
         [$product, $payload] = $this->workspace();
-        Company::whereKey($product->company_id)->update(['owner_id' => auth()->id()]);
         $payload['products'][0]['sales_price'] = -1;
         $this->post(route('purchases.store'), $payload)->assertSessionHasErrors('products.0.sales_price');
         $this->assertStock($product, 5, 5);

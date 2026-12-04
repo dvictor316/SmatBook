@@ -7,7 +7,6 @@ use App\Models\Vendor;
 use App\Models\Supplier;
 use App\Models\Product;
 use App\Models\ProductBranchStock;
-use App\Models\ProductUnit;
 use App\Models\TaxCode;
 use App\Models\Bank;
 use App\Models\PurchaseItem;
@@ -25,6 +24,7 @@ use App\Models\Transaction;
 use App\Support\BranchInventoryService;
 use App\Support\LedgerService;
 use App\Support\PurchaseSignature;
+use App\Support\ReceivingSellingPrice;
 use App\Models\Transaction as LedgerTransaction;
 use Illuminate\Database\Eloquent\Builder;
 // -----------------------------
@@ -129,35 +129,6 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
 
         if (!$canViewAll && $user->hasPermissionTo('purchases.purchases.view_own')) {
             $query->where('purchases.user_id', $user->id);
-        }
-    }
-
-    private function canEditPurchaseSalesPrice(): bool
-    {
-        $user = auth()->user();
-        return $user && ($user->isSuperAdmin()
-            || $user->hasRole('administrator')
-            || $user->hasPermissionTo('inventory.products.edit'));
-    }
-
-    /** Prices entered on bills are per stock unit, independently of the purchase pack. */
-    private function updatePurchaseSalesPrice(Product $product, array $item): void
-    {
-        if (!isset($item['sales_price']) || $item['sales_price'] === '') {
-            return;
-        }
-        $price = round((float) $item['sales_price'], 2);
-        if ((float) ($product->retail_price ?? $product->price) === $price && (float) $product->price === $price) {
-            return;
-        }
-        $product->price = $price;
-        if (Schema::hasColumn('products', 'retail_price')) {
-            $product->retail_price = $price;
-        }
-        $product->save();
-        if (Schema::hasTable('product_units')) {
-            ProductUnit::where('product_id', $product->id)->where('is_base_unit', true)
-                ->update(['selling_price' => $price]);
         }
     }
 
@@ -543,7 +514,7 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
             'products.*.product_id' => 'required|exists:products,id',
             'products.*.quantity' => 'required|numeric|min:0.01',
             'products.*.rate' => 'required|numeric|min:0',
-            'products.*.sales_price' => 'nullable|numeric|min:0|max:999999999999.99',
+            'products.*.sales_price' => ReceivingSellingPrice::RULE,
             'products.*.unit' => 'nullable|string|max:80',
             'products.*.discount' => 'nullable|numeric|min:0',
             'products.*.tax_id' => 'nullable|exists:tax_codes,id',
@@ -564,9 +535,7 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
             ])->withInput();
         }
 
-        if (collect($validated['products'])->contains(fn ($item) => isset($item['sales_price']) && $item['sales_price'] !== '')) {
-            abort_unless($this->canEditPurchaseSalesPrice(), 403, 'You do not have permission to change product sales prices.');
-        }
+        ReceivingSellingPrice::authorize($validated['products'], $request->user());
 
         DB::beginTransaction();
         
@@ -673,7 +642,7 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
                     $itemPayload['branch_name'] = $purchase->branch_name ?? $activeBranch['name'];
                 }
 
-                $this->updatePurchaseSalesPrice($product, $item);
+                ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
                 PurchaseItem::create($itemPayload);
                 $this->applyPurchaseStockChange($product, $stockQuantity, $activeBranch);
             }
@@ -899,7 +868,7 @@ public function show($id)
             'products.*.product_id' => 'required|exists:products,id',
             'products.*.quantity' => 'required|numeric|min:0.01',
             'products.*.rate' => 'required|numeric|min:0',
-            'products.*.sales_price' => 'nullable|numeric|min:0|max:999999999999.99',
+            'products.*.sales_price' => ReceivingSellingPrice::RULE,
             'products.*.unit' => 'nullable|string|max:80',
             'products.*.discount' => 'nullable|numeric|min:0',
             'products.*.tax_id' => 'nullable|exists:tax_codes,id',
@@ -914,9 +883,7 @@ public function show($id)
             'signature_image' => 'nullable|image|max:2048',
         ]);
 
-        if (collect($validated['products'])->contains(fn ($item) => isset($item['sales_price']) && $item['sales_price'] !== '')) {
-            abort_unless($this->canEditPurchaseSalesPrice(), 403, 'You do not have permission to change product sales prices.');
-        }
+        ReceivingSellingPrice::authorize($validated['products'], $request->user());
 
         DB::beginTransaction();
         
@@ -1005,7 +972,7 @@ public function show($id)
                     $itemPayload['branch_name'] = $purchase->branch_name ?? $activeBranch['name'];
                 }
 
-                $this->updatePurchaseSalesPrice($product, $item);
+                ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
                 PurchaseItem::create($itemPayload);
                 $stockChanges[$product->id] = ($stockChanges[$product->id] ?? 0) + $stockQuantity;
             }

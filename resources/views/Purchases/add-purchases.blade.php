@@ -3,9 +3,7 @@
 @section('content')
 @php
     $isEditingPurchase = isset($purchase);
-    $canEditPurchaseSalesPrice = auth()->user()?->isSuperAdmin()
-        || auth()->user()?->hasRole('administrator')
-        || auth()->user()?->hasPermissionTo('inventory.products.edit');
+    $canEditPurchaseSalesPrice = \App\Support\ReceivingSellingPrice::canEdit(auth()->user());
     $purchaseDateValue = old('purchase_date', $isEditingPurchase && !empty($purchase->purchase_date)
         ? \Illuminate\Support\Carbon::parse($purchase->purchase_date)->format('Y-m-d')
         : date('Y-m-d'));
@@ -592,9 +590,9 @@
             function fillSalesPrice(row, product, savedValue) {
                 const input = row.querySelector('.sales-price-input');
                 const unit = product?.sales_price_unit || product?.base_unit_name || 'unit';
-                input.dataset.originalPrice = product ? Number(product.retail_price ?? product.price ?? 0).toFixed(2) : '';
-                input.value = savedValue ?? input.dataset.originalPrice;
-                row.querySelector('.sales-price-unit').textContent = product ? `per ${unit}` : '';
+                input.value = savedValue ?? '';
+                const currentPrice = Number(product?.retail_price ?? product?.price ?? 0).toFixed(2);
+                row.querySelector('.sales-price-unit').textContent = product ? `Current: ${currentPrice} per ${unit}` : '';
             }
 
             function bindRowEvents(row) {

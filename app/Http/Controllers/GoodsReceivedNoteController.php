@@ -11,6 +11,7 @@ use App\Models\Purchase;
 use App\Models\SerialNumber;
 use App\Models\Supplier;
 use App\Support\BranchInventoryService;
+use App\Support\ReceivingSellingPrice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -90,6 +91,7 @@ class GoodsReceivedNoteController extends Controller
             ->get();
         $products  = Product::query()
             ->tap(fn ($query) => $this->applyTenantBranchScope($query, 'products'))
+            ->when(Schema::hasTable('units'), fn ($query) => $query->with(['baseUnit', 'unit']))
             ->orderBy('name')
             ->get();
         $purchaseOrders = Purchase::query()
@@ -140,10 +142,12 @@ class GoodsReceivedNoteController extends Controller
             'items.*.ordered_quantity'  => 'nullable|numeric|min:0',
             'items.*.received_quantity' => 'required|numeric|min:0.001',
             'items.*.unit_cost'     => 'nullable|numeric|min:0',
+            'items.*.sales_price'   => ReceivingSellingPrice::RULE,
             'items.*.lot_number'    => 'nullable|string|max:100',
             'items.*.serial_number' => 'nullable|string|max:200',
             'items.*.expiry_date'   => 'nullable|date',
         ]);
+        ReceivingSellingPrice::authorize($data['items'], $request->user());
 
         DB::transaction(function () use ($data, $companyId, $branchId, $grnBranchId) {
             $supplier = Supplier::query()
@@ -252,6 +256,7 @@ class GoodsReceivedNoteController extends Controller
                     ],
                     (int) ($product->company_id ?? $companyId)
                 );
+                ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
             }
 
             if ($purchaseOrder) {

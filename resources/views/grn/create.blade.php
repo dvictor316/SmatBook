@@ -3,6 +3,10 @@
 @section('title', 'New Goods Received Note')
 
 @section('content')
+@php
+    $canEditSellingPrice = \App\Support\ReceivingSellingPrice::canEdit(auth()->user());
+    $grnItems = is_array(old('items')) && old('items') ? array_values(old('items')) : [[]];
+@endphp
 <div class="page-wrapper">
 <div class="content container-fluid">
     <div class="page-header">
@@ -77,6 +81,9 @@
                                         <th>Outstanding Qty</th>
                                         <th>Received Qty <span class="text-danger">*</span></th>
                                         <th>Unit Cost</th>
+                                        @if($canEditSellingPrice)
+                                            <th>Selling Price <small class="d-block text-muted fw-normal">Per stock unit</small></th>
+                                        @endif
                                         <th>Lot #</th>
                                         <th>Serial #</th>
                                         <th>Expiry Date</th>
@@ -84,7 +91,6 @@
                                     </tr>
                                 </thead>
                                 <tbody id="itemsBody">
-                                    @php $grnItems = old('items', [['product_id'=>'','product_name'=>'','ordered_quantity'=>'','received_quantity'=>'','unit_cost'=>'','lot_number'=>'','serial_number'=>'','expiry_date'=>'']]) @endphp
                                     @foreach($grnItems as $i => $item)
                                     <tr class="item-row">
                                         <td>
@@ -92,7 +98,9 @@
                                             <select name="items[{{ $i }}][product_id]" class="form-select form-select-sm product-select" required>
                                                 <option value="">-- Select --</option>
                                                 @foreach($products as $p)
-                                                    <option value="{{ $p->id }}" data-name="{{ $p->name }}" @selected(($item['product_id'] ?? '') == $p->id)>{{ $p->name }}</option>
+                                                    <option value="{{ $p->id }}" data-name="{{ $p->name }}"
+                                                        @if($canEditSellingPrice) data-price="{{ $p->retail_price ?? $p->price }}" data-stock-unit="{{ $p->stockUnitSymbol() }}" @endif
+                                                        @selected(($item['product_id'] ?? '') == $p->id)>{{ $p->name }}</option>
                                                 @endforeach
                                             </select>
                                         </td>
@@ -100,6 +108,12 @@
                                         <td><input type="number" name="items[{{ $i }}][ordered_quantity]" class="form-control form-control-sm" value="{{ $item['ordered_quantity'] ?? '' }}" step="0.01" min="0"></td>
                                         <td><input type="number" name="items[{{ $i }}][received_quantity]" class="form-control form-control-sm" value="{{ $item['received_quantity'] ?? '' }}" step="0.01" min="0.01" required></td>
                                         <td><input type="number" name="items[{{ $i }}][unit_cost]" class="form-control form-control-sm" value="{{ $item['unit_cost'] ?? '' }}" step="0.01" min="0"></td>
+                                        @if($canEditSellingPrice)
+                                            <td style="min-width: 9rem">
+                                                <input type="number" name="items[{{ $i }}][sales_price]" class="form-control form-control-sm sales-price-input" value="{{ $item['sales_price'] ?? '' }}" aria-label="Selling price per stock unit" placeholder="Unchanged" step="0.01" min="0" max="999999999999.99">
+                                                <small class="sales-price-unit text-muted"></small>
+                                            </td>
+                                        @endif
                                         <td><input type="text" name="items[{{ $i }}][lot_number]" class="form-control form-control-sm" value="{{ $item['lot_number'] ?? '' }}"></td>
                                         <td><input type="text" name="items[{{ $i }}][serial_number]" class="form-control form-control-sm" value="{{ $item['serial_number'] ?? '' }}"></td>
                                         <td><input type="date" name="items[{{ $i }}][expiry_date]" class="form-control form-control-sm" value="{{ $item['expiry_date'] ?? '' }}"></td>
@@ -127,13 +141,6 @@
 </div>
 
 @php
-    $productPayload = $products->map(function ($product) {
-        return [
-            'id' => $product->id,
-            'name' => $product->name,
-        ];
-    })->values();
-
     $purchaseOrderPayload = $purchaseOrders->mapWithKeys(function ($purchaseOrder) {
         return [
             $purchaseOrder->id => [
@@ -161,41 +168,53 @@
 @push('scripts')
 <script>
 (function () {
-    const productsJson = @json($productPayload);
     const purchaseOrders = @json($purchaseOrderPayload);
-    let rowIndex = {{ count(old('items', [[]])) }};
+    let rowIndex = {{ count($grnItems) }};
     const hasOldItems = {{ old('items') ? 'true' : 'false' }};
     const purchaseOrderSelect = document.querySelector('select[name="purchase_order_id"]');
     const supplierSelect = document.querySelector('select[name="supplier_id"]');
     const itemsBody = document.getElementById('itemsBody');
+    const productOptions = itemsBody.querySelector('.product-select').innerHTML;
 
-    function buildProductOptions(selectedId = '') {
-        let opts = '<option value="">-- Select --</option>';
-        productsJson.forEach(p => {
-            opts += `<option value="${p.id}" data-name="${p.name}" ${p.id == selectedId ? 'selected' : ''}>${p.name}</option>`;
-        });
-        return opts;
+    function updateSellingPriceHint(row) {
+        const hint = row.querySelector('.sales-price-unit');
+        const selected = row.querySelector('.product-select').selectedOptions[0];
+        if (hint) {
+            hint.textContent = selected?.value ? `Current: ${Number(selected.dataset.price || 0).toFixed(2)} per ${selected.dataset.stockUnit}` : '';
+        }
     }
 
-    function buildRow(idx, item = {}) {
-        return `<tr class="item-row">
-            <td><input type="hidden" name="items[${idx}][purchase_item_id]" value="${item.purchase_item_id || ''}"><select name="items[${idx}][product_id]" class="form-select form-select-sm product-select" required>${buildProductOptions(item.product_id || '')}</select></td>
-            <td><input type="text" name="items[${idx}][product_name]" class="form-control form-control-sm product-name" value="${item.product_name || ''}" placeholder="Or type name"></td>
+    function appendRow(item = {}) {
+        const idx = rowIndex++;
+        itemsBody.insertAdjacentHTML('beforeend', `<tr class="item-row">
+            <td><input type="hidden" name="items[${idx}][purchase_item_id]" value="${item.purchase_item_id || ''}"><select name="items[${idx}][product_id]" class="form-select form-select-sm product-select" required>${productOptions}</select></td>
+            <td><input type="text" name="items[${idx}][product_name]" class="form-control form-control-sm product-name" placeholder="Or type name"></td>
             <td><input type="number" name="items[${idx}][ordered_quantity]" class="form-control form-control-sm ordered-qty" value="${item.outstanding_quantity || item.ordered_quantity || ''}" step="0.01" min="0"></td>
             <td><input type="number" name="items[${idx}][received_quantity]" class="form-control form-control-sm received-qty" value="${item.received_quantity || ''}" step="0.01" min="0.01" max="${item.outstanding_quantity || ''}" required></td>
             <td><input type="number" name="items[${idx}][unit_cost]" class="form-control form-control-sm" value="${item.unit_cost || ''}" step="0.01" min="0"></td>
+            @if($canEditSellingPrice)
+                <td style="min-width: 9rem">
+                    <input type="number" name="items[${idx}][sales_price]" class="form-control form-control-sm sales-price-input" aria-label="Selling price per stock unit" placeholder="Unchanged" step="0.01" min="0" max="999999999999.99">
+                    <small class="sales-price-unit text-muted"></small>
+                </td>
+            @endif
             <td><input type="text" name="items[${idx}][lot_number]" class="form-control form-control-sm" value="${item.lot_number || ''}"></td>
             <td><input type="text" name="items[${idx}][serial_number]" class="form-control form-control-sm" value="${item.serial_number || ''}"></td>
             <td><input type="date" name="items[${idx}][expiry_date]" class="form-control form-control-sm" value="${item.expiry_date || ''}"></td>
             <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-row">&times;</button></td>
-        </tr>`;
+        </tr>`);
+        const row = itemsBody.lastElementChild;
+        row.querySelector('.product-select').value = String(item.product_id || '');
+        row.querySelector('.product-name').value = item.product_name || '';
+        updateSellingPriceHint(row);
     }
 
     function populateFromPurchaseOrder(purchaseOrderId) {
         const purchaseOrder = purchaseOrders[String(purchaseOrderId)];
         if (!purchaseOrder) {
             if (!hasOldItems) {
-                itemsBody.innerHTML = buildRow(rowIndex++);
+                itemsBody.replaceChildren();
+                appendRow();
             }
             return;
         }
@@ -205,19 +224,12 @@
         }
 
         const outstandingItems = (purchaseOrder.items || []).filter((item) => Number(item.outstanding_quantity || 0) > 0);
-        if (!outstandingItems.length) {
-            itemsBody.innerHTML = buildRow(rowIndex++);
-            return;
-        }
-
-        itemsBody.innerHTML = '';
-        outstandingItems.forEach((item) => {
-            itemsBody.insertAdjacentHTML('beforeend', buildRow(rowIndex++, item));
-        });
+        itemsBody.replaceChildren();
+        (outstandingItems.length ? outstandingItems : [{}]).forEach(appendRow);
     }
 
     document.getElementById('addRow').addEventListener('click', function () {
-        itemsBody.insertAdjacentHTML('beforeend', buildRow(rowIndex++));
+        appendRow();
     });
 
     document.getElementById('itemsBody').addEventListener('click', function (e) {
@@ -236,8 +248,15 @@
             if (selected && selected.dataset.name && !nameInput.value) {
                 nameInput.value = selected.dataset.name;
             }
+            const priceInput = row.querySelector('.sales-price-input');
+            if (priceInput) {
+                priceInput.value = '';
+            }
+            updateSellingPriceHint(row);
         }
     });
+
+    itemsBody.querySelectorAll('.item-row').forEach(updateSellingPriceHint);
 
     if (purchaseOrderSelect) {
         purchaseOrderSelect.addEventListener('change', function () {
