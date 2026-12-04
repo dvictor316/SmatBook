@@ -46,9 +46,9 @@
                     <div class="mb-3"><label class="form-label">WhatsApp number for order messages</label><input class="form-control" type="tel" name="owner_whatsapp_number" value="{{ old('owner_whatsapp_number', $setting->owner_whatsapp_number) }}" placeholder="+2348012345678"></div>
                     <div class="mb-3"><label class="form-label">Fulfilment Note</label><input class="form-control" name="fulfilment_note" value="{{ old('fulfilment_note', $setting->fulfilment_note) }}" placeholder="Orders confirmed within one business day"></div>
                 </div>
-                @if($stockSummary !== null && !$invalidStockBranch)
+                @if($activeProductCount !== null)
                     <div class="alert alert-info small">
-                        <strong>{{ $stockSummary['active'] }} active product records listed in the online store</strong>
+                        <strong>{{ $activeProductCount }} active product records listed in the online store</strong>
                         <div>Stock source: {{ $selectedBranch['name'] ?? 'Shared stock' }}. Variants are counted separately. Products with a stock quantity of zero stay visible. Customers can order them once stock is replenished.</div>
                     </div>
                 @elseif(!$invalidStockBranch)

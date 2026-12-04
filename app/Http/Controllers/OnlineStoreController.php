@@ -13,6 +13,7 @@ use App\Notifications\OnlineStoreOrderPlaced;
 use App\Services\WhatsAppOrderNotifier;
 use App\Support\BranchInventoryService;
 use App\Support\LedgerService;
+use App\Support\PageSize;
 use App\Support\SchemaColumnCache;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,12 +39,14 @@ class OnlineStoreController extends Controller
     public function settings(): View
     {
         $companyId = $this->companyId();
-        $company = Company::withoutGlobalScope('tenant')->findOrFail($companyId);
+        $company = Company::withoutGlobalScope('tenant')->findOrFail($companyId, ['name']);
         $branches = $this->branchesForCompany($companyId);
-        $setting = StorefrontSetting::firstOrNew(['company_id' => $companyId], [
-            'slug' => $this->uniqueSlug($company->name ?: 'store', $companyId),
-            'store_name' => $company->name ?: 'Online Store',
-        ]);
+        $setting = StorefrontSetting::where('company_id', $companyId)->first()
+            ?? new StorefrontSetting([
+                'company_id' => $companyId,
+                'slug' => $this->uniqueSlug($company->name ?: 'store', $companyId),
+                'store_name' => $company->name ?: 'Online Store',
+            ]);
         $configuredBranchId = trim((string) $setting->stock_branch_id);
         $selectedBranch = $configuredBranchId !== ''
             ? $branches->firstWhere('id', $configuredBranchId)
@@ -53,17 +56,18 @@ class OnlineStoreController extends Controller
         $invalidStockBranch = $configuredBranchId !== '' && ! $selectedBranch;
         $setting->stock_branch_id = $selectedBranch['id'] ?? null;
         $setting->stock_branch_name = $selectedBranch['name'] ?? null;
-        $stockSummary = null;
+        $activeProductCount = null;
         if ($setting->exists && $setting->is_enabled && ! $invalidStockBranch) {
-            $products = Product::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'active');
-            $activeCount = (clone $products)->count();
-            $this->filterAvailableStoreProducts($products, $setting, $selectedBranch, 'products');
-            $stockSummary = ['active' => $activeCount, 'available' => $products->count()];
+            $activeProductCount = Product::withoutGlobalScopes()
+                ->where('company_id', $companyId)->where('status', 'active')->count();
         }
-        $orders = OnlineStoreOrder::with(['items', 'sale'])->latest()->paginate(\App\Support\PageSize::resolve())->withQueryString();
+        $orders = OnlineStoreOrder::with([
+            'items:id,online_store_order_id,product_name,sku,quantity,unit_price,line_total',
+            'sale:id,source_id,invoice_no',
+        ])->latest()->orderByDesc('id')->paginate(PageSize::resolve(PageSize::OPTIONS[0]))->withQueryString();
         $storeThemes = StorefrontSetting::themes();
 
-        return view('storefront.settings', compact('setting', 'orders', 'storeThemes', 'branches', 'stockSummary', 'selectedBranch', 'invalidStockBranch'));
+        return view('storefront.settings', compact('setting', 'orders', 'storeThemes', 'branches', 'activeProductCount', 'selectedBranch', 'invalidStockBranch'));
     }
 
     public function updateSettings(Request $request): RedirectResponse
