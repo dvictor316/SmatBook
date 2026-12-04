@@ -6,26 +6,22 @@
 <div class="page-wrapper"><div class="content container-fluid online-store-page">
     @component('components.page-header') @slot('title') Online Store @endslot @endcomponent
 
-    <details class="online-store-settings border rounded bg-white shadow-sm mb-3" @if(!$setting->exists || $errors->any() || $invalidStockBranch) open @endif>
-        <summary>
-            <span class="h5 mb-0">Store Settings</span>
+    <div class="online-store-layout">
+    <section class="online-store-settings border rounded bg-white shadow-sm" aria-labelledby="online-store-settings-heading">
+        <div class="online-store-settings-heading">
+            <h2 id="online-store-settings-heading" class="h5 mb-0">Store Settings</h2>
             <span class="badge {{ $setting->is_enabled ? 'bg-success' : 'bg-secondary' }}">{{ $setting->is_enabled ? 'Live' : 'Offline' }}</span>
-        </summary>
-        <div class="online-store-settings-body">
-            @if($invalidStockBranch)
-                <div class="alert alert-warning">The saved stock branch is no longer active. Select an active branch and save the store settings.</div>
-            @elseif($stockSummary !== null)
-                <div class="alert alert-info">
-                    <strong>{{ $stockSummary['active'] }} active product records listed in the online store</strong>
-                    <div>Stock source: {{ $selectedBranch['name'] ?? 'Shared stock' }}. Variants are counted separately. Products with a stock quantity of zero stay visible. Customers can order them once stock is replenished.</div>
-                </div>
-            @endif
-            <form method="POST" action="{{ route('online-store.settings.update') }}">
-                @csrf
-                @method('PUT')
+        </div>
+        <form class="online-store-settings-form" method="POST" action="{{ route('online-store.settings.update') }}">
+            @csrf
+            @method('PUT')
+            <div class="online-store-settings-body" tabindex="0" role="region" aria-label="Store settings fields">
+                @if($invalidStockBranch)
+                    <div class="alert alert-warning">The saved stock branch is no longer active. Select an active branch and save the store settings.</div>
+                @endif
                 <div class="online-store-fields">
-                    <div class="mb-3"><label class="form-label">Store Name *</label><input class="form-control" name="store_name" value="{{ old('store_name', $setting->store_name) }}" required></div>
                     <div class="mb-3"><label class="form-label" for="storeTheme">Store theme</label><select class="form-select" name="store_theme" id="storeTheme" required>@foreach($storeThemes as $themeKey => $theme)<option value="{{ $themeKey }}" @selected(old('store_theme', $setting->store_theme ?: 'classic') === $themeKey)>{{ $theme['label'] }}</option>@endforeach</select></div>
+                    <div class="mb-3"><label class="form-label" for="onlineStoreName">Store Name *</label><input class="form-control" name="store_name" id="onlineStoreName" value="{{ old('store_name', $setting->store_name) }}" required></div>
                     @if($branches->isNotEmpty())
                         <div class="mb-3">
                             <label class="form-label" for="storeStockBranch">Stock branch *</label>
@@ -49,12 +45,16 @@
                     <div class="mb-3"><label class="form-label">WhatsApp number for order messages</label><input class="form-control" type="tel" name="owner_whatsapp_number" value="{{ old('owner_whatsapp_number', $setting->owner_whatsapp_number) }}" placeholder="+2348012345678"></div>
                     <div class="mb-3"><label class="form-label">Fulfilment Note</label><input class="form-control" name="fulfilment_note" value="{{ old('fulfilment_note', $setting->fulfilment_note) }}" placeholder="Orders confirmed within one business day"></div>
                 </div>
-                @if($stockSummary === null && !$invalidStockBranch)
+                @if($stockSummary !== null && !$invalidStockBranch)
+                    <div class="alert alert-info small">
+                        <strong>{{ $stockSummary['active'] }} active product records listed in the online store</strong>
+                        <div>Stock source: {{ $selectedBranch['name'] ?? 'Shared stock' }}. Variants are counted separately. Products with a stock quantity of zero stay visible. Customers can order them once stock is replenished.</div>
+                    </div>
+                @elseif(!$invalidStockBranch)
                     <p class="small text-muted">All active products are listed. Orders require available stock in the selected branch.</p>
                 @endif
                 <div class="form-check form-switch mb-3"><input type="hidden" name="is_enabled" value="0"><input class="form-check-input" type="checkbox" role="switch" name="is_enabled" value="1" id="storeEnabled" @checked(old('is_enabled', $setting->is_enabled))><label class="form-check-label fw-bold" for="storeEnabled">Publish store</label></div>
                 <div class="online-store-actions">
-                    <button class="btn btn-primary" type="submit"><i class="fas fa-floppy-disk me-1" aria-hidden="true"></i> Save Store</button>
                     @if($setting->exists && $setting->is_enabled)
                         <a class="btn btn-outline-primary" href="{{ route('storefront.catalogue', $setting->slug) }}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square me-1" aria-hidden="true"></i> Open Store</a>
                     @endif
@@ -62,9 +62,12 @@
                         <a class="btn btn-outline-primary" href="{{ route('online-store.media') }}">Manage product media</a>
                     @endif
                 </div>
-            </form>
-        </div>
-    </details>
+            </div>
+            <div class="online-store-settings-footer">
+                <button class="btn btn-primary" type="submit"><i class="fas fa-floppy-disk me-1" aria-hidden="true"></i> Save Store</button>
+            </div>
+        </form>
+    </section>
 
     <section class="online-store-orders border rounded bg-white shadow-sm" aria-labelledby="online-orders-heading">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -155,5 +158,6 @@
             <div class="mt-3">{{ $orders->links() }}</div>
         @endif
     </section>
+    </div>
 </div></div>
 @endsection
