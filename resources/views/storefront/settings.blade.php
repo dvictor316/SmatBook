@@ -55,18 +55,18 @@
                 @endif
                 <div class="form-check form-switch mb-3"><input type="hidden" name="is_enabled" value="0"><input class="form-check-input" type="checkbox" role="switch" name="is_enabled" value="1" id="storeEnabled" @checked(old('is_enabled', $setting->is_enabled))><label class="form-check-label fw-bold" for="storeEnabled">Publish store</label></div>
                 <div class="online-store-actions">
-                    @if($setting->exists && $setting->is_enabled)
-                        <a class="btn btn-outline-primary" href="{{ route('storefront.catalogue', $setting->slug) }}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square me-1" aria-hidden="true"></i> Open Store</a>
-                    @endif
+                    <button class="btn btn-primary" type="submit"><i class="fas fa-floppy-disk me-1" aria-hidden="true"></i> Save Store</button>
                     @if(auth()->user()->isSuperAdmin() || (auth()->user()->permissions_override === null && auth()->user()->hasRole('administrator')) || auth()->user()->hasPermissionTo('inventory.products.edit'))
                         <a class="btn btn-outline-primary" href="{{ route('online-store.media') }}">Manage product media</a>
                     @endif
                 </div>
             </div>
-            <div class="online-store-settings-footer">
-                <button class="btn btn-primary" type="submit"><i class="fas fa-floppy-disk me-1" aria-hidden="true"></i> Save Store</button>
-            </div>
         </form>
+        @if($setting->exists && $setting->is_enabled)
+            <div class="online-store-settings-footer">
+                <a class="btn btn-primary" href="{{ route('storefront.catalogue', $setting->slug) }}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square me-1" aria-hidden="true"></i> Open Store</a>
+            </div>
+        @endif
     </section>
 
     <section class="online-store-orders border rounded bg-white shadow-sm" aria-labelledby="online-orders-heading">

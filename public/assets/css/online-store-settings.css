@@ -21,7 +21,7 @@
 }
 
 .online-store-settings {
-    max-block-size: clamp(16rem, 42dvh, 22rem);
+    max-block-size: clamp(24rem, 63dvh, 33rem);
 }
 
 .online-store-settings-heading {
@@ -125,9 +125,7 @@
     }
 
     .online-store-settings {
-        position: sticky;
-        inset-block-start: calc(var(--spb-header-offset, 76px) + 16px);
-        max-block-size: max(16rem, calc(100dvh - var(--spb-header-offset, 76px) - 8rem));
+        max-block-size: calc(1.5 * max(16rem, 100dvh - var(--spb-header-offset, 76px) - 8rem));
     }
 }
 
