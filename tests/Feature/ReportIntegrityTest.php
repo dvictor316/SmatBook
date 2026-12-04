@@ -527,6 +527,7 @@ class ReportIntegrityTest extends TestCase
         $balanceSheetResponse->assertOk()
             ->assertViewHas('statementDifference', 0.0)->assertViewHas('totalAssets', 400000.0)
             ->assertSee('mathematically balanced, but reconciliation needs review')
+            ->assertSee('class="alert alert-info no-print mb-3" data-testid="financial-review-panel"', false)
             ->assertSee('Report is in Balance')
             ->assertSee('AST-99750')->assertSee('Opening balances awaiting review')
             ->assertDontSee('Administrator action required');
@@ -536,6 +537,7 @@ class ReportIntegrityTest extends TestCase
         $trialBalanceResponse->assertOk()
             ->assertViewHas('totalDebits', 400000.0)->assertViewHas('totalCredits', 400000.0)
             ->assertSee('mathematically balanced, but reconciliation needs review')
+            ->assertSee('class="alert alert-info no-print mb-3" data-testid="financial-review-panel"', false)
             ->assertSee('AST-99750')->assertSee('Opening balances awaiting review')
             ->assertSee('Admin steps to clear flagged items')
             ->assertSee(route('manual-journal'), false)
@@ -634,6 +636,7 @@ class ReportIntegrityTest extends TestCase
             ->withSession($this->branchSession($company))
             ->get(route('balance-sheet'))->assertOk()
             ->assertSee('Ledger imbalance detected')
+            ->assertSee('class="alert alert-warning no-print mb-3" data-testid="financial-review-panel"', false)
             ->assertSee('Admin steps to clear flagged items')
             ->assertSee(route('manual-journal'), false)
             ->assertSee('Administrator action required')
@@ -641,6 +644,7 @@ class ReportIntegrityTest extends TestCase
 
         $this->get(route('trial-balance'))->assertOk()
             ->assertSee('Ledger imbalance detected')
+            ->assertSee('class="alert alert-warning no-print mb-3" data-testid="financial-review-panel"', false)
             ->assertSee('Admin steps to clear flagged items')
             ->assertSee(route('manual-journal'), false)
             ->assertSee('Administrator action required')

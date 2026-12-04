@@ -23,15 +23,20 @@
         && $statementGap < 0.01
         && $issues->isEmpty()
         && $unmapped->isEmpty();
+    $correctionNeedsReview = $correctionProposals->contains(
+        fn ($proposal) => in_array($proposal->status, ['pending', 'rejected', 'reversed'], true)
+    );
     $hasUnresolvedReview = !$reportBalanced
         || $inventoryNeedsReview
         || $unplaced->isNotEmpty()
         || $unpostedOpenings->isNotEmpty()
-        || $correctionProposals->contains(fn ($proposal) => in_array($proposal->status, ['pending', 'rejected', 'reversed'], true));
+        || $correctionNeedsReview;
     $pendingCorrection = $correctionProposals->firstWhere('status', 'pending');
     $alreadyApprovedCorrection = $correctionProposals->firstWhere('status', 'approved');
     $reportTitle = $reportTitle ?? 'Report';
-    $panelTone = $hasUnresolvedReview ? 'alert-warning' : 'alert-success';
+    $panelTone = !$reportBalanced || $correctionNeedsReview
+        ? 'alert-warning'
+        : ($hasUnresolvedReview ? 'alert-info' : 'alert-success');
 @endphp
 
 <section class="alert {{ $panelTone }} no-print mb-3" data-testid="financial-review-panel">
