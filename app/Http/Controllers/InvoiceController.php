@@ -795,6 +795,20 @@ class InvoiceController extends Controller
                 return $creditLimitResponse;
             }
 
+            $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->outstandingBalances(
+                [$customer],
+                $this->applyTenantScope(Sale::query(), 'sales')
+            )[(int) $customer->id] ?? 0.0;
+            $paymentDetails = [
+                'description' => $request->description,
+                'action' => $action,
+                'source' => 'invoice-create',
+                'price_list_id' => $request->input('price_list_id'),
+            ];
+            if (!$isDraft) {
+                $paymentDetails['previous_customer_balance'] = $previousCustomerBalance;
+            }
+
             $salePayload = [
                 'invoice_no' => $invoiceNo,
                 'customer_id' => $customer->id,
@@ -810,12 +824,7 @@ class InvoiceController extends Controller
                 'currency' => 'NGN',
                 'payment_method' => $this->invoicePaymentMethod($paidAmount),
                 'payment_status' => $paymentStatus,
-                'payment_details' => [
-                    'description' => $request->description,
-                    'action' => $action,
-                    'source' => 'invoice-create',
-                    'price_list_id' => $request->input('price_list_id'),
-                ],
+                'payment_details' => $paymentDetails,
             ];
 
             if (Schema::hasColumn('sales', 'order_date')) {
@@ -1422,7 +1431,8 @@ class InvoiceController extends Controller
             'sales'
         )->findOrFail($id);
         $sale = $this->applyComputedInvoiceState($sale);
-        return view('Sales.Invoices.invoice-details-admin', compact('sale'));
+        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
+        return view('Sales.Invoices.invoice-details-admin', compact('sale', 'previousCustomerBalance'));
     }
 
     public function invoice_details_admin($id)
@@ -1465,7 +1475,8 @@ class InvoiceController extends Controller
             'sales'
         )->findOrFail($id);
         $sale = $this->applyComputedInvoiceState($sale);
-        return view('Sales.Invoices.invoice-details', compact('sale'));
+        $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
+        return view('Sales.Invoices.invoice-details', compact('sale', 'previousCustomerBalance'));
     }
 
     public function invoice_details_print($id)

@@ -551,6 +551,52 @@ class ReportIntegrityTest extends TestCase
             ->assertDontSee('Opening balances awaiting review');
     }
 
+    public function test_trial_balance_carries_prior_year_profit_into_equity_and_shows_current_year_results(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $this->withoutReportAccessMiddleware()->actingAs($user)->withSession($this->branchSession($company));
+        $cash = $this->account($company, 'Operating Cash', 'Asset', 'Bank');
+        $revenue = $this->account($company, 'Sales Revenue', 'Revenue', 'Sales');
+        $expense = $this->account($company, 'Operating Expense', 'Expense', 'Operating Expense');
+        $post = function (Account $account, string $date, string $reference, float $debit, float $credit) use ($company): void {
+            DB::table('transactions')->insert([
+                'account_id' => $account->id,
+                'company_id' => $company->id,
+                'branch_id' => 'hq',
+                'branch_name' => 'Headquarters',
+                'transaction_date' => $date,
+                'reference' => $reference,
+                'description' => 'Trial balance period test',
+                'debit' => $debit,
+                'credit' => $credit,
+                'transaction_type' => 'Journal Entry',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        };
+        $priorDate = now()->startOfYear()->subDay()->toDateString();
+        $currentDate = now()->toDateString();
+        $post($cash, $priorDate, 'PRIOR-PROFIT', 1000, 0);
+        $post($revenue, $priorDate, 'PRIOR-PROFIT', 0, 1500);
+        $post($expense, $priorDate, 'PRIOR-PROFIT', 500, 0);
+        $post($cash, $currentDate, 'CURRENT-PROFIT', 200, 0);
+        $post($revenue, $currentDate, 'CURRENT-PROFIT', 0, 300);
+        $post($expense, $currentDate, 'CURRENT-PROFIT', 100, 0);
+
+        $response = $this->get(route('trial-balance', ['end_date' => $currentDate]))
+            ->assertOk()
+            ->assertViewHas('totalDebits', 1300.0)
+            ->assertViewHas('totalCredits', 1300.0)
+            ->assertViewHas('statementDifference', 0.0)
+            ->assertSee('Retained Earnings (Prior Years)');
+
+        $accounts = $response->viewData('accounts');
+        $this->assertSame(1200.0, (float) $accounts->firstWhere('name', 'Operating Cash')->debit_balance);
+        $this->assertSame(100.0, (float) $accounts->firstWhere('name', 'Operating Expense')->debit_balance);
+        $this->assertSame(300.0, (float) $accounts->firstWhere('name', 'Sales Revenue')->credit_balance);
+        $this->assertSame(1000.0, (float) $accounts->firstWhere('name', 'Retained Earnings (Prior Years)')->credit_balance);
+    }
+
     public function test_unbalanced_statements_keep_the_review_warning_and_do_not_create_adjustment_entries(): void
     {
         [$user, $company] = $this->businessUser();

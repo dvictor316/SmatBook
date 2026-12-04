@@ -12,6 +12,8 @@
     $changeAmount = (float) ($sale->change_amount ?? 0);
     $tenderedAmount = $appliedAmount + max(0, $changeAmount);
     $balanceDue = (float) ($sale->effective_balance ?? max(0, (float) ($sale->total ?? 0) - $appliedAmount));
+    $previousCustomerBalance = max(0, (float) ($previousCustomerBalance ?? 0));
+    $customerBalanceDue = round($previousCustomerBalance + $balanceDue, 2);
     $displayStatus = strtolower((string) ($sale->effective_payment_status ?? $sale->payment_status ?? 'unpaid'));
     $paymentDetails = $sale->payment_details;
     if (is_string($paymentDetails)) {
@@ -208,6 +210,18 @@
                     <div class="d-flex justify-content-between mb-2 text-muted">
                         <span>Balance Due</span>
                         <span>{{ \App\Support\CompactNumber::format($balanceDue, 2) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2 text-muted">
+                        <span>Previous Customer Balance</span>
+                        <span>{{ \App\Support\CompactNumber::format($previousCustomerBalance, 2) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2 text-muted">
+                        <span>Current Invoice Balance</span>
+                        <span>{{ \App\Support\CompactNumber::format($balanceDue, 2) }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2 fw-bold">
+                        <span>Customer Balance Due</span>
+                        <span>{{ \App\Support\CompactNumber::format($customerBalanceDue, 2) }}</span>
                     </div>
                     <hr class="my-2">
                     <div class="d-flex justify-content-between align-items-center">

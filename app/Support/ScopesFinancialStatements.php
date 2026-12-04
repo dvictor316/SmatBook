@@ -12,6 +12,34 @@ use Illuminate\Support\Facades\Schema;
 
 trait ScopesFinancialStatements
 {
+    private function statementLedger(Request $request, Carbon $date, array $branch)
+    {
+        $query = Transaction::withoutGlobalScopes()->whereNull('transactions.deleted_at')
+            ->where('transactions.transaction_date', '<', $date->copy()->addDay()->toDateString());
+        $this->applyTransactionScope($query, $request);
+        $this->applyLegacyOpeningBalanceBranchScope($query, $branch);
+
+        return $query;
+    }
+
+    private function imbalancedStatementEntries($ledger): Collection
+    {
+        return (clone $ledger)
+            ->selectRaw('MIN(id) as transaction_id, transaction_date, related_type, related_id, transaction_type, reference, MIN(description) as description, SUM(debit) as total_debit, SUM(credit) as total_credit')
+            ->groupBy('transaction_date', 'related_type', 'related_id', 'transaction_type', 'reference')
+            ->groupByRaw("CASE WHEN COALESCE(reference, '') = '' AND (related_type IS NULL OR related_id IS NULL) THEN id ELSE 0 END")
+            ->havingRaw('ABS(ROUND(SUM(debit) - SUM(credit), 2)) >= 0.01')
+            ->orderByRaw('ABS(SUM(debit) - SUM(credit)) DESC')->orderBy('transaction_id')
+            ->limit(10)->get();
+    }
+
+    private function unmappedStatementPostings(Collection $totals, Collection $accounts): Collection
+    {
+        return $totals->toBase()->except($accounts->modelKeys())->filter(
+            fn ($line) => (float) $line->total_debit !== 0.0 || (float) $line->total_credit !== 0.0
+        );
+    }
+
     private function normalizeAccountType(?string $type): string
     {
         $value = strtolower(trim((string) $type));

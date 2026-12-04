@@ -325,6 +325,36 @@ class InvoiceCreditPaymentModeTest extends TestCase
             ->assertSee('Customer Balance Due');
     }
 
+    public function test_raised_invoice_shows_and_snapshots_previous_customer_balance(): void
+    {
+        [$company, $user, $customer] = $this->workspace();
+        $this->sale($company, $user, $customer, 'credit');
+        $response = $this->post(route('invoices.store'), $this->invoicePayload($customer, $this->product($company, $user)));
+        $sale = Sale::where('company_id', $company->id)->latest('id')->firstOrFail();
+
+        $response->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertSame(1000.0, (float) data_get($sale->payment_details, 'previous_customer_balance'));
+
+        $this->get(route('sales.invoice.print', $sale->id))
+            ->assertOk()
+            ->assertSee('Previous Customer Balance')
+            ->assertSee('Current Invoice Balance')
+            ->assertSee('Customer Balance Due')
+            ->assertSee('2,000');
+        $this->get(route('invoice-details', $sale->id))
+            ->assertOk()
+            ->assertSee('Previous Customer Balance')
+            ->assertSee('Current Invoice Balance')
+            ->assertSee('Customer Balance Due')
+            ->assertSee('2,000');
+        $this->get(route('invoice-details-admin', $sale->id))
+            ->assertOk()
+            ->assertSee('Previous Customer Balance')
+            ->assertSee('Current Invoice Balance')
+            ->assertSee('Customer Balance Due')
+            ->assertSee('2,000');
+    }
+
     public function test_invoice_print_posting_resolves_a_branch_when_all_branches_are_selected(): void
     {
         [$company, $user, $customer] = $this->workspace();

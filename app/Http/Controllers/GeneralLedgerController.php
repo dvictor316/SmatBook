@@ -25,6 +25,9 @@ class GeneralLedgerController extends Controller
             'source_id' => ['nullable', 'integer', 'min:1', 'required_with:source_type'],
             'source_type' => ['nullable', 'string', 'max:191', 'required_with:source_id'],
             'reference' => ['nullable', 'string', 'max:191'],
+            'transaction_type' => ['nullable', 'string', 'max:191'],
+            'entry_id' => ['nullable', 'integer', 'min:1'],
+            'account_issue' => ['nullable', 'in:unmapped'],
         ]);
         $endDate = Carbon::parse($filters['end_date'] ?? now())->endOfDay();
         $startDate = Carbon::parse($filters['start_date'] ?? $endDate->copy()->startOfMonth())->startOfDay();
@@ -45,16 +48,27 @@ class GeneralLedgerController extends Controller
             ]);
         }
 
-        $query = Transaction::withoutGlobalScopes()->whereNull('transactions.deleted_at')
-            ->where('transaction_date', '<', $endDate->copy()->addDay()->toDateString());
-        $this->applyTransactionScope($query, $request);
-        $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch);
+        $query = $this->statementLedger($request, $endDate, $activeBranch);
         $selectedAccountId = $filters['account_id'] ?? null;
-        $source = array_intersect_key($filters, array_flip(['source_id', 'source_type', 'reference']));
+        $source = array_intersect_key($filters, array_flip(['source_id', 'source_type', 'reference', 'entry_id', 'transaction_type']));
+        $unmappedOnly = ($filters['account_issue'] ?? null) === 'unmapped';
+        if (isset($source['entry_id'])) {
+            $query->whereKey($source['entry_id']);
+        }
         if (isset($source['source_id'], $source['source_type'])) {
             $query->where('related_id', $source['source_id'])->where('related_type', $source['source_type']);
-        } elseif (isset($source['reference'])) {
+        }
+        if (isset($source['reference'])) {
             $query->where('reference', $source['reference']);
+        }
+        if (isset($source['transaction_type'])) {
+            $query->where('transaction_type', $source['transaction_type']);
+        }
+        $accountsQuery = Account::withoutGlobalScopes()->select('accounts.id', 'accounts.code', 'accounts.name');
+        $this->applyAccountScope($accountsQuery, $request);
+        if ($unmappedOnly) {
+            $eligibleIds = (clone $accountsQuery)->select('accounts.id');
+            $query->where(fn ($rows) => $rows->whereNull('account_id')->orWhereNotIn('account_id', $eligibleIds));
         }
         if (empty($filters['start_date']) && $request->boolean('from_inception')) {
             $earliest = (clone $query)->when($selectedAccountId, fn ($ledger) => $ledger->where('account_id', $selectedAccountId))
@@ -65,13 +79,13 @@ class GeneralLedgerController extends Controller
         }
         $query->where('transaction_date', '>=', $startDate->toDateString());
 
-        $accountsQuery = Account::withoutGlobalScopes()->select('accounts.id', 'accounts.code', 'accounts.name');
-        $this->applyAccountScope($accountsQuery, $request);
         $this->applyReportAccountVisibility($accountsQuery, $query, $activeBranch);
         $accounts = $accountsQuery->orderBy('code')->orderBy('name')->get();
 
-        $query->whereIn('account_id', $accounts->modelKeys())
-            ->with(['account' => fn ($account) => $account->withoutGlobalScopes()->whereIn('accounts.id', $accounts->modelKeys())]);
+        if (!$unmappedOnly && $source === []) {
+            $query->whereIn('account_id', $accounts->modelKeys());
+        }
+        $query->with(['account' => fn ($account) => $account->withoutGlobalScopes()->whereIn('accounts.id', $accounts->modelKeys())]);
         if ($selectedAccountId) {
             $query->where('account_id', $selectedAccountId);
         }
@@ -107,6 +121,7 @@ class GeneralLedgerController extends Controller
             'search' => $search,
             'activeBranch' => $activeBranch,
             'source' => $source,
+            'unmappedOnly' => $unmappedOnly,
         ]);
     }
 }

@@ -6,7 +6,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 use Carbon\Carbon;
 use App\Models\Account;
-use App\Models\Transaction;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\TrialBalanceExport;
 use App\Support\ScopesFinancialStatements;
@@ -23,7 +22,7 @@ class TrialBalanceController extends Controller
             'start_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
         $end = isset($dates['end_date']) ? Carbon::parse($dates['end_date'])->endOfDay() : now()->endOfDay();
-        $start = isset($dates['start_date']) ? Carbon::parse($dates['start_date']) : $end->copy()->startOfMonth();
+        $start = $end->copy()->startOfYear();
 
         if (!Schema::hasTable('accounts') || !Schema::hasTable('transactions')) {
             return view('Reports.Reports.trial-balance', [
@@ -37,28 +36,15 @@ class TrialBalanceController extends Controller
             ]);
         }
 
-        $ledger = Transaction::withoutGlobalScopes()
-            ->whereNull('deleted_at')
-            ->where('transaction_date', '<', $end->copy()->addDay()->toDateString())
-            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
-                $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
-            });
-        $this->applyTransactionScope($ledger, $request);
-
+        $ledger = $this->statementLedger($request, $end, $activeBranch);
         $txnTotals = (clone $ledger)
             ->selectRaw('account_id, SUM(debit) as total_debit, SUM(credit) as total_credit')
+            ->selectRaw('SUM(CASE WHEN transaction_date < ? THEN COALESCE(credit, 0) - COALESCE(debit, 0) ELSE 0 END) as prior_earnings', [$start->toDateString()])
             ->groupBy('account_id')->get()->keyBy('account_id');
         $ledgerDebits = (float) $txnTotals->sum('total_debit');
         $ledgerCredits = (float) $txnTotals->sum('total_credit');
         $ledgerDifference = round($ledgerDebits - $ledgerCredits, 2);
-        $imbalancedEntries = abs($ledgerDifference) >= 0.01
-            ? (clone $ledger)
-                ->selectRaw('MIN(id) as transaction_id, related_type, related_id, transaction_type, reference, MIN(description) as description, SUM(debit) as total_debit, SUM(credit) as total_credit')
-                ->groupBy('related_type', 'related_id', 'transaction_type', 'reference')
-                ->havingRaw('ABS(SUM(debit) - SUM(credit)) >= 0.01')
-                ->orderByRaw('ABS(SUM(debit) - SUM(credit)) DESC')
-                ->limit(10)->get()
-            : collect();
+        $imbalancedEntries = $this->imbalancedStatementEntries($ledger);
 
         $unpostedOpeningAccounts = $this->unpostedAccountOpenings($request, $end, $activeBranch);
         $accountIds = $txnTotals->keys()->all();
@@ -75,19 +61,35 @@ class TrialBalanceController extends Controller
             });
         $this->applyAccountScope($accountsQuery, $request);
 
-        $accounts = $accountsQuery->get()->map(function ($account) use ($txnTotals) {
+        $accounts = $accountsQuery->get();
+        $unmappedPostings = $this->unmappedStatementPostings($txnTotals, $accounts);
+        $priorEarnings = 0.0;
+        $accounts = $accounts->toBase()->map(function ($account) use ($txnTotals, &$priorEarnings) {
             $totals = $txnTotals->get($account->id);
-            $dr = (float) ($totals->total_debit ?? 0);
-            $cr = (float) ($totals->total_credit ?? 0);
-            $netDebit = round($dr - $cr, 2);
-            $account->debit_balance = max(0.0, $netDebit);
-            $account->credit_balance = max(0.0, -$netDebit);
-            $account->has_activity = $dr != 0 || $cr != 0;
+            $netDebit = (float) ($totals->total_debit ?? 0) - (float) ($totals->total_credit ?? 0);
+            $account->is_income_statement_account = in_array($this->normalizeAccountType($account->type), ['revenue', 'expense'], true);
+            if ($account->is_income_statement_account) {
+                $priorEarnings += (float) ($totals->prior_earnings ?? 0);
+                $netDebit += (float) ($totals->prior_earnings ?? 0);
+            }
+
+            $account->debit_balance = max(0.0, round($netDebit, 2));
+            $account->credit_balance = max(0.0, round(-$netDebit, 2));
+
             return $account;
-        })
-        ->filter(fn ($account) => $account->has_activity)
-        ->sortBy('code')
-        ->values();
+        })->filter(fn ($account) => $account->debit_balance > 0 || $account->credit_balance > 0)
+            ->sortBy('code')->values();
+
+        if (abs(round($priorEarnings, 2)) >= 0.01) {
+            $accounts->push((object) [
+                'id' => null,
+                'code' => '',
+                'name' => 'Retained Earnings (Prior Years)',
+                'type' => 'Equity',
+                'debit_balance' => max(0.0, round(-$priorEarnings, 2)),
+                'credit_balance' => max(0.0, round($priorEarnings, 2)),
+            ]);
+        }
 
         $totalDebits = $accounts->sum('debit_balance');
         $totalCredits = $accounts->sum('credit_balance');
@@ -103,6 +105,7 @@ class TrialBalanceController extends Controller
             'ledgerDifference' => $ledgerDifference,
             'statementDifference' => round($totalDebits - $totalCredits, 2),
             'imbalancedEntries' => $imbalancedEntries,
+            'unmappedPostings' => $unmappedPostings,
             'unpostedOpeningAccounts' => $unpostedOpeningAccounts,
             'activeBranch' => $activeBranch,
             'branchScope'  => $activeBranch['scope'] ?? 'branch',

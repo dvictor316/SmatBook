@@ -6,6 +6,9 @@
     $currencyCode = $geoCurrency ?? \App\Support\GeoCurrency::currentCurrency();
     $currencyLocale = $geoCurrencyLocale ?? \App\Support\GeoCurrency::currentLocale();
     $currencySymbol = $geoCurrencySymbol ?? \App\Support\GeoCurrency::currentSymbol();
+    $ledgerContext = ['end_date' => $endDate, 'branch_id' => $activeBranch['id'] ?? null,
+        'branch_scope' => $activeBranch['scope'] ?? 'branch', 'from_inception' => 1];
+    $formatAmount = fn ($amount) => \App\Support\GeoCurrency::format($amount, 'NGN', $currencyCode, $currencyLocale);
 @endphp
 <style>
     :root {
@@ -251,7 +254,8 @@
                 <div class="col-md-5">
                     <label class="form-label small fw-bold text-muted">As of Date</label>
                     <input type="date" name="end_date" class="form-control form-control-sm" value="{{ $endDate }}">
-                    <input type="hidden" name="start_date" value="{{ $startDate }}">
+                    <input type="hidden" name="branch_scope" value="{{ $activeBranch['scope'] ?? 'branch' }}">
+                    <input type="hidden" name="branch_id" value="{{ $activeBranch['id'] ?? '' }}">
                 </div>
                 <div class="col-md-2">
                     <button type="submit" class="btn btn-dark btn-sm w-100 fw-bold">Refresh</button>
@@ -259,7 +263,7 @@
                 <div class="col-12">
                     <p class="mb-0 text-muted" style="font-size:0.72rem;">
                         <i class="feather-info me-1"></i>
-                        A Trial Balance is cumulative — it shows all account balances from inception up to the selected date.
+                        Balance sheet accounts carry forward. Income and expenses are shown from {{ $startDate }} to the selected date. Prior years’ net earnings are included in equity.
                     </p>
                 </div>
             </form>
@@ -282,52 +286,14 @@
             </div>
         </div>
 
-        @if (abs(($ledgerDifference ?? 0)) >= 0.01)
-            <div class="alert alert-danger mb-3">
-                <div class="fw-semibold mb-1">Ledger imbalance detected</div>
-                <div>Debits: {{ \App\Support\GeoCurrency::format($ledgerDebits ?? 0, 'NGN', $currencyCode, $currencyLocale) }} · Credits: {{ \App\Support\GeoCurrency::format($ledgerCredits ?? 0, 'NGN', $currencyCode, $currencyLocale) }} · Difference: {{ \App\Support\GeoCurrency::format(abs($ledgerDifference ?? 0), 'NGN', $currencyCode, $currencyLocale) }}</div>
-                @if (!empty($imbalancedEntries) && $imbalancedEntries->isNotEmpty())
-                    <div class="mt-2 small">Top unbalanced entries:</div>
-                    <ul class="mb-0 ps-3 small">
-                        @foreach ($imbalancedEntries as $entry)
-                            <li>
-                                Txn #{{ $entry->transaction_id ?? 'N/A' }}
-                                ·
-                                {{ $entry->transaction_type ?? 'Entry' }}
-                                · Ref:
-                                @if(!empty($entry->reference))
-                                    <a href="{{ route('general-ledger', ['reference' => $entry->reference]) }}">{{ $entry->reference }}</a>
-                                @else
-                                    N/A
-                                @endif
-                                · Related: {{ $entry->related_type ?: 'N/A' }} #{{ $entry->related_id ?: 'N/A' }}
-                                · {{ $entry->description ?: 'No description' }}
-                                · Δ {{ \App\Support\GeoCurrency::format(abs(((float) $entry->total_debit) - ((float) $entry->total_credit)), 'NGN', $currencyCode, $currencyLocale) }}
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-                <details class="mt-3 small">
-                    <summary class="fw-semibold">Step-by-step: resolve this imbalance</summary>
-                    <ol class="mt-2 mb-2 ps-3">
-                        <li>Open a listed reference in General Ledger and review all debit and credit postings.</li>
-                        <li>Compare the posting with its original sale, purchase, payment, or opening document, including date and branch.</li>
-                        <li>Correct the source transaction in its original screen where possible. If a journal correction is necessary, use only a verified amount and the correct accounts.</li>
-                        <li>Refresh both reports and confirm the debit/credit difference is zero.</li>
-                    </ol>
-                    <p class="mb-2">Do not add a balancing amount without supporting records; this report never creates adjustment entries.</p>
-                    <a href="{{ route('general-ledger') }}">Open General Ledger</a>
-                    <span aria-hidden="true"> · </span>
-                    <a href="{{ route('manual-journal') }}">Open Manual Journal</a>
-                </details>
-            </div>
-        @endif
+        @include('Reports.Reports.ledger-review')
 
         @if (abs($statementDifference ?? 0) >= 0.01 && abs($ledgerDifference ?? 0) < 0.01)
-            <div class="alert alert-warning mb-3">The displayed account balances differ by {{ \App\Support\GeoCurrency::format(abs($statementDifference), 'NGN', $currencyCode, $currencyLocale) }}. Review opening balances and account assignments.</div>
+            <div class="alert alert-warning mb-3">The displayed account balances differ by {{ \App\Support\GeoCurrency::format(abs($statementDifference), 'NGN', $currencyCode, $currencyLocale) }}. Review opening balances and account assignments in <a href="{{ route('chart-of-accounts') }}">Chart of Accounts</a>.</div>
         @endif
 
-        @php $reportBalancesVerified = abs($totalDebits - $totalCredits) < 0.01 && abs($ledgerDifference ?? 0) < 0.01; @endphp
+        @php $reportBalancesVerified = abs($totalDebits - $totalCredits) < 0.01 && abs($ledgerDifference ?? 0) < 0.01
+            && empty($message) && ($imbalancedEntries ?? collect())->isEmpty() && ($unmappedPostings ?? collect())->isEmpty(); @endphp
         @include('Reports.Reports.unposted-openings', [
             'openings' => $unpostedOpeningAccounts ?? collect(),
             'formatOpening' => fn ($amount) => \App\Support\GeoCurrency::format($amount, 'NGN', $currencyCode, $currencyLocale),
@@ -351,7 +317,11 @@
                         <td class="ps-1"><span class="account-code">{{ $account->code }}</span></td>
                         <td class="fw-bold" style="color: var(--text-dark)">
                             {{ $account->name }}
-                            <a class="ms-1 small no-print" href="{{ route('general-ledger', ['account_id' => $account->id, 'end_date' => $endDate, 'branch_id' => $activeBranch['id'] ?? null, 'branch_scope' => $activeBranch['scope'] ?? 'branch', 'from_inception' => 1]) }}">Ledger</a>
+                            @if($account->id)
+                                <a class="ms-1 small no-print" href="{{ route('general-ledger', $ledgerContext + ['account_id' => $account->id] + (($account->is_income_statement_account ?? false) ? ['start_date' => $startDate] : [])) }}">Ledger</a>
+                            @else
+                                <a class="ms-1 small no-print" href="{{ route('balance-sheet', ['date' => $endDate, 'branch_id' => $ledgerContext['branch_id'], 'branch_scope' => $ledgerContext['branch_scope']]) }}">View in Balance Sheet</a>
+                            @endif
                         </td>
                         <td class="text-muted" style="font-size: 0.65rem;">{{ $account->type }}</td>
                         <td class="text-end fw-bold">{{ $account->debit_balance > 0 ? \App\Support\CompactNumber::format($account->debit_balance, 2) : '0.00' }}</td>

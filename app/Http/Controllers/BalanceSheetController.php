@@ -259,7 +259,7 @@ class BalanceSheetController extends Controller
 
         $currentYear = $this->computeIncomeExpenseNet($request, $yearStart, $reportDate, $activeBranch);
         $priorYears = $priorYearEnd->lt($reportDate->copy()->startOfYear())
-            ? $this->computeIncomeExpenseNet($request, Carbon::create(1900, 1, 1), $priorYearEnd, $activeBranch)
+            ? $this->computeIncomeExpenseNet($request, Carbon::create(1000, 1, 1), $priorYearEnd, $activeBranch)
             : 0.0;
 
         return [
@@ -387,7 +387,6 @@ class BalanceSheetController extends Controller
         Request $request,
         Carbon $reportDate,
         array $activeBranch,
-        string $method,
         bool $consolidate
     ): array {
         $isAllBranches = ($activeBranch['scope'] ?? 'branch') === 'all';
@@ -594,7 +593,7 @@ class BalanceSheetController extends Controller
             return 0.0;
         }
 
-        $companyId = (int) ($request->user()?->company_id ?? session('current_tenant_id') ?? 0);
+        $companyId = (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0);
         $userId = (int) ($request->user()?->id ?? 0);
 
         $registerQuery = DB::table('fixed_assets')
@@ -646,8 +645,7 @@ class BalanceSheetController extends Controller
     {
         $activeBranch = $this->resolveActiveBranch($request);
         $reportDate = $request->date ? Carbon::parse($request->date) : Carbon::now();
-        $method    = in_array($request->input('accounting_method'), ['cash', 'accrual'], true)
-            ? $request->input('accounting_method') : 'accrual';
+        $cashBasisRequested = $request->input('accounting_method') === 'cash';
         $compareTo = in_array($request->input('compare_to'), ['previous_period', 'previous_year'], true)
             ? $request->input('compare_to') : 'none';
         $consolidate = $request->boolean('consolidate');
@@ -677,13 +675,7 @@ class BalanceSheetController extends Controller
         }
 
         // 1. Get all accounts with sums up to the report date (branch-safe)
-        $ledger = Transaction::withoutGlobalScopes()
-            ->whereNull('transactions.deleted_at')
-            ->where('transactions.transaction_date', '<', $reportDate->copy()->addDay()->toDateString())
-            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($query) use ($activeBranch) {
-                $this->applyLegacyOpeningBalanceBranchScope($query, $activeBranch, 'transactions');
-            });
-        $this->applyTransactionScope($ledger, $request);
+        $ledger = $this->statementLedger($request, $reportDate, $activeBranch);
 
         $txnTotals = (clone $ledger)
             ->selectRaw('transactions.account_id, SUM(transactions.debit) as total_debit, SUM(transactions.credit) as total_credit')
@@ -694,15 +686,7 @@ class BalanceSheetController extends Controller
         $ledgerCredits = (float) $txnTotals->sum('total_credit');
         $ledgerDifference = round($ledgerDebits - $ledgerCredits, 2);
 
-        $imbalancedEntries = abs($ledgerDifference) >= 0.01
-            ? (clone $ledger)
-                ->selectRaw('MIN(transactions.id) as transaction_id, transactions.related_type, transactions.related_id, transactions.transaction_type, transactions.reference, MIN(transactions.description) as description, SUM(transactions.debit) as total_debit, SUM(transactions.credit) as total_credit')
-                ->groupBy('transactions.related_type', 'transactions.related_id', 'transactions.transaction_type', 'transactions.reference')
-                ->havingRaw('ABS(SUM(transactions.debit) - SUM(transactions.credit)) > 0.01')
-                ->orderByRaw('ABS(SUM(transactions.debit) - SUM(transactions.credit)) DESC')
-                ->limit(10)
-                ->get()
-            : collect();
+        $imbalancedEntries = $this->imbalancedStatementEntries($ledger);
 
         $unpostedOpeningAccounts = $this->unpostedAccountOpenings($request, $reportDate, $activeBranch);
         $accountIds = $txnTotals->keys()->all();
@@ -727,6 +711,7 @@ class BalanceSheetController extends Controller
         $this->applyAccountScope($accountsQuery, $request);
 
         $accounts = $accountsQuery->get();
+        $unmappedPostings = $this->unmappedStatementPostings($txnTotals, $accounts);
         $accounts->transform(function ($account) use ($txnTotals) {
             $totals = $txnTotals->get($account->id);
             $account->total_debit  = (float) ($totals->total_debit  ?? 0);
@@ -760,7 +745,6 @@ class BalanceSheetController extends Controller
             $request,
             $reportDate,
             $activeBranch,
-            $method,
             $consolidate
         );
 
@@ -783,7 +767,8 @@ class BalanceSheetController extends Controller
         $totalLiabilities = $presentation['totalLiabilities'];
         $totalEquity = $presentation['totalEquity'];
         $statementDifference = $presentation['statementDifference'];
-        $isBalanced = $presentation['isBalanced'];
+        $isBalanced = $presentation['isBalanced'] && abs($ledgerDifference) < 0.01
+            && $imbalancedEntries->isEmpty() && $unmappedPostings->isEmpty() && $presentation['unplacedAccounts']->isEmpty();
         $reconciliationReserveDiagnostic = $presentation['reconciliationReserveDiagnostic'];
         $reconciliationReserveThreshold = $presentation['reconciliationReserveThreshold'];
         $reconciliationReserveNeedsReview = $presentation['reconciliationReserveNeedsReview'];
@@ -894,7 +879,7 @@ class BalanceSheetController extends Controller
                 ? $reportDate->copy()->subYear()
                 : $reportDate->copy()->startOfMonth()->subDay();
             $comparePeriodLabel = $compareDate->format('F j, Y');
-            $compareData = $this->computeComparisonSnapshot($request, $compareDate, $activeBranch, $method);
+            $compareData = $this->computeComparisonSnapshot($request, $compareDate, $activeBranch);
         }
 
         if (abs($reconciliationReserveDiagnostic) >= 0.01) {
@@ -930,7 +915,7 @@ class BalanceSheetController extends Controller
 
         // 7. Map variables to match your Blade @foreach calls exactly
         // Load branch list for the branch selector in the filter bar
-        $companyIdForBranches = (int) ($request->user()?->company_id ?? session('current_tenant_id') ?? 0);
+        $companyIdForBranches = (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0);
         $branchesJson = $companyIdForBranches > 0 && Schema::hasTable('settings')
             ? (string) (DB::table('settings')->where('key', 'branches_json_company_' . $companyIdForBranches)->value('value') ?? '')
             : '';
@@ -956,9 +941,10 @@ class BalanceSheetController extends Controller
             'ledgerCredits',
             'ledgerDifference',
             'imbalancedEntries',
+            'unmappedPostings',
             'activeBranch',
             'allBranches',
-            'method',
+            'cashBasisRequested',
             'compareTo',
             'compareData',
             'compareDate',
@@ -1028,7 +1014,7 @@ class BalanceSheetController extends Controller
             return ['available' => false];
         }
 
-        $companyId     = (int) ($request->user()?->company_id ?? session('current_tenant_id') ?? 0);
+        $companyId     = (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0);
         $userId        = (int) ($request->user()?->id ?? 0);
         $isAllBranches = ($activeBranch['scope'] ?? 'branch') === 'all';
         $branchId      = trim((string) ($activeBranch['id']   ?? ''));
@@ -1190,7 +1176,7 @@ class BalanceSheetController extends Controller
         ];
     }
 
-    private function computeComparisonSnapshot(Request $request, Carbon $date, array $activeBranch, string $method): array
+    private function computeComparisonSnapshot(Request $request, Carbon $date, array $activeBranch): array
     {
         if (!Schema::hasTable('accounts') || !Schema::hasTable('transactions')) {
             return $this->emptySnapshot();
@@ -1198,15 +1184,9 @@ class BalanceSheetController extends Controller
 
         $consolidate = $request->boolean('consolidate');
 
-        $txnQuery = Transaction::withoutGlobalScopes()
-            ->selectRaw('account_id, SUM(debit) as total_debit, SUM(credit) as total_credit')
-            ->whereNull('deleted_at')
-            ->where('transaction_date', '<', $date->copy()->addDay()->toDateString())
-            ->when(($activeBranch['scope'] ?? 'branch') !== 'all', function ($q) use ($activeBranch) {
-                $this->applyLegacyOpeningBalanceBranchScope($q, $activeBranch);
-            });
-        $this->applyTransactionScope($txnQuery, $request);
-        $txnTotals = $txnQuery->groupBy('account_id')->get()->keyBy('account_id');
+        $ledger = $this->statementLedger($request, $date, $activeBranch);
+        $txnTotals = (clone $ledger)->selectRaw('account_id, SUM(debit) as total_debit, SUM(credit) as total_credit')
+            ->groupBy('account_id')->get()->keyBy('account_id');
         $accountIds = $txnTotals->keys()->all();
         $accountsQuery = Account::withoutGlobalScopes()
             ->where(function ($q) use ($accountIds) {
@@ -1221,6 +1201,7 @@ class BalanceSheetController extends Controller
         // accounts and create a false balance-sheet gap.
         $this->applyAccountScope($accountsQuery, $request);
         $accounts = $accountsQuery->get();
+        $unmappedPostings = $this->unmappedStatementPostings($txnTotals, $accounts);
 
         $accounts->transform(function ($account) use ($txnTotals) {
             $totals  = $txnTotals->get($account->id);
@@ -1238,7 +1219,6 @@ class BalanceSheetController extends Controller
             $request,
             $date,
             $activeBranch,
-            $method,
             $consolidate
         );
 
@@ -1262,6 +1242,8 @@ class BalanceSheetController extends Controller
             'totalLiabilities' => $snapshot['totalLiabilities'],
             'totalEquity' => $snapshot['totalEquity'],
             'retainedEarnings' => $snapshot['retainedEarnings'],
+            'needsReview' => !$snapshot['isBalanced'] || $snapshot['unplacedAccounts']->isNotEmpty()
+                || $unmappedPostings->isNotEmpty() || $this->imbalancedStatementEntries($ledger)->isNotEmpty(),
             'reconciliationReserveDiagnostic' => $snapshot['reconciliationReserveDiagnostic'],
             'reconciliationReserveNeedsReview' => $snapshot['reconciliationReserveNeedsReview'],
         ];
@@ -1346,7 +1328,7 @@ class BalanceSheetController extends Controller
             ->orderBy('transactions.transaction_date')
             ->orderBy('transactions.id');
 
-        $companyId = (int) ($request->user()?->company_id ?? session('current_tenant_id') ?? 0);
+        $companyId = (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0);
         $userId = (int) ($request->user()?->id ?? 0);
         if ($companyId > 0 && Schema::hasColumn('transactions', 'company_id')) {
             $query->where('transactions.company_id', $companyId);
@@ -1407,16 +1389,14 @@ class BalanceSheetController extends Controller
             ]);
         }
 
-        $method = in_array($request->input('accounting_method'), ['cash', 'accrual'], true)
-            ? $request->input('accounting_method')
-            : 'accrual';
-        $snapshot = $this->computeComparisonSnapshot($request, $reportDate, $activeBranch, $method);
+        $snapshot = $this->computeComparisonSnapshot($request, $reportDate, $activeBranch);
+        $needsReview = $snapshot['needsReview'] ?? false;
         $totalAssets = $snapshot['totalAssets'];
         $totalLiabilities = $snapshot['totalLiabilities'];
         $totalEquity = $snapshot['totalEquity'];
         $retainedEarnings = (float) ($snapshot['retainedEarnings'] ?? 0) + (float) ($snapshot['netIncome'] ?? 0);
 
-        return view('Reports.Reports.balance-sheet-summary', compact('reportDate', 'totalAssets', 'totalLiabilities', 'totalEquity', 'retainedEarnings', 'activeBranch'));
+        return view('Reports.Reports.balance-sheet-summary', compact('reportDate', 'totalAssets', 'totalLiabilities', 'totalEquity', 'retainedEarnings', 'activeBranch', 'needsReview'));
     }
 
     /** Balance Sheet Comparison — two dates side by side */
@@ -1430,12 +1410,10 @@ class BalanceSheetController extends Controller
             if (!Schema::hasTable('accounts') || !Schema::hasTable('transactions')) {
                 return ['assets' => 0, 'liabilities' => 0, 'equity' => 0, 'retained' => 0];
             }
-            $method = in_array($request->input('accounting_method'), ['cash', 'accrual'], true)
-                ? $request->input('accounting_method')
-                : 'accrual';
-            $snapshot = $this->computeComparisonSnapshot($request, $reportDate, $activeBranch, $method);
+            $snapshot = $this->computeComparisonSnapshot($request, $reportDate, $activeBranch);
 
             return [
+                'needsReview' => $snapshot['needsReview'] ?? false,
                 'assets'      => $snapshot['totalAssets'],
                 'liabilities' => $snapshot['totalLiabilities'],
                 'equity'      => $snapshot['totalEquity'],

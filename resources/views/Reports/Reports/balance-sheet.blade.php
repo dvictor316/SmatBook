@@ -28,7 +28,6 @@ $ledgerContext = [
     'end_date' => $asOfStr,
     'from_inception' => 1,
 ];
-$accountingMethod = $method ?? 'accrual';
 $activeCompareTo  = $compareTo ?? 'none';
 
 /* ─────────────────────────────────────────────────────────────────
@@ -608,18 +607,6 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                    onchange="document.getElementById('bsPreset').value='custom'">
         </div>
         <div class="bs-filter-group">
-            <span class="bs-filter-label">Accounting Method</span>
-            <input type="hidden" name="accounting_method" id="bsMethod" value="{{ $accountingMethod }}">
-            <div class="bs-method-toggle">
-                <a href="#" id="bsMethodAccrual"
-                   onclick="bsSetMethod('accrual'); return false;"
-                   class="{{ $accountingMethod === 'accrual' ? 'active' : '' }}">Accrual</a>
-                <a href="#" id="bsMethodCash"
-                   onclick="bsSetMethod('cash'); return false;"
-                   class="{{ $accountingMethod === 'cash' ? 'active' : '' }}">Cash</a>
-            </div>
-        </div>
-        <div class="bs-filter-group">
             <span class="bs-filter-label">Compare to</span>
             <select name="compare_to">
                 <option value="none"            {{ $activeCompareTo === 'none'            ? 'selected' : '' }}>None</option>
@@ -722,46 +709,11 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
             </div>
         @endif
 
-        @if(abs(($ledgerDifference ?? 0)) >= 0.01)
-            <div class="alert alert-danger no-print mb-3">
-                <div class="fw-semibold mb-1">Ledger imbalance detected</div>
-                <div>
-                    Debits: {{ $fmt($ledgerDebits ?? 0) }}
-                    · Credits: {{ $fmt($ledgerCredits ?? 0) }}
-                    · Difference: {{ $fmt(abs($ledgerDifference ?? 0)) }}
-                </div>
-                @if(!empty($imbalancedEntries) && $imbalancedEntries->isNotEmpty())
-                    <ul class="mb-0 mt-2 ps-3 small">
-                        @foreach($imbalancedEntries as $entry)
-                            <li>
-                                Txn #{{ $entry->transaction_id ?? 'N/A' }}
-                                · {{ $entry->transaction_type ?? 'Entry' }}
-                                · Ref: {{ $entry->reference ?: 'N/A' }}
-                                · Related: {{ $entry->related_type ?: 'N/A' }} #{{ $entry->related_id ?: 'N/A' }}
-                                · {{ $entry->description ?: 'No description' }}
-                                · Gap {{ $fmt(abs(((float) $entry->total_debit) - ((float) $entry->total_credit)) ) }}
-                                @if(!empty($entry->reference))
-                                    <a href="{{ route('general-ledger', $ledgerContext + ['reference' => $entry->reference]) }}">View source postings</a>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-                <details class="mt-3 small">
-                    <summary class="fw-semibold">Step-by-step: resolve this imbalance</summary>
-                    <ol class="mt-2 mb-2 ps-3">
-                        <li>Open a listed reference in General Ledger and review all debit and credit postings.</li>
-                        <li>Compare the posting with its original sale, purchase, payment, or opening document, including date and branch.</li>
-                        <li>Correct the source transaction in its original screen where possible. If a journal correction is necessary, use only a verified amount and the correct accounts.</li>
-                        <li>Refresh the Balance Sheet and Trial Balance and confirm both differences are zero.</li>
-                    </ol>
-                    <p class="mb-2">Do not add a balancing amount without supporting records; this report never creates adjustment entries.</p>
-                    <a href="{{ route('general-ledger', $ledgerContext) }}">Open General Ledger</a>
-                    <span aria-hidden="true"> · </span>
-                    <a href="{{ route('manual-journal') }}">Open Manual Journal</a>
-                </details>
-            </div>
+        @if($cashBasisRequested ?? false)
+            <div class="alert alert-info">This report uses the posted accrual ledger. Open the <a href="{{ route('reports.cash-flow') }}">Cash Flow report</a> to review cash movements.</div>
         @endif
+        @include('Reports.Reports.ledger-review', ['formatAmount' => $fmt])
+
 
         <div class="bs-toolbar no-print">
             <button type="button" class="bs-action-btn" onclick="window.print()">
@@ -785,9 +737,7 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                 <p class="bs-company-name">{{ $companyName }}</p>
                 <h1 class="bs-report-title">Balance Sheet</h1>
                 <p class="bs-report-date">As of {{ $asOfDate->format('F j, Y') }}</p>
-                @if($accountingMethod === 'cash')
-                    <span class="bs-cash-badge">Cash Basis</span>
-                @endif
+                <span class="bs-cash-badge">Accrual Basis</span>
                 @php
                     $headerBranchLabel = '';
                     if ($isAllBranches) {
@@ -1258,16 +1208,18 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                         <div class="alert alert-warning mt-3 mb-0">
                             <strong>Posted debits and credits agree. Review the balances below.</strong>
                             @if(!empty($unplacedAccounts) && $unplacedAccounts->isNotEmpty())
-                                <p class="mb-1 mt-2">Accounts that need an accounting type</p>
+                                <p class="mb-1 mt-2">Assign an accounting type to these accounts in Chart of Accounts, then rerun the report.</p>
                                 <ul class="mb-2">
                                     @foreach($unplacedAccounts as $account)
-                                        <li>{{ $account->code }} · {{ $account->name }} · {{ $fmt($account->balance) }}</li>
+                                        <li>{{ $account->code }} · {{ $account->name }} · {{ $fmt($account->balance) }} · <a href="{{ route('general-ledger', $ledgerContext + ['account_id' => $account->id]) }}">Review postings</a></li>
                                     @endforeach
                                 </ul>
                             @endif
                             @if(empty($unplacedAccounts) || $unplacedAccounts->isEmpty())
-                                <p class="mb-0 mt-2">Check the account assignments for the journals included in this report.</p>
+                                <p class="mb-1 mt-2">Review the listed ledger issues and check that the journal accounts match their source documents.</p>
                             @endif
+                            <a href="{{ route('chart-of-accounts') }}">Open Chart of Accounts</a>
+                            · <a href="{{ route('general-ledger', $ledgerContext) }}">Review General Ledger</a>
                         </div>
                     @endif
                 </div>
@@ -1287,12 +1239,6 @@ function bsApplyPreset(key) {
             document.getElementById('bsDate').value = opt.dataset.date;
         }
     });
-}
-
-function bsSetMethod(val) {
-    document.getElementById('bsMethod').value = val;
-    document.getElementById('bsMethodAccrual').classList.toggle('active', val === 'accrual');
-    document.getElementById('bsMethodCash').classList.toggle('active', val === 'cash');
 }
 
 function bsSetConsolidate(val) {
