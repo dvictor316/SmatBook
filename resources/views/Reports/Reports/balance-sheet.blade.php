@@ -292,6 +292,17 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
     padding: 36px 44px 32px;
     box-shadow: 0 4px 24px rgba(15,23,42,.07);
 }
+.bs-balance-status {
+    margin-top: 16px;
+    padding: 10px 12px;
+    border: 1px solid;
+    border-radius: 8px;
+    text-align: center;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+.bs-balance-status.is-balanced { color: #166534; background: #f0fdf4; border-color: #dcfce7; }
+.bs-balance-status.is-unbalanced { color: #991b1b; background: #fef2f2; border-color: #fee2e2; }
 
 /* ── Report header ───────────────────────────────────────── */
 .bs-header {
@@ -1071,6 +1082,15 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
 
                 </tbody>
             </table>
+
+            @php
+                $reportIsInBalance = abs((float) $equationDiff) < 0.01
+                    && abs((float) ($ledgerDifference ?? 0)) < 0.01;
+            @endphp
+            <div class="bs-balance-status {{ $reportIsInBalance ? 'is-balanced' : 'is-unbalanced' }}"
+                role="status" data-testid="balance-sheet-balance-status">
+                {{ $reportIsInBalance ? '✓ Report is in Balance' : '⚠ Report is not in Balance' }}
+            </div>
 
         </div>{{-- /.bs-sheet --}}
     </div>{{-- /.bs-page --}}

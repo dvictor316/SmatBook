@@ -527,6 +527,7 @@ class ReportIntegrityTest extends TestCase
         $balanceSheetResponse->assertOk()
             ->assertViewHas('statementDifference', 0.0)->assertViewHas('totalAssets', 400000.0)
             ->assertSee('mathematically balanced, but reconciliation needs review')
+            ->assertSee('Report is in Balance')
             ->assertSee('AST-99750')->assertSee('Opening balances awaiting review')
             ->assertDontSee('Administrator action required');
         $this->assertSame(1, substr_count($balanceSheetResponse->getContent(), 'data-testid="financial-review-panel"'));
