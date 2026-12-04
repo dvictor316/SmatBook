@@ -166,6 +166,20 @@
 
     .btn-export:hover { background: var(--bg-alice); }
 
+    .status-strip {
+        margin-top: 1rem;
+        padding: 0.65rem 0.8rem;
+        font-size: 0.62rem;
+        font-weight: 800;
+        text-align: center;
+        border-radius: 12px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+    }
+
+    .balanced { background: #f0fdf4; color: #166534; border: 1px solid #dcfce7; }
+    .unbalanced { background: #fef2f2; color: #991b1b; border: 1px solid #fee2e2; }
+
     .dt-buttons { display: none !important; }
     @media (max-width: 991.98px) {
         .report-container {
@@ -318,6 +332,14 @@
                 </tfoot>
             </table>
             </div>
+        </div>
+
+        @php
+            $reportIsInBalance = abs((float) $totalDebits - (float) $totalCredits) < 0.01
+                && abs((float) ($ledgerDifference ?? 0)) < 0.01;
+        @endphp
+        <div class="status-strip {{ $reportIsInBalance ? 'balanced' : 'unbalanced' }}">
+            {{ $reportIsInBalance ? '✓ Report is in Balance' : '⚠ Report is not in Balance' }}
         </div>
 
         </div>

@@ -536,6 +536,10 @@ class ReportIntegrityTest extends TestCase
             ->assertViewHas('totalDebits', 400000.0)->assertViewHas('totalCredits', 400000.0)
             ->assertSee('mathematically balanced, but reconciliation needs review')
             ->assertSee('AST-99750')->assertSee('Opening balances awaiting review')
+            ->assertSee('Admin steps to clear flagged items')
+            ->assertSee(route('manual-journal'), false)
+            ->assertSee('Verify each saved opening amount against approved records')
+            ->assertSee('Report is in Balance')
             ->assertDontSee('Administrator action required');
         $this->assertSame(1, substr_count($trialBalanceResponse->getContent(), 'data-testid="financial-review-panel"'));
         $this->assertSame($transactionsBeforeReports, DB::table('transactions')->count());
@@ -629,14 +633,14 @@ class ReportIntegrityTest extends TestCase
             ->withSession($this->branchSession($company))
             ->get(route('balance-sheet'))->assertOk()
             ->assertSee('Ledger imbalance detected')
-            ->assertSee('Details & actions')
+            ->assertSee('Admin steps to clear flagged items')
             ->assertSee(route('manual-journal'), false)
             ->assertSee('Administrator action required')
             ->assertDontSee('System verified balanced; no adjustment posted.');
 
         $this->get(route('trial-balance'))->assertOk()
             ->assertSee('Ledger imbalance detected')
-            ->assertSee('Details & actions')
+            ->assertSee('Admin steps to clear flagged items')
             ->assertSee(route('manual-journal'), false)
             ->assertSee('Administrator action required')
             ->assertDontSee('System verified balanced; no adjustment posted.');

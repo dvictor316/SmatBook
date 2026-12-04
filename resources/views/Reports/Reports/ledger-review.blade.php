@@ -102,8 +102,56 @@
 
     @if($issues->isNotEmpty() || $unmapped->isNotEmpty() || $inventoryNeedsReview || $unplaced->isNotEmpty() || $unpostedOpenings->isNotEmpty() || $correctionProposals->isNotEmpty() || $recentCorrections->isNotEmpty() || $statementGap >= 0.01)
         <details class="small mt-2">
-            <summary class="fw-semibold">Details &amp; actions</summary>
+            <summary class="fw-semibold">Admin steps to clear flagged items</summary>
             <div class="mt-2">
+                <ol class="mb-3 ps-3">
+                    @if($ledgerNeedsReview)
+                        <li>
+                            Open the linked posting in <a href="{{ route('general-ledger', $ledgerContext) }}">General Ledger</a>,
+                            identify its source, and correct the original entry. For a manual journal, use
+                            <a href="{{ route('manual-journal') }}">Manual Journal</a>. Reopen this report to confirm.
+                        </li>
+                    @endif
+                    @if($statementGap >= 0.01 || $unplaced->isNotEmpty())
+                        <li>
+                            In <a href="{{ route('chart-of-accounts') }}">Chart of Accounts</a>, correct the affected account's
+                            type or financial-statement classification, then check the report again.
+                        </li>
+                    @endif
+                    @if($inventoryNeedsReview)
+                        <li>
+                            Compare the same date and branch in <a href="{{ route('reports.stock-valuation') }}">Stock Valuation</a>.
+                            Correct the source transaction in <a href="{{ route('inventory.Products') }}">Inventory</a>,
+                            <a href="{{ route('purchases.create') }}">Purchases</a>, or the relevant
+                            <a href="{{ route('purchase-returns.create') }}">purchase return</a> /
+                            <a href="{{ route('reports.create-sales-return') }}">sales return</a>. Use a journal only for a verified stock count.
+                        </li>
+                    @endif
+                    @if($unpostedOpenings->isNotEmpty())
+                        <li>
+                            Verify each saved opening amount against approved records. Then use
+                            <a href="{{ route('manual-journal') }}">Manual Journal</a> to post it once to the correct account
+                            and opening-equity account; rerun the report to confirm it is included.
+                        </li>
+                    @endif
+                    @if($unmapped->isNotEmpty())
+                        <li>
+                            Open <a href="{{ route('general-ledger', $ledgerContext + ['account_issue' => 'unmapped']) }}">the unmapped-postings list</a>,
+                            identify each source document, and assign the correct account at its source. Use
+                            <a href="{{ route('chart-of-accounts') }}">Chart of Accounts</a> if the account setup itself needs correction.
+                        </li>
+                    @endif
+                    @foreach($correctionProposals as $proposal)
+                        @if($proposal->status === 'pending')
+                            <li>Review the correction proposal below and its source; approve only if accurate, otherwise reject it with a reason and correct the original entry.</li>
+                        @elseif($proposal->status === 'approved')
+                            <li>Before editing a source with an active system correction, reverse that correction below and provide a reason.</li>
+                        @else
+                            <li>The proposal is {{ $proposal->status }}; correct the original source entry, then rerun the report.</li>
+                        @endif
+                    @endforeach
+                </ol>
+                <div class="border-top pt-2 mb-2 fw-semibold">Flag details and available controls</div>
                 @if($ledgerNeedsReview)
                     <p class="mb-2">
                         Total debit {{ $formatAmount($ledgerDebits ?? 0) }} ·
