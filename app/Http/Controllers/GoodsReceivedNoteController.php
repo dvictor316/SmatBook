@@ -11,6 +11,7 @@ use App\Models\Purchase;
 use App\Models\SerialNumber;
 use App\Models\Supplier;
 use App\Support\BranchInventoryService;
+use App\Support\ReceivingPurchaseCost;
 use App\Support\ReceivingSellingPrice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -184,6 +185,7 @@ class GoodsReceivedNoteController extends Controller
 
             $products = Product::query()
                 ->tap(fn ($query) => $this->applyTenantBranchScope($query, 'products'))
+                ->when(Schema::hasTable('units'), fn ($query) => $query->with('purchaseUnit'))
                 ->whereKey(array_column($data['items'], 'product_id'))
                 ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
@@ -256,6 +258,10 @@ class GoodsReceivedNoteController extends Controller
                     ],
                     (int) ($product->company_id ?? $companyId)
                 );
+                if (isset($item['unit_cost'])) {
+                    ReceivingPurchaseCost::apply($product, (float) $item['unit_cost'], $stockQuantity / $receivedQuantity,
+                        $product->purchaseUnit?->symbol ?? '');
+                }
                 ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
             }
 

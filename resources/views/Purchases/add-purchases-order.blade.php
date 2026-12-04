@@ -14,7 +14,7 @@
     $productsData = ($products ?? collect())->map(fn ($p) => [
         'id'   => (int) $p->id,
         'name' => (string) ($p->name ?? ''),
-        'rate' => (float) ($p->purchase_rate ?? $p->purchase_price ?? $p->cost_price ?? $p->price ?? 0),
+        'rate' => (float) ($p->purchase_rate ?? $p->purchase_price ?? $p->cost_price ?? 0),
     ])->values();
 @endphp
 
@@ -157,7 +157,7 @@
                                                         @foreach(($products ?? collect()) as $product)
                                                             <option value="{{ $product->id }}"
                                                                 data-name="{{ $product->name }}"
-                                                                data-rate="{{ (float) ($product->purchase_rate ?? $product->purchase_price ?? $product->cost_price ?? $product->price ?? 0) }}"
+                                                                data-rate="{{ (float) ($product->purchase_rate ?? $product->purchase_price ?? $product->cost_price ?? 0) }}"
                                                                 @selected((string) ($item['product_id'] ?? '') === (string) $product->id)>
                                                                 {{ $product->name }}
                                                             </option>

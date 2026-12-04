@@ -892,24 +892,43 @@ class PurchaseStockPostingTest extends TestCase
             'unit_name' => 'Carton', 'unit_symbol' => 'ctn', 'conversion_factor' => 12, 'selling_price' => 1800, 'status' => 'active']);
         $payload['products'][0] += ['sales_price' => 175];
         $payload['products'][0]['unit'] = 'ctn';
+        $payload['products'][0]['rate'] = 1440;
         $this->post(route('purchases.store'), $payload)->assertSessionHas('success');
         $this->assertStock($product, 29, 29);
         $this->assertEquals(175, $product->price);
         $this->assertEquals(175, $product->retail_price);
-        $this->assertEquals(100, $product->purchase_price);
+        $this->assertEquals(120, $product->purchase_price);
         $this->assertDatabaseHas('product_units', ['product_id' => $product->id, 'unit_symbol' => 'pcs', 'selling_price' => 175]);
-        $this->assertDatabaseHas('product_units', ['product_id' => $product->id, 'unit_symbol' => 'ctn', 'selling_price' => 1800]);
+        $this->assertDatabaseHas('product_units', ['product_id' => $product->id, 'unit_symbol' => 'pcs', 'purchase_price' => 120]);
+        $this->assertDatabaseHas('product_units', ['product_id' => $product->id, 'unit_symbol' => 'ctn', 'selling_price' => 1800, 'purchase_price' => 1440]);
         $purchase = Purchase::where('purchase_no', 'PUR-STOCK-TEST')->firstOrFail();
-        $this->assertEquals(200, $purchase->total_amount);
+        $this->assertEquals(2880, $purchase->total_amount);
+        view()->share('errors', new \Illuminate\Support\ViewErrorBag());
+        $this->get(route('purchases.create'))->assertOk()->assertViewHas('products', function ($products) use ($product) {
+            $choices = collect($products->firstWhere('id', $product->id)->available_units)->keyBy('symbol');
+
+            return (float) $choices['pcs']['purchase_price'] === 120.0
+                && (float) $choices['ctn']['purchase_price'] === 1440.0;
+        });
         $payload['products'][0]['sales_price'] = 190;
         $this->put(route('purchases.update', $purchase), $payload)->assertSessionHas('success');
         $this->assertStock($product, 29, 29);
         $this->assertEquals(190, $product->price);
+        $this->assertEquals(120, $product->purchase_price);
         unset($payload['products'][0]['sales_price']);
         $payload['products'][0]['quantity'] = 3;
+        $payload['products'][0]['rate'] = 1560;
         $this->put(route('purchases.update', $purchase), $payload)->assertSessionHas('success');
         $this->assertStock($product, 41, 41);
         $this->assertEquals(190, $product->price);
+        $this->assertEquals(130, $product->purchase_price);
+
+        $newBill = $payload;
+        $newBill['purchase_no'] = 'PUR-STOCK-LATEST-COST';
+        $newBill['products'][0]['rate'] = 1680;
+        $this->post(route('purchases.store'), $newBill)->assertSessionHas('success');
+        $this->put(route('purchases.update', $purchase), $payload)->assertSessionHas('success');
+        $this->assertEquals(140, $product->fresh()->purchase_price);
     }
 
     public function test_sales_price_requires_inventory_permission_except_for_admins_and_invalid_prices_do_not_post_stock(): void
@@ -958,10 +977,12 @@ class PurchaseStockPostingTest extends TestCase
         DB::table('products')->where('id', $product->id)->update(['stock' => 0, 'stock_quantity' => 0]);
         ProductBranchStock::where('product_id', $product->id)->update(['quantity' => 0]);
         $payload['products'][0]['quantity'] = 1;
+        $payload['products'][0]['rate'] = 125;
         $payload['products'][0]['sales_price'] = 190;
         $this->put(route('purchases.update', $purchase), $payload)->assertSessionHas('error');
         $this->assertStock($product, 0, 0);
         $this->assertEquals(175, $product->price);
+        $this->assertEquals(100, $product->purchase_price);
         $this->assertEquals(2, $purchase->items()->first()->qty);
     }
 

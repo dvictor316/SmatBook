@@ -106,7 +106,7 @@ class PurchaseOrderReportTest extends TestCase
         $order = Purchase::where('purchase_no', 'RECEIVING-PRICE-PO')->firstOrFail();
         $receipt = [
             'supplier_id' => $supplier->id, 'purchase_order_id' => $order->id, 'received_date' => '2026-11-05',
-            'items' => [['product_id' => $product->id, 'product_name' => $product->name, 'received_quantity' => 1, 'unit_cost' => 100, 'sales_price' => 175.5]],
+            'items' => [['product_id' => $product->id, 'product_name' => $product->name, 'received_quantity' => 1, 'unit_cost' => 112.25, 'sales_price' => 175.5]],
         ];
 
         $this->get(route('grn.create', ['purchase_order_id' => $order->id]))->assertOk()->assertDontSee('Selling Price');
@@ -121,7 +121,9 @@ class PurchaseOrderReportTest extends TestCase
         $this->assertEquals(175.5, $product->fresh()->retail_price);
         $this->assertEquals(175.5, $base->fresh()->selling_price);
         $this->assertEquals(1800, $carton->fresh()->selling_price);
-        $this->assertEquals(100, $product->fresh()->purchase_price);
+        $this->assertEquals(112.25, $product->fresh()->purchase_price);
+        $this->assertEquals(112.25, $base->fresh()->purchase_price);
+        $this->assertEquals(100, $order->items()->sole()->unit_price);
 
         $receipt['items'][0]['sales_price'] = '';
         $this->post(route('grn.store'), $receipt)->assertSessionHasNoErrors()->assertRedirect(route('grn.index'));

@@ -186,7 +186,7 @@
                                             <th>Product / Service *</th>
                                             <th>Quantity *</th>
                                             <th>Unit</th>
-                                            <th>Rate *</th>
+                                            <th>Cost Price * <small class="d-block text-muted fw-normal">Per purchase unit</small></th>
                                             <th>Selling Price <small class="d-block text-muted fw-normal">Per stock unit</small></th>
                                             <th>Discount per Unit</th>
                                             <th>Tax</th>
@@ -431,7 +431,7 @@
                 const options = ['<option value="">Select Product</option>'];
                 products.forEach((product) => {
                     const unit = product.purchase_unit_label || product.base_unit_name || (product.unit && product.unit.symbol) || (product.purchase_unit && product.purchase_unit.symbol) || product.unit_type || '';
-                    const price = product.purchase_rate ?? product.purchase_price ?? product.price ?? 0;
+                    const price = product.purchase_rate ?? product.purchase_price ?? product.cost_price ?? 0;
                     options.push(
                         `<option value="${product.id}" data-name="${escapeHtml(product.name)}" data-unit="${escapeHtml(unit)}" data-price="${escapeHtml(price)}">${escapeHtml(product.name)} - ₦${Number(price || 0).toFixed(2)}</option>`
                     );
@@ -471,27 +471,26 @@
                     name: unit,
                     symbol: unit,
                     conversion_factor: 1,
-                    purchase_price: product?.purchase_rate ?? product?.purchase_price ?? product?.price ?? 0,
+                    purchase_price: product?.purchase_rate ?? product?.purchase_price ?? product?.cost_price ?? 0,
                     is_purchase_unit: true
                 }];
             }
 
             function populateUnitSelect(unitSelect, product) {
                 const units = productUnits(product);
-                unitSelect.innerHTML = units.map((unit, index) => {
+                const defaultUnit = units.find(unit => unit.is_purchase_unit) || units[0];
+                unitSelect.innerHTML = units.map(unit => {
                     const label = unit.name || unit.symbol || 'pcs';
                     const factor = Number(unit.conversion_factor || 1);
                     const suffix = factor > 1 ? ` (${factor.toLocaleString()} base)` : '';
-                    return `<option value="${escapeHtml(label)}" data-price="${escapeHtml(unit.purchase_price ?? '')}" data-factor="${escapeHtml(factor)}" ${unit.is_purchase_unit || index === 0 ? 'selected' : ''}>${escapeHtml(label + suffix)}</option>`;
+                    return `<option value="${escapeHtml(label)}" data-price="${escapeHtml(unit.purchase_price ?? '')}" ${unit === defaultUnit ? 'selected' : ''}>${escapeHtml(label + suffix)}</option>`;
                 }).join('');
             }
 
             function selectedUnitPrice(unitSelect, fallbackPrice) {
                 const selected = unitSelect.options[unitSelect.selectedIndex];
                 const price = selected ? parseFloat(selected.getAttribute('data-price')) : NaN;
-                const factor = selected ? Math.max(parseFloat(selected.getAttribute('data-factor')) || 1, 1) : 1;
-
-                return Number.isFinite(price) && price > 0 ? price : (fallbackPrice * factor);
+                return Number.isFinite(price) ? price : fallbackPrice;
             }
 
             function createEmptyRow(initialData = {}) {
@@ -519,8 +518,8 @@
                         </select>
                     </td>
                     <td>
-                        <input type="number" name="products[${rowIndex}][rate]" value="${escapeHtml(rate)}" class="form-control rate-input" step="0.01" min="0"
-                               data-row="${rowIndex}" onchange="updateProductAmount(${rowIndex})">
+                        <input type="number" name="products[${rowIndex}][rate]" value="${escapeHtml(rate)}" class="form-control rate-input" step="0.01" min="0" aria-label="Cost price per purchase unit"
+                               data-row="${rowIndex}" oninput="updateProductAmount(${rowIndex})">
                     </td>
                     <td>
                         <input type="number" name="products[${rowIndex}][sales_price]" class="form-control sales-price-input" step="0.01" min="0" max="999999999999.99" aria-label="Sales price per stock unit" placeholder="Unchanged" @disabled(!$canEditPurchaseSalesPrice)>
@@ -628,7 +627,7 @@
                     }
                     if (rateInput) {
                         const unitPrice = unitSelect ? selectedUnitPrice(unitSelect, price) : price;
-                        rateInput.value = unitPrice > 0 ? unitPrice.toFixed(2) : '0';
+                        rateInput.value = unitPrice.toFixed(2);
                     }
 
                     updateProductAmount(rowIndex);
@@ -654,14 +653,13 @@
                 const productSelect = row?.querySelector('.product-select');
                 const rateInput = row?.querySelector('.rate-input');
                 const product = productsById.get(String(productSelect?.value || ''));
-                const fallbackPrice = product ? Number(product.purchase_rate ?? product.purchase_price ?? product.price ?? 0) : 0;
+                const fallbackPrice = product ? Number(product.purchase_rate ?? product.purchase_price ?? product.cost_price ?? 0) : 0;
                 const unitPrice = selectedUnitPrice(event.target, fallbackPrice);
 
-                if (rateInput && unitPrice > 0) {
+                if (rateInput) {
                     rateInput.value = unitPrice.toFixed(2);
+                    window.updateProductAmount(event.target.getAttribute('data-row'));
                 }
-
-                window.updateProductAmount(event.target.getAttribute('data-row'));
             });
 
             function isLastRowFilled() {

@@ -24,6 +24,7 @@ use App\Models\Transaction;
 use App\Support\BranchInventoryService;
 use App\Support\LedgerService;
 use App\Support\PurchaseSignature;
+use App\Support\ReceivingPurchaseCost;
 use App\Support\ReceivingSellingPrice;
 use App\Models\Transaction as LedgerTransaction;
 use Illuminate\Database\Eloquent\Builder;
@@ -135,15 +136,24 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
     private function productUnitChoices(Product $product): array
     {
         $choices = collect();
+        $baseCost = (float) ($product->purchase_price ?? 0);
+        if ($baseCost <= 0) {
+            $baseCost = (float) ($product->cost_price ?? 0);
+        }
 
         if ($product->relationLoaded('activeProductUnits')) {
             $choices = $product->activeProductUnits
-                ->map(function ($unit) {
+                ->map(function ($unit) use ($product, $baseCost) {
+                    $symbol = (string) ($unit->unit_symbol ?: $unit->unit_name);
+                    $factor = max(1, (float) $unit->conversion_factor);
+                    if ($factor <= 1 && in_array(strtolower($symbol), ['carton', 'ctn'], true)) {
+                        $factor = max(1, $product->unitsPerCarton());
+                    }
                     return [
                         'name' => (string) ($unit->unit_name ?: $unit->unit_symbol),
-                        'symbol' => (string) ($unit->unit_symbol ?: $unit->unit_name),
-                        'conversion_factor' => max(1, (float) $unit->conversion_factor),
-                        'purchase_price' => $unit->purchase_price,
+                        'symbol' => $symbol,
+                        'conversion_factor' => $factor,
+                        'purchase_price' => $factor <= 1 ? $baseCost : ($unit->purchase_price ?? round($baseCost * $factor, 2)),
                         'selling_price' => $unit->selling_price,
                         'is_purchase_unit' => (bool) $unit->is_purchase_unit,
                         'is_default_sales_unit' => (bool) $unit->is_default_sales_unit,
@@ -157,7 +167,7 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
                 'name' => $baseUnit,
                 'symbol' => $baseUnit,
                 'conversion_factor' => 1,
-                'purchase_price' => $product->purchase_price ?? $product->price ?? 0,
+                'purchase_price' => $baseCost,
                 'selling_price' => $product->price ?? 0,
                 'is_purchase_unit' => empty($product->purchase_unit_id),
                 'is_default_sales_unit' => true,
@@ -174,7 +184,7 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
                         'name' => $unitName,
                         'symbol' => $unitName === 'carton' ? 'ctn' : $unitName,
                         'conversion_factor' => $factor,
-                        'purchase_price' => $product->purchase_price ? round((float) $product->purchase_price * $factor, 2) : null,
+                        'purchase_price' => round($baseCost * $factor, 2),
                         'selling_price' => $product->price ? round((float) $product->price * $factor, 2) : null,
                         'is_purchase_unit' => $product->unit_type === $unitName,
                         'is_default_sales_unit' => $product->unit_type === $unitName,
@@ -189,26 +199,22 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
             ->all();
     }
 
-    /** Attach the configured purchase-unit cost used to prefill purchase orders. */
-    private function preparePurchaseOrderProducts($products)
+    private function preparePurchaseProducts($products)
     {
         return $products->map(function (Product $product) {
             $unitChoices = $this->productUnitChoices($product);
             $purchaseUnit = collect($unitChoices)->firstWhere('is_purchase_unit', true)
                 ?: collect($unitChoices)->first();
-            $purchaseRate = collect([
-                $purchaseUnit['purchase_price'] ?? null,
-                $product->purchase_price,
-                $product->cost_price,
-                $product->price,
-            ])->first(fn ($price) => is_numeric($price) && (float) $price > 0) ?? 0;
-
-            $product->setAttribute('purchase_rate', (float) $purchaseRate);
+            $product->setAttribute('available_units', $unitChoices);
+            $product->setAttribute('purchase_rate', (float) ($purchaseUnit['purchase_price'] ?? 0));
             $product->setAttribute('purchase_unit_label', $purchaseUnit['name']
                 ?? $purchaseUnit['symbol']
+                ?? $product->purchaseUnit?->symbol
+                ?? $product->baseUnit?->symbol
                 ?? $product->base_unit_name
                 ?? $product->unit_type
                 ?? 'pcs');
+            $product->setAttribute('sales_price_unit', $product->stockUnitSymbol());
 
             return $product;
         });
@@ -424,30 +430,7 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
             $productsQuery->with('activeProductUnits');
         }
 
-        $products = $productsQuery->get()->map(function (Product $product) {
-            $unitChoices = $this->productUnitChoices($product);
-            $purchaseUnitChoice = collect($unitChoices)->firstWhere('is_purchase_unit', true)
-                ?: collect($unitChoices)->first();
-            $purchaseUnitLabel = $purchaseUnitChoice['name']
-                ?? $purchaseUnitChoice['symbol']
-                ?? $product->purchaseUnit?->symbol
-                ?? $product->baseUnit?->symbol
-                ?? $product->unit?->symbol
-                ?? $product->base_unit_name
-                ?? $product->unit_type
-                ?? 'pcs';
-            $purchaseRate = $purchaseUnitChoice['purchase_price']
-                ?? $product->purchase_price
-                ?? $product->price
-                ?? 0;
-
-            $product->setAttribute('available_units', $unitChoices);
-            $product->setAttribute('purchase_unit_label', $purchaseUnitLabel);
-            $product->setAttribute('purchase_rate', (float) $purchaseRate);
-            $product->setAttribute('sales_price_unit', $product->stockUnitSymbol());
-
-            return $product;
-        });
+        $products = $this->preparePurchaseProducts($productsQuery->get());
         $taxOptions = collect();
         if (class_exists(TaxCode::class) && Schema::hasTable('tax_codes')) {
             $orderColumn = Schema::hasColumn('tax_codes', 'name')
@@ -642,6 +625,7 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
                     $itemPayload['branch_name'] = $purchase->branch_name ?? $activeBranch['name'];
                 }
 
+                ReceivingPurchaseCost::apply($product, (float) $item['rate'], $lineUnit['conversion_factor'], $lineUnit['unit']);
                 ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
                 PurchaseItem::create($itemPayload);
                 $this->applyPurchaseStockChange($product, $stockQuantity, $activeBranch);
@@ -783,30 +767,7 @@ public function show($id)
         if (Schema::hasTable('product_units')) {
             $productsQuery->with('activeProductUnits');
         }
-        $products = $productsQuery->get()->map(function (Product $product) {
-            $unitChoices = $this->productUnitChoices($product);
-            $purchaseUnitChoice = collect($unitChoices)->firstWhere('is_purchase_unit', true)
-                ?: collect($unitChoices)->first();
-            $purchaseUnitLabel = $purchaseUnitChoice['name']
-                ?? $purchaseUnitChoice['symbol']
-                ?? $product->purchaseUnit?->symbol
-                ?? $product->baseUnit?->symbol
-                ?? $product->unit?->symbol
-                ?? $product->base_unit_name
-                ?? $product->unit_type
-                ?? 'pcs';
-            $purchaseRate = $purchaseUnitChoice['purchase_price']
-                ?? $product->purchase_price
-                ?? $product->price
-                ?? 0;
-
-            $product->setAttribute('available_units', $unitChoices);
-            $product->setAttribute('purchase_unit_label', $purchaseUnitLabel);
-            $product->setAttribute('purchase_rate', (float) $purchaseRate);
-            $product->setAttribute('sales_price_unit', $product->stockUnitSymbol());
-
-            return $product;
-        });
+        $products = $this->preparePurchaseProducts($productsQuery->get());
 
         $taxOptions = collect();
         if (class_exists(TaxCode::class) && Schema::hasTable('tax_codes')) {
@@ -909,9 +870,12 @@ public function show($id)
             $purchase->update(array_merge($purchasePayload, $signature));
 
             $stockChanges = [];
+            $previousCosts = [];
             foreach ($purchase->items()->get() as $previousItem) {
                 $stockChanges[$previousItem->product_id] = ($stockChanges[$previousItem->product_id] ?? 0)
                     - $this->purchaseItemStockUnits($previousItem);
+                $factor = max(1, (float) $previousItem->conversion_factor);
+                $previousCosts[$previousItem->product_id][(string) $factor][(string) round((float) $previousItem->unit_price, 2)] = true;
             }
 
             // Delete old items and create new ones
@@ -972,6 +936,12 @@ public function show($id)
                     $itemPayload['branch_name'] = $purchase->branch_name ?? $activeBranch['name'];
                 }
 
+                $rate = (float) $item['rate'];
+                $factor = $lineUnit['conversion_factor'];
+                // An unchanged rate on an older bill must not replace a newer catalogue cost.
+                if (!isset($previousCosts[$product->id][(string) $factor][(string) round($rate, 2)])) {
+                    ReceivingPurchaseCost::apply($product, $rate, $factor, $lineUnit['unit']);
+                }
                 ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
                 PurchaseItem::create($itemPayload);
                 $stockChanges[$product->id] = ($stockChanges[$product->id] ?? 0) + $stockQuantity;
@@ -1592,7 +1562,7 @@ public function show($id)
         if (Schema::hasTable('product_units')) {
             $productsQuery->with('activeProductUnits');
         }
-        $products = $this->preparePurchaseOrderProducts($productsQuery->orderBy('name')->get());
+        $products = $this->preparePurchaseProducts($productsQuery->orderBy('name')->get());
 
         return view('Purchases.add-purchases-order', compact('suppliers', 'vendors', 'products'));
     }
@@ -1746,7 +1716,7 @@ public function show($id)
         if (Schema::hasTable('product_units')) {
             $productsQuery->with('activeProductUnits');
         }
-        $products = $this->preparePurchaseOrderProducts($productsQuery->orderBy('name')->get());
+        $products = $this->preparePurchaseProducts($productsQuery->orderBy('name')->get());
 
         return view('Purchases.add-purchases-order', compact('order', 'suppliers', 'vendors', 'products'));
     }
