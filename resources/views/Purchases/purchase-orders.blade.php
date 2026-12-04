@@ -3,103 +3,50 @@
 @section('content')
     <style>
         .purchase-orders-page .card-table {
+            container-type: inline-size;
             border: 1px solid #e8eef8;
             border-radius: 18px;
-            overflow: hidden;
-            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.05);
             background: #fff;
+            box-shadow: 0 12px 28px rgba(15, 23, 42, 0.05);
         }
 
-        .purchase-orders-page .card-body {
-            padding: 0.9rem !important;
+        .purchase-orders-page .card-body { padding: 0.9rem !important; }
+
+        .purchase-order-list {
+            width: 100% !important;
+            table-layout: fixed;
         }
 
-        .purchase-orders-page .table {
-            margin-bottom: 0;
+        .purchase-order-list :is(th, td) {
+            min-width: 0;
+            overflow-wrap: anywhere;
+            white-space: normal !important;
         }
 
-        .purchase-orders-page .table thead th {
-            font-size: 0.72rem !important;
-            font-weight: 800 !important;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            color: #64748b;
-            padding: 0.9rem 0.8rem !important;
-            white-space: nowrap;
-        }
+        .purchase-order-list th:nth-child(3) { width: 20%; }
+        .purchase-order-list th:nth-child(5) { width: 12%; }
+        .purchase-order-list th:last-child { width: 18%; }
 
-        .purchase-orders-page .table tbody td {
-            font-size: 0.82rem !important;
-            color: #243b63;
-            padding: 0.95rem 0.8rem !important;
-            vertical-align: middle;
-        }
+        .purchase-order-list .badge { max-width: 100%; white-space: normal; }
+        .purchase-order-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+        .purchase-order-actions .btn { padding: 0.25rem 0.5rem; }
+        .purchase-orders-page .btn { white-space: normal; }
 
-        .purchase-orders-page .table-avatar {
-            margin: 0;
-            line-height: 1.2;
-        }
-
-        .purchase-orders-page .table-avatar a {
-            color: #334155;
-        }
-
-        .purchase-orders-page .table-avatar span {
-            display: block;
-            margin-top: 0.18rem;
-            font-size: 12px !important;
-            line-height: 1.2;
-            color: #7c8799;
-            font-weight: 500;
-        }
-
-        .purchase-orders-page .btn-action-icon {
-            font-size: 0.85rem !important;
-        }
-
-        .purchase-orders-page .dropdown-menu .dropdown-item {
-            font-size: 0.82rem !important;
-        }
-
-        .purchase-orders-page .badge,
-        .purchase-orders-page span.badge,
-        .purchase-orders-page [class*="badge bg-"] {
-            font-size: 0.7rem !important;
-            font-weight: 700;
-            padding: 0.38rem 0.58rem;
-        }
-
-        .purchase-orders-page .dataTables_length label,
-        .purchase-orders-page .dataTables_filter label,
-        .purchase-orders-page .dataTables_info,
-        .purchase-orders-page .pagination {
-            font-size: 0.82rem !important;
-        }
-
-        .purchase-orders-page .dataTables_length select,
-        .purchase-orders-page .dataTables_filter input {
-            font-size: 0.82rem !important;
-            min-height: 38px;
-        }
-
-        @media (max-width: 767.98px) {
-            .purchase-orders-page .table thead th {
-                font-size: 0.66rem !important;
-                padding: 0.75rem 0.65rem !important;
+        @container (max-width: 825px) {
+            .purchase-order-list, .purchase-order-list tbody { display: block; }
+            .purchase-order-list thead { position: absolute; inset-inline-start: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+            .purchase-order-list .purchase-order-row {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px 12px;
+                padding: 10px;
+                margin-bottom: 8px;
+                border: 1px solid #e8eef8;
+                border-radius: 10px;
             }
-
-            .purchase-orders-page .table tbody td {
-                font-size: 0.76rem !important;
-                padding: 0.8rem 0.65rem !important;
-            }
-
-            .purchase-orders-page .table-avatar {
-                font-size: 0.84rem !important;
-            }
-
-            .purchase-orders-page .table-avatar span {
-                font-size: 0.72rem !important;
-            }
+            .purchase-order-list .purchase-order-row td { display: block; padding: 4px !important; border: 0; }
+            .purchase-order-list .purchase-order-row td:last-child { grid-column: 1 / -1; }
+            .purchase-order-list td[data-label]::before { content: attr(data-label); display: block; color: #475569; font-size: .78rem; font-weight: 700; }
         }
     </style>
     <div class="page-wrapper">
@@ -123,91 +70,62 @@
                 <div class="col-sm-12">
                     <div class="card-table">
                         <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-stripped table-hover datatable">
-                                    <thead class="thead-light">
-                                        <tr>
-                                            <th>#</th>
-                                            <th>Purchase ID</th>
-                                            <th>Supplier</th>
-                                            <th>Amount</th>
-                                            <th>Ordered</th>
-                                            <th>Received</th>
-                                            <th>Outstanding</th>
-                                            <th>Payment Mode</th>
-                                            <th>Payment</th>
-                                            <th>Date</th>
-                                            <th>Status</th>
-                                            <th class="no-sort">Action</th>
+                            <table @class(['table table-hover purchase-order-list mb-0', 'datatable' => $purchase_orders->isNotEmpty()]) role="table" aria-label="Purchase orders">
+                                <thead class="thead-light" role="rowgroup">
+                                    <tr role="row">
+                                        <th scope="col" role="columnheader">Purchase Order</th>
+                                        <th scope="col" role="columnheader">Supplier</th>
+                                        <th scope="col" role="columnheader">Quantities</th>
+                                        <th scope="col" role="columnheader">Payment</th>
+                                        <th scope="col" role="columnheader">Status</th>
+                                        <th scope="col" role="columnheader" class="no-sort">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody role="rowgroup">
+                                    @forelse ($purchase_orders as $order)
+                                        <tr class="purchase-order-row" role="row">
+                                            <td role="cell" data-label="Purchase Order">
+                                                <strong>{{ $order['PurchaseID'] ?? 'N/A' }}</strong>
+                                                <div class="small text-muted">{{ $order['Date'] ?? 'N/A' }} · #{{ $order['Id'] ?? $loop->iteration }}</div>
+                                            </td>
+                                            <td role="cell" data-label="Supplier">
+                                                <a href="{{ url('profile') }}">{{ $order['Vendor'] ?? 'Unknown Supplier' }}</a>
+                                                @if(!empty($order['Phone']))
+                                                    <div class="small text-muted">{{ $order['Phone'] }}</div>
+                                                @endif
+                                            </td>
+                                            <td role="cell" data-label="Quantities">
+                                                <div>Ordered <strong>{{ $order['OrderedQty'] ?? '0.00' }}</strong></div>
+                                                <div>Received <strong>{{ $order['ReceivedQty'] ?? '0.00' }}</strong></div>
+                                                <div>Outstanding <strong>{{ $order['OutstandingQty'] ?? '0.00' }}</strong></div>
+                                            </td>
+                                            <td role="cell" data-label="Payment">
+                                                <strong>{{ $order['Amount'] ?? '0.00' }}</strong>
+                                                <div>{{ $order['PaymentStatus'] ?? 'Unpaid' }}</div>
+                                                <div class="small text-muted">{{ $order['PaymentMode'] ?? 'N/A' }}</div>
+                                            </td>
+                                            <td role="cell" data-label="Status">
+                                                <span class="{{ $order['Class'] ?? 'badge bg-secondary' }}">{{ $order['Status'] ?? 'Pending' }}</span>
+                                            </td>
+                                            <td role="cell">
+                                                <div class="purchase-order-actions">
+                                                    <a class="btn btn-sm btn-outline-primary" href="{{ route('purchase-details', $order['Id']) }}">View</a>
+                                                    <a class="btn btn-sm btn-outline-primary" href="{{ route('grn.create', ['purchase_order_id' => $order['Id']]) }}">Receive Items</a>
+                                                    <form action="{{ route('purchase-orders.destroy', $order['Id']) }}" method="POST" class="m-0" onsubmit="return confirm('Delete this purchase order? Orders with received goods or recorded payments cannot be deleted.');">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                                    </form>
+                                                </div>
+                                            </td>
                                         </tr>
-                                    </thead>
-                                    <tbody>
-                                        @forelse ($purchase_orders as $order)
-                                            <tr>
-                                                <td>{{ $order['Id'] ?? $loop->iteration }}</td>
-                                                <td>{{ $order['PurchaseID'] ?? 'N/A' }}</td>
-                                                <td>
-                                                    @php
-                                                        $vendorName = $order['Vendor'] ?? 'Unknown Supplier';
-                                                    @endphp
-                                                    <h2 class="table-avatar">
-                                                        <a href="{{ url('profile') }}">
-                                                            {{ $vendorName }}
-                                                            <span>{{ $order['Phone'] ?? '' }}</span>
-                                                        </a>
-                                                    </h2>
-                                                </td>
-                                                <td>{{ $order['Amount'] ?? '0.00' }}</td>
-                                                <td>{{ $order['OrderedQty'] ?? '0.00' }}</td>
-                                                <td>{{ $order['ReceivedQty'] ?? '0.00' }}</td>
-                                                <td>{{ $order['OutstandingQty'] ?? '0.00' }}</td>
-                                                <td>{{ $order['PaymentMode'] ?? 'N/A' }}</td>
-                                                <td>{{ $order['PaymentStatus'] ?? 'Unpaid' }}</td>
-                                                <td>{{ $order['Date'] ?? 'N/A' }}</td>
-                                                <td>
-                                                    <span class="{{ $order['Class'] ?? 'badge bg-secondary' }}">
-                                                        {{ $order['Status'] ?? 'Pending' }}
-                                                    </span>
-                                                </td>
-                                                <td class="d-flex align-items-center">
-                                                    <div class="dropdown dropdown-action">
-                                                        <a href="#" class="btn-action-icon" data-bs-toggle="dropdown" aria-expanded="false">
-                                                            <i class="fas fa-ellipsis-v"></i>
-                                                        </a>
-                                                        <div class="dropdown-menu dropdown-menu-right credit-note-dropdown">
-                                                            <ul>
-                                                                <li>
-                                                                    <a class="dropdown-item" href="{{ route('purchase-details', $order['Id']) }}">
-                                                                        <i class="far fa-eye me-2"></i>View
-                                                                    </a>
-                                                                </li>
-                                                                <li>
-                                                                    <a class="dropdown-item" href="{{ route('grn.create', ['purchase_order_id' => $order['Id']]) }}">
-                                                                        <i class="fe fe-truck me-2"></i>Receive Items
-                                                                    </a>
-                                                                </li>
-                                                                <li>
-                                                                    <form action="{{ route('purchase-orders.destroy', $order['Id']) }}" method="POST" class="m-0" onsubmit="return confirm('Delete this purchase order? Orders with received goods or recorded payments cannot be deleted.');">
-                                                                        @csrf
-                                                                        @method('DELETE')
-                                                                        <button type="submit" class="dropdown-item">
-                                                                            <i class="far fa-trash-alt me-2"></i>Delete
-                                                                        </button>
-                                                                    </form>
-                                                                </li>
-                                                            </ul>
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        @empty
-                                            <tr>
-                                                <td colspan="12" class="text-center">No purchase orders found.</td>
-                                            </tr>
-                                        @endforelse
-                                    </tbody>
-                                </table>
-                            </div>
+                                    @empty
+                                        <tr role="row">
+                                            <td role="cell" colspan="6" class="text-center">No purchase orders found.</td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
                             @if(isset($orders) && method_exists($orders, 'links'))
                                 <div class="mt-3">
                                     {{ $orders->links() }}

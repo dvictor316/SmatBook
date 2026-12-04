@@ -19,16 +19,35 @@
 @endphp
 
 <style>
-    .po-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; }
+    .po-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
     .po-panel { background: #fff; border: 1px solid #e5edf7; border-radius: 12px; box-shadow: 0 10px 26px rgba(15,23,42,.05); overflow: hidden; }
     .po-panel-head { padding: 16px 18px; border-bottom: 1px solid #edf2f7; background: linear-gradient(180deg,#ffffff 0%,#f8fbff 100%); }
     .po-panel-body { padding: 18px; }
-    .po-items-table th { font-size: 12px; color: #475569; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
-    .po-items-table td { min-width: 130px; vertical-align: middle; }
-    .po-items-table td.product-cell { min-width: 240px; }
+    .po-items-panel { container-type: inline-size; }
+    .po-items-table { width: 100%; table-layout: fixed; }
+    .po-items-table th { font-size: 12px; color: #475569; text-transform: uppercase; letter-spacing: .03em; white-space: normal !important; }
+    .po-items-table td { min-width: 0; overflow-wrap: anywhere; vertical-align: middle; }
+    .po-items-table :is(.quantity-input, .rate-input) { padding-inline: 0.4rem; }
+    .po-items-table th:first-child { width: 27%; }
+    .po-items-table th:nth-child(2) { width: 24%; }
+    .po-items-table th:nth-child(3) { width: 11%; }
+    .po-items-table th:nth-child(4), .po-items-table th:nth-child(5) { width: 15%; }
+    .po-items-table th:last-child { width: 8%; }
+    .po-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); align-items: start; gap: 12px; }
+    .po-summary .btn { white-space: normal; }
     .po-total-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #eef2f7; }
     .po-total-row.total { border-bottom: 0; font-size: 18px; font-weight: 800; color: #0f172a; }
-    @media (max-width: 1100px) { .po-workspace { grid-template-columns: 1fr; } }
+    @container (max-width: 690px) {
+        .po-items-table, .po-items-table tbody { display: block; }
+        .po-items-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        .po-items-table .po-item-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; padding: 12px; }
+        .po-items-table .po-item-row + .po-item-row { border-top: 1px solid #e5edf7; }
+        .po-items-table .po-item-row td { display: block; padding: 0 !important; border: 0; }
+        .po-items-table .po-item-row td:nth-child(-n+2) { grid-column: 1 / -1; }
+        .po-items-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; color: #475569; font-size: .78rem; font-weight: 700; text-align: start; }
+        .po-items-table .line-total-cell { text-align: start !important; }
+        .po-items-table .po-item-actions { align-self: end; text-align: end !important; }
+    }
 </style>
 
 <div class="page-wrapper">
@@ -65,7 +84,7 @@
             @endif
             <div class="po-workspace">
 
-                {{-- LEFT: main form --}}
+                {{-- Order details and items --}}
                 <div>
                     <div class="po-panel mb-3">
                         <div class="po-panel-head">
@@ -128,66 +147,61 @@
                     </div>
 
                     {{-- Items table --}}
-                    <div class="po-panel">
+                    <div class="po-panel po-items-panel">
                         <div class="po-panel-head">
                             <div>
                                 <h5 class="mb-1">Order Items</h5>
                                 <div class="text-muted small">Select a product to open the next line. Lines stay outstanding until received through a Goods Received Note.</div>
                             </div>
                         </div>
-                        <div class="p-0">
-                            <div class="table-responsive">
-                                <table class="table align-middle po-items-table mb-0" id="po-items-table">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th class="product-cell ps-3">Product</th>
-                                            <th>Description</th>
-                                            <th class="text-end">Qty</th>
-                                            <th class="text-end">Cost Price</th>
-                                            <th class="text-end pe-3">Line Total</th>
-                                            <th class="text-center" style="width:56px;"></th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="po-items-body">
-                                        @foreach($orderItems as $index => $item)
-                                            <tr class="po-item-row">
-                                                <td class="product-cell ps-3">
-                                                    <select class="form-select product-select" name="items[{{ $index }}][product_id]" required>
-                                                        <option value="">Select product</option>
-                                                        @foreach(($products ?? collect()) as $product)
-                                                            <option value="{{ $product->id }}"
-                                                                data-name="{{ $product->name }}"
-                                                                data-rate="{{ (float) ($product->purchase_rate ?? $product->purchase_price ?? $product->cost_price ?? 0) }}"
-                                                                @selected((string) ($item['product_id'] ?? '') === (string) $product->id)>
-                                                                {{ $product->name }}
-                                                            </option>
-                                                        @endforeach
-                                                    </select>
-                                                </td>
-                                                <td>
-                                                    <input type="text" class="form-control description-input" name="items[{{ $index }}][description]" value="{{ $item['description'] ?? '' }}" placeholder="Optional line note">
-                                                </td>
-                                                <td>
-                                                    <input type="number" step="0.01" min="0.01" class="form-control text-end quantity-input" name="items[{{ $index }}][quantity]" value="{{ $item['quantity'] ?? 1 }}" required>
-                                                </td>
-                                                <td>
-                                                    <input type="number" step="0.01" min="0" class="form-control text-end rate-input" name="items[{{ $index }}][rate]" value="{{ $item['rate'] ?? 0 }}" required>
-                                                </td>
-                                                <td class="text-end fw-semibold line-total-cell pe-3">0.00</td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-danger po-remove-row" aria-label="Remove item" title="Remove item"><i class="fe fe-trash-2" aria-hidden="true"></i></button>
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                        <table class="table align-middle po-items-table mb-0" id="po-items-table" role="table" aria-label="Order items">
+                            <thead class="table-light" role="rowgroup">
+                                <tr role="row">
+                                    <th scope="col" role="columnheader" class="product-cell ps-3">Product</th>
+                                    <th scope="col" role="columnheader">Description</th>
+                                    <th scope="col" role="columnheader" class="text-end">Qty</th>
+                                    <th scope="col" role="columnheader" class="text-end">Cost Price</th>
+                                    <th scope="col" role="columnheader" class="text-end pe-3">Line Total</th>
+                                    <th scope="col" role="columnheader" class="text-center"><span class="visually-hidden">Actions</span></th>
+                                </tr>
+                            </thead>
+                            <tbody id="po-items-body" role="rowgroup">
+                                @foreach($orderItems as $index => $item)
+                                    <tr class="po-item-row" role="row">
+                                        <td class="product-cell ps-3" role="cell" data-label="Product">
+                                            <select class="form-select product-select" name="items[{{ $index }}][product_id]" aria-label="Product" required>
+                                                <option value="">Select product</option>
+                                                @foreach(($products ?? collect()) as $product)
+                                                    <option value="{{ $product->id }}"
+                                                        data-name="{{ $product->name }}"
+                                                        data-rate="{{ (float) ($product->purchase_rate ?? $product->purchase_price ?? $product->cost_price ?? 0) }}"
+                                                        @selected((string) ($item['product_id'] ?? '') === (string) $product->id)>
+                                                        {{ $product->name }}
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td role="cell" data-label="Description">
+                                            <input type="text" class="form-control description-input" name="items[{{ $index }}][description]" value="{{ $item['description'] ?? '' }}" aria-label="Description" placeholder="Optional line note">
+                                        </td>
+                                        <td role="cell" data-label="Quantity">
+                                            <input type="number" step="0.01" min="0.01" class="form-control text-end quantity-input" name="items[{{ $index }}][quantity]" value="{{ $item['quantity'] ?? 1 }}" aria-label="Quantity" required>
+                                        </td>
+                                        <td role="cell" data-label="Cost Price">
+                                            <input type="number" step="0.01" min="0" class="form-control text-end rate-input" name="items[{{ $index }}][rate]" value="{{ $item['rate'] ?? 0 }}" aria-label="Cost Price" required>
+                                        </td>
+                                        <td class="text-end fw-semibold line-total-cell pe-3" role="cell" data-label="Line Total">0.00</td>
+                                        <td class="text-center po-item-actions" role="cell">
+                                            <button type="button" class="btn btn-sm btn-outline-danger po-remove-row" aria-label="Remove item" title="Remove item"><i class="fe fe-trash-2" aria-hidden="true"></i></button>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 
-                {{-- RIGHT: summary sidebar --}}
-                <aside>
+                <aside class="po-summary">
                     <div class="po-panel mb-3">
                         <div class="po-panel-head">
                             <h6 class="mb-1">Order Summary</h6>
@@ -351,13 +365,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function buildRow(index) {
-        return '<tr class="po-item-row">'
-            + '<td class="product-cell ps-3"><select class="form-select product-select" name="items[' + index + '][product_id]" required>' + productOptions() + '</select></td>'
-            + '<td><input type="text" class="form-control description-input" name="items[' + index + '][description]" placeholder="Optional line note"></td>'
-            + '<td><input type="number" step="0.01" min="0.01" class="form-control text-end quantity-input" name="items[' + index + '][quantity]" value="1" required></td>'
-            + '<td><input type="number" step="0.01" min="0" class="form-control text-end rate-input" name="items[' + index + '][rate]" value="0" required></td>'
-            + '<td class="text-end fw-semibold line-total-cell pe-3">0.00</td>'
-            + '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger po-remove-row" aria-label="Remove item" title="Remove item"><i class="fe fe-trash-2" aria-hidden="true"></i></button></td>'
+        return '<tr class="po-item-row" role="row">'
+            + '<td class="product-cell ps-3" role="cell" data-label="Product"><select class="form-select product-select" name="items[' + index + '][product_id]" aria-label="Product" required>' + productOptions() + '</select></td>'
+            + '<td role="cell" data-label="Description"><input type="text" class="form-control description-input" name="items[' + index + '][description]" aria-label="Description" placeholder="Optional line note"></td>'
+            + '<td role="cell" data-label="Quantity"><input type="number" step="0.01" min="0.01" class="form-control text-end quantity-input" name="items[' + index + '][quantity]" value="1" aria-label="Quantity" required></td>'
+            + '<td role="cell" data-label="Cost Price"><input type="number" step="0.01" min="0" class="form-control text-end rate-input" name="items[' + index + '][rate]" value="0" aria-label="Cost Price" required></td>'
+            + '<td class="text-end fw-semibold line-total-cell pe-3" role="cell" data-label="Line Total">0.00</td>'
+            + '<td class="text-center po-item-actions" role="cell"><button type="button" class="btn btn-sm btn-outline-danger po-remove-row" aria-label="Remove item" title="Remove item"><i class="fe fe-trash-2" aria-hidden="true"></i></button></td>'
             + '</tr>';
     }
 
