@@ -702,7 +702,9 @@ class OnlineStoreWorkflowTest extends TestCase
             ->assertSee('data-variant-value="Rust"', false)->assertSee('data-variant-value="10"', false)
             ->assertSee('data-product-price="21000"', false)->assertSee('0 pcs in stock')->assertDontSee('Foreign boots');
         $this->get(route('storefront.products', [$store->slug, 'product' => $foreign]))->assertNotFound();
-        $this->get($photo)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get($photo)->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Cache-Control', 'max-age=86400, public');
         $this->get('http://shop.media-detail.test/store/products?product='.$product)
             ->assertOk()->assertSee('http://shop.media-detail.test/store/media/'.$product.'/'.$file, false);
         $this->get(route('storefront.media', [$store->slug, $foreign, $file]))->assertNotFound();
@@ -710,6 +712,29 @@ class OnlineStoreWorkflowTest extends TestCase
         $this->post($editor($product), ['_method' => 'PUT', 'remove_photos' => [$file]])->assertSessionHasNoErrors();
         Storage::disk('local')->assertMissing(Product::storefrontMediaPath($product, $file));
         $this->get($photo)->assertNotFound();
+    }
+
+    public function test_public_product_photos_are_cached_for_one_day(): void
+    {
+        Storage::fake('local');
+        [$owner, $company] = $this->workspace('Cached Media Shop');
+        $category = $this->category($owner->id, $company->id, 'Shoes');
+        $productId = $this->product($owner->id, $company->id, $category, 'Ridge Boots', 'RIDGE-9', 5, 20000);
+        $store = StorefrontSetting::create([
+            'company_id' => $company->id,
+            'slug' => 'cached-media-shop',
+            'store_name' => 'Cached Media Shop',
+            'is_enabled' => true,
+        ]);
+        $file = 'ridgeboots.png';
+        Storage::disk('local')->put(Product::storefrontMediaPath($productId, $file), 'test image bytes');
+        Product::withoutGlobalScopes()->findOrFail($productId)->forceFill([
+            'storefront_photos' => [$file],
+        ])->save();
+
+        $this->get(route('storefront.media', [$store->slug, $productId, $file]))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'max-age=86400, public');
     }
 
     public function test_storefront_accepts_a_short_video_and_rejects_a_longer_clip(): void

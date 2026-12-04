@@ -48,7 +48,7 @@
         .product{display:flex;min-width:0;min-height:100%;flex-direction:column;border:1px solid #dfe6f0;border-radius:16px;background:#fff;box-shadow:0 5px 18px rgba(10,30,66,.045);transition:transform .2s ease,box-shadow .2s ease;animation:catalogue-slide-in .42s both}
         .product:hover{transform:translateY(-3px);box-shadow:0 18px 38px rgba(6,35,84,.11)}
         .product-media{width:100%;aspect-ratio:4/3;min-height:0;height:auto;background:#fff;border-bottom:1px solid #edf1f6}
-        .product-media img{padding:16px;object-fit:contain;transition:transform .45s ease}
+        .product-media img{width:86%;height:86%;padding:0;object-fit:contain;transition:transform .45s ease}
         .product:hover .product-media img{transform:scale(1.035)}
         .product-media i{color:var(--blue)}
         .product-body{min-width:0;gap:10px;padding:16px}

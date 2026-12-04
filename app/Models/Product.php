@@ -471,7 +471,11 @@ class Product extends Model
             default => abort(404),
         };
 
-        return response()->file($disk->path($path), ['Content-Type' => $type, 'X-Content-Type-Options' => 'nosniff']);
+        return response()->file($disk->path($path), [
+            'Content-Type' => $type,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
     }
 
     public function getImageUrlAttribute(): string
