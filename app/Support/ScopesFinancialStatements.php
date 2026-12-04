@@ -25,8 +25,9 @@ trait ScopesFinancialStatements
     private function imbalancedStatementEntries($ledger): Collection
     {
         return (clone $ledger)
-            ->selectRaw('MIN(id) as transaction_id, transaction_date, related_type, related_id, transaction_type, reference, branch_id, MIN(branch_name) as branch_name, MIN(description) as description, SUM(debit) as total_debit, SUM(credit) as total_credit')
-            ->groupBy('transaction_date', 'related_type', 'related_id', 'transaction_type', 'reference', 'branch_id')
+            ->selectRaw('MIN(id) as transaction_id, DATE(transaction_date) as transaction_date, related_type, related_id, transaction_type, reference, branch_id, MIN(branch_name) as branch_name, MIN(description) as description, SUM(debit) as total_debit, SUM(credit) as total_credit')
+            ->groupByRaw('DATE(transaction_date)')
+            ->groupBy('related_type', 'related_id', 'transaction_type', 'reference', 'branch_id')
             ->groupByRaw("CASE WHEN COALESCE(reference, '') = '' AND (related_type IS NULL OR related_id IS NULL) THEN id ELSE 0 END")
             ->havingRaw('ABS(ROUND(SUM(debit) - SUM(credit), 2)) >= 0.01')
             ->orderByRaw('ABS(SUM(debit) - SUM(credit)) DESC')->orderBy('transaction_id')

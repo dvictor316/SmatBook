@@ -532,11 +532,12 @@ class StockAdjustmentTest extends TestCase
         $this->assertSame(2, $journal->count());
         $this->assertEquals(20, $journal->sum('debit'));
         $this->assertEquals(20, $journal->sum('credit'));
-        $this->get(route('balance-sheet'))->assertOk()
+        $response = $this->get(route('balance-sheet'))->assertOk()
             ->assertViewHas('inventoryLedgerBalance', 20.0)
             ->assertViewHas('inventoryStockValue', 70.0)
             ->assertSee('Inventory subledger variance')
-            ->assertSee('separate stock-to-ledger check');
+            ->assertSee('Stock at recorded cost');
+        $this->assertSame(1, substr_count($response->getContent(), 'data-testid="financial-review-panel"'));
         $this->withMiddleware()->withoutMiddleware([
             \App\Http\Middleware\CheckPlanAccess::class,
             \App\Http\Middleware\SubscriptionActive::class,

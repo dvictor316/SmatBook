@@ -286,7 +286,7 @@
             </div>
         </div>
 
-        @include('Reports.Reports.ledger-review')
+        @include('Reports.Reports.ledger-review', ['reportTitle' => 'Trial Balance'])
 
         @if (abs($statementDifference ?? 0) >= 0.01 && abs($ledgerDifference ?? 0) < 0.01)
             <div class="alert alert-warning mb-3">The displayed account balances differ by {{ \App\Support\GeoCurrency::format(abs($statementDifference), 'NGN', $currencyCode, $currencyLocale) }}. Review opening balances and account assignments in <a href="{{ route('chart-of-accounts') }}">Chart of Accounts</a>.</div>

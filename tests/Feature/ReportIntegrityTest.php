@@ -624,14 +624,14 @@ class ReportIntegrityTest extends TestCase
             ->withSession($this->branchSession($company))
             ->get(route('balance-sheet'))->assertOk()
             ->assertSee('Ledger imbalance detected')
-            ->assertSee('Step-by-step: resolve this imbalance')
+            ->assertSee('Details & actions')
             ->assertSee(route('manual-journal'), false)
             ->assertSee('Administrator action required')
             ->assertDontSee('System verified balanced; no adjustment posted.');
 
         $this->get(route('trial-balance'))->assertOk()
             ->assertSee('Ledger imbalance detected')
-            ->assertSee('Step-by-step: resolve this imbalance')
+            ->assertSee('Details & actions')
             ->assertSee(route('manual-journal'), false)
             ->assertSee('Administrator action required')
             ->assertDontSee('System verified balanced; no adjustment posted.');
@@ -705,9 +705,11 @@ class ReportIntegrityTest extends TestCase
         $this->assertSame('Liability', $proposal->suspenseAccount->type);
         $this->assertSame($transactionCount + 1, DB::table('transactions')->count());
 
-        $this->get($reportUrl)
+        $postApprovalReport = $this->get($reportUrl)
             ->assertOk()
             ->assertViewHas('ledgerDifference', 0.0)
+            ->assertViewHas('imbalancedEntries', fn ($entries) => $entries->isEmpty());
+        $postApprovalReport
             ->assertSee('Recent approved suspense corrections')
             ->assertSee('Reverse correction');
 
@@ -786,7 +788,7 @@ class ReportIntegrityTest extends TestCase
             ->assertOk()
             ->assertViewHas('isBalanced', true)
             ->assertSee('Balance Sheet totals are balanced')
-            ->assertSee('Bank overdrafts are shown as liabilities')
+            ->assertDontSee('Bank overdrafts are shown as liabilities')
             ->assertDontSee('Bank overdraft requires review')
             ->assertDontSee('Administrator action required');
     }

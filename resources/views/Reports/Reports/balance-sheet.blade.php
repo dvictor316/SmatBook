@@ -525,38 +525,6 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
 .bs-hidden-debug td { padding: 3px 6px; border-bottom: 1px solid #fde68a; }
 .bs-hidden-debug td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 
-/* Accounting equation result */
-.bs-balanced {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    background: #f0fdf4;
-    border: 1px solid #bbf7d0;
-    color: #15803d;
-    padding: 9px 18px;
-    border-radius: 8px;
-    font-size: 0.83rem;
-    font-weight: 700;
-    margin-top: 20px;
-}
-.bs-imbalance {
-    margin-top: 20px;
-    padding: 14px 18px;
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    border-radius: 8px;
-    color: #991b1b;
-    font-size: 0.84rem;
-}
-.bs-imbalance strong { display: block; margin-bottom: 6px; font-size: 0.90rem; }
-.bs-recon-rows { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 0.82rem; }
-.bs-recon-rows td { padding: 3px 8px 3px 0; }
-.bs-recon-rows td:last-child {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-}
-
 /* Responsive */
 @media (max-width: 767.98px) {
     .bs-sheet { padding: 20px 14px; }
@@ -654,68 +622,19 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
     {{-- ─── Report Page ─────────────────────────────────────────── --}}
     <div class="bs-page">
 
-        @if($isBalanced)
-            <div class="alert alert-success no-print mb-3">
-                <strong>Balance Sheet totals are balanced.</strong>
-                Assets equal liabilities plus equity. The inventory and bank checks below are separate reconciliations; they do not mean this accounting equation is out of balance.
-            </div>
-        @endif
-
-        @if(($negativeInventoryAccounts ?? collect())->isNotEmpty() || (isset($inventoryStockValue) && abs($inventoryLedgerBalance - $inventoryStockValue) >= 0.01))
-            <div class="alert alert-warning no-print mb-3">
-                <div class="fw-semibold mb-1">Inventory subledger variance</div>
-                <div class="small mb-1">This is a separate stock-to-ledger check, not a Balance Sheet equation error.</div>
-                <div>Posted inventory {{ $fmt($inventoryLedgerBalance) }}
-                    @isset($inventoryStockValue)
-                        · Stock on hand at recorded unit cost {{ $fmt($inventoryStockValue) }}
-                        · Difference {{ $fmt(abs($inventoryLedgerBalance - $inventoryStockValue)) }}
-                    @endisset
-                </div>
-                @if(($negativeInventoryAccounts ?? collect())->isNotEmpty())
-                    <ul class="mb-1">
-                        @foreach($negativeInventoryAccounts as $account)
-                            <li>
-                                <a href="{{ route('general-ledger', $ledgerContext + ['account_id' => $account->id]) }}">{{ $account->name }}</a>
-                                {{ $fmt($account->balance) }}
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-                <div class="mt-2 small">
-                    <strong>Review the difference against source records</strong>
-                    <ol class="mb-1 ps-3">
-                        <li>Confirm the stock valuation and ledger use the same report date and branch.</li>
-                        <li>Correct missing or incorrect purchase receipts, stock adjustments, and sales returns using their source records.</li>
-                        <li>Use a dated adjustment journal only after a verified stock count. Do not edit report totals directly.</li>
-                    </ol>
-                    <a href="{{ route('reports.stock-valuation') }}">Review stock valuation</a>
-                    @if(!$consolidate)
-                        <span aria-hidden="true"> · </span><a href="{{ route('general-ledger', $ledgerContext) }}">Review Inventory postings</a>
-                    @endif
-                </div>
-            </div>
-        @endif
-
-        @if($overdraftAdminLines->isNotEmpty())
-            <div class="alert alert-info no-print mb-3">
-                <div class="fw-semibold mb-1">Bank overdrafts are shown as liabilities</div>
-                <div class="small">A credit balance on a bank or cash account is presented under current liabilities. This is normal for a genuine overdraft and does not by itself mean the Balance Sheet is out of balance.</div>
-                <div class="mt-2 small">
-                    Confirm it with bank reconciliation if it was unexpected:
-                    <a href="{{ route('bank-reconciliation') }}">Open bank reconciliation</a>
-                    @foreach($overdraftAdminLines as $account)
-                        @if($url = $accountLedgerUrl($account))
-                            <span aria-hidden="true"> · </span><a href="{{ $url }}">Review {{ $account->name }} ledger</a>
-                        @endif
-                    @endforeach
-                </div>
-            </div>
-        @endif
-
         @if($cashBasisRequested ?? false)
             <div class="alert alert-info">This report uses the posted accrual ledger. Open the <a href="{{ route('reports.cash-flow') }}">Cash Flow report</a> to review cash movements.</div>
         @endif
-        @include('Reports.Reports.ledger-review', ['formatAmount' => $fmt])
+        @include('Reports.Reports.ledger-review', [
+            'formatAmount' => $fmt,
+            'reportTitle' => 'Balance Sheet',
+            'isBalanced' => $isBalanced,
+            'inventoryLedgerBalance' => $inventoryLedgerBalance,
+            'inventoryStockValue' => $inventoryStockValue,
+            'negativeInventoryAccounts' => $negativeInventoryAccounts,
+            'unplacedAccounts' => $unplacedAccounts,
+            'consolidate' => $consolidate,
+        ])
 
 
         <div class="bs-toolbar no-print">
@@ -1157,76 +1076,6 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                 'formatOpening' => $fmt,
                 'reportBalancesVerified' => $isBalanced,
             ])
-            {{-- Accounting equation validation --}}
-            @if($isBalanced)
-                <div class="bs-balanced">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                        <path d="M5 13l4 4L19 7"/>
-                    </svg>
-                    Posted Balance Sheet in balance &mdash; Assets = Liabilities + Equity
-                </div>
-            @else
-                @php
-                    $ledgerIsBalanced  = abs($ledgerDifference ?? 0) < 0.01;
-                    $stmtGap           = abs($equationDiff ?? 0);
-                @endphp
-                <div class="bs-imbalance">
-                    <strong>&#9888;&nbsp; Statement Review Required</strong>
-                    @if($stmtGap >= 0.01)
-                        The accounting equation is currently out of balance.
-                    @else
-                        The statement totals agree. The ledger totals require review.
-                    @endif
-                    <table class="bs-recon-rows">
-                        <tr><td>Total Assets</td><td>{{ $fmt($visTotalAssets) }}</td></tr>
-                        <tr><td>Total Liabilities + Equity</td><td>{{ $fmt($visTotalLiabEquity) }}</td></tr>
-                        <tr><td><strong>Statement Gap</strong></td><td><strong style="color:#dc2626;">{{ $fmt($stmtGap) }}</strong></td></tr>
-                    </table>
-
-                    @if(!$ledgerIsBalanced)
-                        <div style="margin-top:10px;padding:8px 12px;background:#fef9c3;border:1px solid #fde047;border-radius:6px;font-size:0.82rem;">
-                            <strong>Cause: Unbalanced journal entries in the ledger.</strong><br>
-                            Total debits {{ $fmt($ledgerDebits ?? 0) }} ≠ total credits {{ $fmt($ledgerCredits ?? 0) }}
-                            (difference {{ $fmt(abs($ledgerDifference ?? 0)) }}).
-                            Review the debit and credit entries for the listed references.
-                            @if(!empty($imbalancedEntries) && $imbalancedEntries->isNotEmpty())
-                                <ul style="margin:6px 0 0;padding-left:16px;">
-                                @foreach($imbalancedEntries as $ie)
-                                    <li>
-                                        <strong>{{ $ie->transaction_type ?? 'Entry' }}</strong>
-                                        Ref: {{ $ie->reference ?: 'N/A' }}
-                                        · {{ $ie->description ?: 'No description' }}
-                                        · DR {{ $fmt((float)($ie->total_debit ?? 0)) }}
-                                        · CR {{ $fmt((float)($ie->total_credit ?? 0)) }}
-                                        · Gap {{ $fmt(abs(((float)($ie->total_debit ?? 0)) - ((float)($ie->total_credit ?? 0)))) }}
-                                        @if(!empty($ie->reference))
-                                            <a href="{{ route('general-ledger', $ledgerContext + ['reference' => $ie->reference]) }}" class="no-print">View source postings</a>
-                                        @endif
-                                    </li>
-                                @endforeach
-                                </ul>
-                            @endif
-                        </div>
-                    @else
-                        <div class="alert alert-warning mt-3 mb-0">
-                            <strong>Posted debits and credits agree. Review the balances below.</strong>
-                            @if(!empty($unplacedAccounts) && $unplacedAccounts->isNotEmpty())
-                                <p class="mb-1 mt-2">Assign an accounting type to these accounts in Chart of Accounts, then rerun the report.</p>
-                                <ul class="mb-2">
-                                    @foreach($unplacedAccounts as $account)
-                                        <li>{{ $account->code }} · {{ $account->name }} · {{ $fmt($account->balance) }} · <a href="{{ route('general-ledger', $ledgerContext + ['account_id' => $account->id]) }}">Review postings</a></li>
-                                    @endforeach
-                                </ul>
-                            @endif
-                            @if(empty($unplacedAccounts) || $unplacedAccounts->isEmpty())
-                                <p class="mb-1 mt-2">Review the listed ledger issues and check that the journal accounts match their source documents.</p>
-                            @endif
-                            <a href="{{ route('chart-of-accounts') }}">Open Chart of Accounts</a>
-                            · <a href="{{ route('general-ledger', $ledgerContext) }}">Review General Ledger</a>
-                        </div>
-                    @endif
-                </div>
-            @endif
 
         </div>{{-- /.bs-sheet --}}
     </div>{{-- /.bs-page --}}
