@@ -5,13 +5,13 @@
     <div class="content">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <h1 class="h4 mb-0">Deleted invoice {{ $sale->invoice_no }}</h1>
-            <div class="d-flex gap-2 d-print-none">
-                <a class="btn btn-outline-secondary" href="{{ route('sales.deleted-invoices.index') }}">Deleted Invoices</a>
-                <button class="btn btn-outline-primary" type="button" onclick="window.print()">Print copy</button>
+            <div class="d-flex flex-wrap align-items-center gap-2 d-print-none">
+                <a class="btn btn-outline-secondary text-nowrap" href="{{ route('sales.deleted-invoices.index') }}">Deleted Invoices</a>
+                <button class="btn btn-outline-primary text-nowrap" type="button" onclick="window.print()">Print copy</button>
                 @if($snapshot && $snapshot['stock'] !== null)
                     <form method="POST" action="{{ route('sales.deleted-invoices.restore', $sale->id) }}" onsubmit="return confirm('Restore this invoice and its linked records?');">
                         @csrf
-                        <button class="btn btn-primary">Restore invoice</button>
+                        <button type="submit" class="btn btn-primary text-nowrap">Restore invoice</button>
                     </form>
                 @endif
             </div>
