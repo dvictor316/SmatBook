@@ -3,6 +3,7 @@
     $unmapped = $unmappedPostings ?? collect();
     $correctionProposals = $journalCorrectionProposals ?? collect();
     $canManageCorrections = $canManageLedgerCorrections ?? false;
+    $unpostedOpenings = $unpostedOpeningAccounts ?? collect();
     $recentCorrections = ($recentLedgerCorrections ?? collect())
         ->reject(fn ($correction) => $correctionProposals->contains('id', $correction->id))
         ->values();
@@ -25,6 +26,7 @@
     $hasUnresolvedReview = !$reportBalanced
         || $inventoryNeedsReview
         || $unplaced->isNotEmpty()
+        || $unpostedOpenings->isNotEmpty()
         || $correctionProposals->contains(fn ($proposal) => in_array($proposal->status, ['pending', 'rejected', 'reversed'], true));
     $pendingCorrection = $correctionProposals->firstWhere('status', 'pending');
     $alreadyApprovedCorrection = $correctionProposals->firstWhere('status', 'approved');
@@ -36,6 +38,8 @@
     <div class="fw-semibold">
         @if($ledgerNeedsReview)
             Ledger imbalance detected.
+        @elseif($reportBalanced && $hasUnresolvedReview)
+            {{ $reportTitle }} is mathematically balanced, but reconciliation needs review.
         @elseif($reportBalanced)
             {{ $reportTitle }} totals are balanced.
         @else
@@ -70,6 +74,9 @@
         @if($unplaced->isNotEmpty())
             <span class="ms-2">{{ $unplaced->count() }} account classification(s) need review.</span>
         @endif
+        @if($unpostedOpenings->isNotEmpty())
+            <span class="ms-2">{{ $unpostedOpenings->count() }} saved opening balance(s) are not posted.</span>
+        @endif
     </div>
 
     @if($pendingCorrection)
@@ -93,7 +100,7 @@
         </div>
     @endif
 
-    @if($issues->isNotEmpty() || $unmapped->isNotEmpty() || $inventoryNeedsReview || $unplaced->isNotEmpty() || $correctionProposals->isNotEmpty() || $recentCorrections->isNotEmpty() || $statementGap >= 0.01)
+    @if($issues->isNotEmpty() || $unmapped->isNotEmpty() || $inventoryNeedsReview || $unplaced->isNotEmpty() || $unpostedOpenings->isNotEmpty() || $correctionProposals->isNotEmpty() || $recentCorrections->isNotEmpty() || $statementGap >= 0.01)
         <details class="small mt-2">
             <summary class="fw-semibold">Details &amp; actions</summary>
             <div class="mt-2">
@@ -187,6 +194,22 @@
                             @endforeach
                         </ul>
                         <a href="{{ route('chart-of-accounts') }}">Open Chart of Accounts</a>
+                    </div>
+                @endif
+
+                @if($unpostedOpenings->isNotEmpty())
+                    <div class="border-top pt-2 mt-2">
+                        <strong>Opening balances awaiting review</strong>
+                        <div>These saved amounts are excluded from report totals until verified and posted.</div>
+                        <ul class="mb-1 ps-3">
+                            @foreach($unpostedOpenings as $opening)
+                                <li>
+                                    {{ $opening['code'] }} · {{ $opening['name'] }}
+                                    (account #{{ $opening['id'] }}) · {{ $formatAmount($opening['amount']) }}
+                                </li>
+                            @endforeach
+                        </ul>
+                        <a href="{{ route('manual-journal') }}">Review opening balances</a>
                     </div>
                 @endif
 

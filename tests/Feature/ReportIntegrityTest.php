@@ -523,16 +523,21 @@ class ReportIntegrityTest extends TestCase
         $otherAccount = $this->account($other, 'Other Legacy Bank', 'Asset', 'Bank');
         $otherAccount->forceFill(['opening_balance' => 2000000])->save();
         $transactionsBeforeReports = DB::table('transactions')->count();
-        $this->get(route('balance-sheet'))->assertOk()
+        $balanceSheetResponse = $this->get(route('balance-sheet'));
+        $balanceSheetResponse->assertOk()
             ->assertViewHas('statementDifference', 0.0)->assertViewHas('totalAssets', 400000.0)
-            ->assertSee('System verified balanced; no adjustment posted.')
-            ->assertSee('AST-99750')->assertDontSee('Opening balances awaiting review')
+            ->assertSee('mathematically balanced, but reconciliation needs review')
+            ->assertSee('AST-99750')->assertSee('Opening balances awaiting review')
             ->assertDontSee('Administrator action required');
-        $this->get(route('trial-balance'))->assertOk()
+        $this->assertSame(1, substr_count($balanceSheetResponse->getContent(), 'data-testid="financial-review-panel"'));
+
+        $trialBalanceResponse = $this->get(route('trial-balance'));
+        $trialBalanceResponse->assertOk()
             ->assertViewHas('totalDebits', 400000.0)->assertViewHas('totalCredits', 400000.0)
-            ->assertSee('System verified balanced; no adjustment posted.')
-            ->assertSee('AST-99750')->assertDontSee('Opening balances awaiting review')
+            ->assertSee('mathematically balanced, but reconciliation needs review')
+            ->assertSee('AST-99750')->assertSee('Opening balances awaiting review')
             ->assertDontSee('Administrator action required');
+        $this->assertSame(1, substr_count($trialBalanceResponse->getContent(), 'data-testid="financial-review-panel"'));
         $this->assertSame($transactionsBeforeReports, DB::table('transactions')->count());
 
         $command = ['--company' => $company->id, '--account' => $legacy->id, '--date' => now()->toDateString(), '--reason' => 'Verified against bank statement'];

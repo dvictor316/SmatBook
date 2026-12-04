@@ -633,6 +633,7 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
             'inventoryStockValue' => $inventoryStockValue,
             'negativeInventoryAccounts' => $negativeInventoryAccounts,
             'unplacedAccounts' => $unplacedAccounts,
+            'unpostedOpeningAccounts' => $unpostedOpeningAccounts ?? collect(),
             'consolidate' => $consolidate,
         ])
 
@@ -1070,12 +1071,6 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
 
                 </tbody>
             </table>
-
-            @include('Reports.Reports.unposted-openings', [
-                'openings' => $unpostedOpeningAccounts ?? collect(),
-                'formatOpening' => $fmt,
-                'reportBalancesVerified' => $isBalanced,
-            ])
 
         </div>{{-- /.bs-sheet --}}
     </div>{{-- /.bs-page --}}

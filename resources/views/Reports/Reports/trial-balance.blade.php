@@ -166,20 +166,6 @@
 
     .btn-export:hover { background: var(--bg-alice); }
 
-    .status-strip {
-        margin-top: 1rem;
-        padding: 0.65rem 0.8rem;
-        font-size: 0.62rem;
-        font-weight: 800;
-        text-align: center;
-        border-radius: 12px;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
-    }
-
-    .balanced { background: #f0fdf4; color: #166534; border: 1px solid #dcfce7; }
-    .unbalanced { background: #fef2f2; color: #991b1b; border: 1px solid #fee2e2; }
-
     .dt-buttons { display: none !important; }
     @media (max-width: 991.98px) {
         .report-container {
@@ -286,19 +272,11 @@
             </div>
         </div>
 
-        @include('Reports.Reports.ledger-review', ['reportTitle' => 'Trial Balance'])
-
-        @if (abs($statementDifference ?? 0) >= 0.01 && abs($ledgerDifference ?? 0) < 0.01)
-            <div class="alert alert-warning mb-3">The displayed account balances differ by {{ \App\Support\GeoCurrency::format(abs($statementDifference), 'NGN', $currencyCode, $currencyLocale) }}. Review opening balances and account assignments in <a href="{{ route('chart-of-accounts') }}">Chart of Accounts</a>.</div>
-        @endif
-
-        @php $reportBalancesVerified = abs($totalDebits - $totalCredits) < 0.01 && abs($ledgerDifference ?? 0) < 0.01
-            && empty($message) && ($imbalancedEntries ?? collect())->isEmpty() && ($unmappedPostings ?? collect())->isEmpty(); @endphp
-        @include('Reports.Reports.unposted-openings', [
-            'openings' => $unpostedOpeningAccounts ?? collect(),
-            'formatOpening' => fn ($amount) => \App\Support\GeoCurrency::format($amount, 'NGN', $currencyCode, $currencyLocale),
-            'reportBalancesVerified' => $reportBalancesVerified,
+        @include('Reports.Reports.ledger-review', [
+            'reportTitle' => 'Trial Balance',
+            'unpostedOpeningAccounts' => $unpostedOpeningAccounts ?? collect(),
         ])
+
         <div class="table-card">
             <div class="table-scroll">
             <table class="table align-middle" id="trialBalanceTable">
@@ -342,10 +320,6 @@
             </div>
         </div>
 
-        @php $isBalanced = $reportBalancesVerified; @endphp
-        <div class="status-strip {{ $isBalanced ? 'balanced' : 'unbalanced' }}">
-            {{ $isBalanced ? '✓ Posted Trial Balance is Balanced' : '⚠ Discrepancy Detected in Trial Balance' }}
-        </div>
         </div>
     </div>
 </div>
