@@ -16,6 +16,31 @@ class DeletedInvoicesTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_sales_model_cannot_permanently_delete_an_invoice(): void
+    {
+        [$company, $owner] = $this->workspace();
+        $sale = Sale::create([
+            'company_id' => $company->id, 'user_id' => $owner->id, 'invoice_no' => 'RETAIN-INVOICE',
+        ]);
+
+        foreach ([
+            fn () => $sale->forceDeleteQuietly(),
+            fn () => Sale::withoutGlobalScopes()->whereKey($sale->id)->forceDelete(),
+        ] as $delete) {
+            try {
+                $delete();
+                $this->fail('Expected permanent deletion to be blocked.');
+            } catch (\LogicException $exception) {
+                $this->assertSame('Invoices can only be moved to Deleted Invoices.', $exception->getMessage());
+            }
+        }
+        $this->assertDatabaseHas('sales', ['id' => $sale->id, 'deleted_at' => null]);
+
+        $this->assertSame(1, $sale->newModelQuery()->whereKey($sale->id)->delete());
+        $this->assertSoftDeleted('sales', ['id' => $sale->id]);
+        $this->assertSame(0, $sale->newModelQuery()->whereKey($sale->id)->delete());
+    }
+
     public function test_owner_can_restore_a_deleted_pos_invoice_and_its_exact_stock_payment_and_ledger(): void
     {
         [$company, $owner] = $this->workspace();

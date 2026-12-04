@@ -792,10 +792,10 @@
                                         @endif
                                         @if($posCanDeleteSales)
                                             <li>
-                                                <form method="POST" action="{{ route('sales.destroy', $sale->id) }}" onsubmit="return confirm('Delete this sale?');">
+                                                <form method="POST" action="{{ route('sales.destroy', $sale->id) }}" onsubmit="return confirm('Move this sale to Deleted Invoices?');">
                                                     @csrf
                                                     @method('DELETE')
-                                                    <button type="submit" class="dropdown-item text-danger">Delete Sale</button>
+                                                    <button type="submit" class="dropdown-item text-danger">Move to Deleted Invoices</button>
                                                 </form>
                                             </li>
                                         @endif

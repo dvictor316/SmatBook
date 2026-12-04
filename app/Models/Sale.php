@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Builders\SaleBuilder;
 use App\Traits\Multitenantable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,16 @@ class Sale extends Model
     use Multitenantable, HasFactory, SoftDeletes;
 
     protected $hidden = ['deletion_snapshot'];
+
+    public function newEloquentBuilder($query): SaleBuilder
+    {
+        return new SaleBuilder($query);
+    }
+
+    public function forceDelete(): never
+    {
+        $this->newModelQuery()->forceDelete();
+    }
 
     /**
      * Mass assignable attributes.

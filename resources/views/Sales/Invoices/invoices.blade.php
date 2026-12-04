@@ -161,8 +161,8 @@
                                                                 <form action="{{ route('invoices.destroy', $invoice->id) }}" method="POST">
                                                                     @csrf 
                                                                     @method('DELETE')
-                                                                    <button type="submit" class="dropdown-item text-danger" onclick="return confirm('Delete this invoice?')">
-                                                                        <i class="far fa-trash-alt me-2"></i>Delete
+                                                                    <button type="submit" class="dropdown-item text-danger" onclick="return confirm('Move this invoice to Deleted Invoices?')">
+                                                                        <i class="far fa-trash-alt me-2"></i>Move to Deleted Invoices
                                                                     </button>
                                                                 </form>
                                                             </div>
