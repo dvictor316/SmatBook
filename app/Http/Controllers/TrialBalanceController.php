@@ -45,6 +45,18 @@ class TrialBalanceController extends Controller
         $ledgerCredits = (float) $txnTotals->sum('total_credit');
         $ledgerDifference = round($ledgerDebits - $ledgerCredits, 2);
         $imbalancedEntries = $this->imbalancedStatementEntries($ledger);
+        $correctionData = $request->routeIs('trial-balance')
+            ? app(\App\Services\LedgerCorrectionProposalService::class)->forReport(
+                $imbalancedEntries,
+                (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0),
+                $request->user(),
+                $activeBranch
+            )
+            : [
+                'canManageLedgerCorrections' => false,
+                'journalCorrectionProposals' => collect(),
+                'recentLedgerCorrections' => collect(),
+            ];
 
         $unpostedOpeningAccounts = $this->unpostedAccountOpenings($request, $end, $activeBranch);
         $accountIds = $txnTotals->keys()->all();
@@ -109,7 +121,7 @@ class TrialBalanceController extends Controller
             'unpostedOpeningAccounts' => $unpostedOpeningAccounts,
             'activeBranch' => $activeBranch,
             'branchScope'  => $activeBranch['scope'] ?? 'branch',
-        ]);
+        ] + $correctionData);
     }
 
     public function export(Request $request)

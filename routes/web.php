@@ -1441,6 +1441,15 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
     Route::get('/general-ledger', [GeneralLedgerController::class, 'index'])
         ->middleware('plan.access:pro,enterprise')
         ->name('general-ledger');
+    Route::post('/reports/ledger-corrections/{proposal}/approve', [\App\Http\Controllers\LedgerCorrectionController::class, 'approve'])
+        ->whereNumber('proposal')
+        ->name('reports.ledger-corrections.approve');
+    Route::post('/reports/ledger-corrections/{proposal}/reject', [\App\Http\Controllers\LedgerCorrectionController::class, 'reject'])
+        ->whereNumber('proposal')
+        ->name('reports.ledger-corrections.reject');
+    Route::post('/reports/ledger-corrections/{proposal}/reverse', [\App\Http\Controllers\LedgerCorrectionController::class, 'reverse'])
+        ->whereNumber('proposal')
+        ->name('reports.ledger-corrections.reverse');
 
     // Compliance & Global Tax
     Route::prefix('compliance')->name('compliance.')->middleware('plan.access:enterprise')->group(function () {

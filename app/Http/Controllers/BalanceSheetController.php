@@ -687,6 +687,18 @@ class BalanceSheetController extends Controller
         $ledgerDifference = round($ledgerDebits - $ledgerCredits, 2);
 
         $imbalancedEntries = $this->imbalancedStatementEntries($ledger);
+        $correctionData = $request->routeIs('balance-sheet')
+            ? app(\App\Services\LedgerCorrectionProposalService::class)->forReport(
+                $imbalancedEntries,
+                (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0),
+                $request->user(),
+                $activeBranch
+            )
+            : [
+                'canManageLedgerCorrections' => false,
+                'journalCorrectionProposals' => collect(),
+                'recentLedgerCorrections' => collect(),
+            ];
 
         $unpostedOpeningAccounts = $this->unpostedAccountOpenings($request, $reportDate, $activeBranch);
         $accountIds = $txnTotals->keys()->all();
@@ -924,7 +936,7 @@ class BalanceSheetController extends Controller
         $geoCurrency       = \App\Support\GeoCurrency::currentCurrency();
         $geoCurrencyLocale = \App\Support\GeoCurrency::currentLocale();
 
-        return view('Reports.Reports.balance-sheet', compact(
+        return view('Reports.Reports.balance-sheet', array_merge(compact(
             'reportDate',
             'currentAssets',
             'fixedAssets',
@@ -978,7 +990,7 @@ class BalanceSheetController extends Controller
             'orphanedLedgerCr',
             'orphanedLedgerGap',
             'openingBalanceAudit'
-        ));
+        ), $correctionData));
     }
 
 

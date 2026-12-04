@@ -603,6 +603,20 @@ class ReportIntegrityTest extends TestCase
         $bank = $this->account($company, 'Unbalanced Bank', 'Asset', 'Bank');
         $bank->update(['opening_balance' => 200]);
         $this->ledgerEntry($company, $bank, 200, 0);
+        DB::table('transactions')->insert([
+            'account_id' => $bank->id,
+            'company_id' => $company->id,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'transaction_date' => today()->toDateString(),
+            'reference' => 'NON-JOURNAL-IMBALANCE',
+            'description' => 'Non-journal issue must not be auto-corrected',
+            'debit' => 500,
+            'credit' => 0,
+            'transaction_type' => Transaction::TYPE_SALE,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $transactionsBeforeReports = DB::table('transactions')->count();
 
         $this->withoutReportAccessMiddleware()
@@ -622,6 +636,127 @@ class ReportIntegrityTest extends TestCase
             ->assertSee('Administrator action required')
             ->assertDontSee('System verified balanced; no adjustment posted.');
         $this->assertSame($transactionsBeforeReports, DB::table('transactions')->count());
+        $this->assertDatabaseHas('ledger_correction_proposals', [
+            'company_id' => $company->id,
+            'source_reference' => 'RATIO-'.$bank->id,
+            'status' => 'pending',
+        ]);
+        $this->assertDatabaseMissing('ledger_correction_proposals', [
+            'company_id' => $company->id,
+            'source_reference' => 'NON-JOURNAL-IMBALANCE',
+        ]);
+    }
+
+    public function test_journal_correction_requires_approval_posts_to_suspense_and_can_be_reversed(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $this->withoutReportAccessMiddleware()
+            ->actingAs($user)
+            ->withSession($this->branchSession($company));
+        $bank = $this->account($company, 'Correction Test Bank', 'Asset', 'Bank');
+        $date = today()->toDateString();
+        DB::table('transactions')->insert([
+            'account_id' => $bank->id,
+            'company_id' => $company->id,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'transaction_date' => $date,
+            'reference' => 'JOURNAL-IMBALANCE-129K',
+            'description' => 'Unbalanced journal for approval test',
+            'debit' => 129000,
+            'credit' => 0,
+            'transaction_type' => Transaction::TYPE_JOURNAL,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $transactionCount = DB::table('transactions')->count();
+
+        $reportUrl = route('balance-sheet', ['date' => $date]);
+        $this->get($reportUrl)
+            ->assertOk()
+            ->assertSee('Journal correction proposals')
+            ->assertSee('Proposed CREDIT')
+            ->assertSee('₦129,000')
+            ->assertViewHas('ledgerDifference', 129000.0);
+
+        $proposal = \App\Models\LedgerCorrectionProposal::query()
+            ->where('company_id', $company->id)
+            ->where('source_reference', 'JOURNAL-IMBALANCE-129K')
+            ->firstOrFail();
+        $this->assertSame('pending', $proposal->status);
+        $this->assertSame($transactionCount, DB::table('transactions')->count());
+
+        $this->get($reportUrl)->assertOk();
+        $this->assertSame(
+            1,
+            \App\Models\LedgerCorrectionProposal::query()
+                ->where('company_id', $company->id)
+                ->where('source_reference', 'JOURNAL-IMBALANCE-129K')
+                ->count()
+        );
+
+        $this->post(route('reports.ledger-corrections.approve', $proposal))
+            ->assertRedirect();
+        $proposal->refresh();
+        $this->assertSame('approved', $proposal->status);
+        $correction = Transaction::query()->findOrFail($proposal->correction_transaction_id);
+        $this->assertSame(0.0, (float) $correction->debit);
+        $this->assertSame(129000.0, (float) $correction->credit);
+        $this->assertSame('Liability', $proposal->suspenseAccount->type);
+        $this->assertSame($transactionCount + 1, DB::table('transactions')->count());
+
+        $this->get($reportUrl)
+            ->assertOk()
+            ->assertViewHas('ledgerDifference', 0.0)
+            ->assertSee('Recent approved suspense corrections')
+            ->assertSee('Reverse correction');
+
+        $this->post(route('reports.ledger-corrections.reverse', $proposal), [
+            'reason' => 'Source entry must be corrected instead.',
+        ])->assertRedirect();
+        $proposal->refresh();
+        $this->assertSame('reversed', $proposal->status);
+        $this->assertNotNull(Transaction::withTrashed()->findOrFail($correction->id)->deleted_at);
+        $this->get($reportUrl)
+            ->assertOk()
+            ->assertViewHas('ledgerDifference', 129000.0)
+            ->assertSee('earlier system correction was reversed');
+    }
+
+    public function test_journal_correction_approval_is_scoped_to_the_current_business(): void
+    {
+        [$owner, $company] = $this->businessUser();
+        $this->withoutReportAccessMiddleware()
+            ->actingAs($owner)
+            ->withSession($this->branchSession($company));
+        $bank = $this->account($company, 'Tenant Correction Bank', 'Asset', 'Bank');
+        DB::table('transactions')->insert([
+            'account_id' => $bank->id,
+            'company_id' => $company->id,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'transaction_date' => today()->toDateString(),
+            'reference' => 'TENANT-ISOLATION-JOURNAL',
+            'description' => 'Tenant isolation correction test',
+            'debit' => 2500,
+            'credit' => 0,
+            'transaction_type' => Transaction::TYPE_JOURNAL,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->get(route('balance-sheet'))->assertOk();
+        $proposal = \App\Models\LedgerCorrectionProposal::query()
+            ->where('company_id', $company->id)
+            ->where('source_reference', 'TENANT-ISOLATION-JOURNAL')
+            ->firstOrFail();
+        $transactionsBeforeAttempt = DB::table('transactions')->count();
+
+        [$otherOwner, $otherCompany] = $this->businessUser();
+        $this->actingAs($otherOwner)->withSession($this->branchSession($otherCompany));
+        $this->post(route('reports.ledger-corrections.approve', $proposal))->assertNotFound();
+
+        $this->assertSame('pending', $proposal->fresh()->status);
+        $this->assertSame($transactionsBeforeAttempt, DB::table('transactions')->count());
     }
 
     public function test_balanced_balance_sheet_explains_bank_overdraft_as_normal_liability_presentation(): void
