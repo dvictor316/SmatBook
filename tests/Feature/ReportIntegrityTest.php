@@ -530,7 +530,7 @@ class ReportIntegrityTest extends TestCase
             ->assertSee('Report is in Balance')
             ->assertSee('AST-99750')->assertSee('Opening balances awaiting review')
             ->assertDontSee('Administrator action required');
-        $this->assertSame(1, substr_count($balanceSheetResponse->getContent(), 'data-testid="financial-review-panel"'));
+        $this->assertSame(1, preg_match_all('/<section\b[^>]*data-testid="financial-review-panel"/', $balanceSheetResponse->getContent()));
 
         $trialBalanceResponse = $this->get(route('trial-balance'));
         $trialBalanceResponse->assertOk()
@@ -542,7 +542,7 @@ class ReportIntegrityTest extends TestCase
             ->assertSee('Verify each saved opening amount against approved records')
             ->assertSee('Report is in Balance')
             ->assertDontSee('Administrator action required');
-        $this->assertSame(1, substr_count($trialBalanceResponse->getContent(), 'data-testid="financial-review-panel"'));
+        $this->assertSame(1, preg_match_all('/<section\b[^>]*data-testid="financial-review-panel"/', $trialBalanceResponse->getContent()));
         $this->assertSame($transactionsBeforeReports, DB::table('transactions')->count());
 
         $command = ['--company' => $company->id, '--account' => $legacy->id, '--date' => now()->toDateString(), '--reason' => 'Verified against bank statement'];

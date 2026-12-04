@@ -180,6 +180,83 @@
     .balanced { background: #f0fdf4; color: #166534; border: 1px solid #dcfce7; }
     .unbalanced { background: #fef2f2; color: #991b1b; border: 1px solid #fee2e2; }
 
+    .report-workspace .trial-balance-report-page > .page-header {
+        margin-bottom: 8px !important;
+    }
+    .report-workspace .trial-balance-report-page > .page-header > .content-page-header {
+        padding: 8px 14px !important;
+        border-radius: 14px;
+    }
+    .report-workspace .trial-balance-report-page .content-page-header h5 {
+        font-size: 1.1rem !important;
+        line-height: 1.2;
+    }
+    .report-workspace .trial-balance-report-page .report-context-strip {
+        min-height: 0;
+        padding: 8px 12px !important;
+        margin-bottom: 8px !important;
+        gap: 8px;
+    }
+    .report-workspace .trial-balance-report-page .report-context-kicker {
+        margin-bottom: 1px;
+        font-size: 0.62rem;
+    }
+    .report-workspace .trial-balance-report-page .report-context-company {
+        font-size: 0.9rem;
+        line-height: 1.2;
+    }
+    .report-workspace .trial-balance-report-page .report-context-meta {
+        gap: 6px;
+    }
+    .report-workspace .trial-balance-report-page .report-context-pill {
+        padding: 5px 9px;
+        font-size: 0.68rem;
+    }
+    .report-workspace .trial-balance-report-page .report-container {
+        margin-bottom: 12px;
+        padding: 0.65rem;
+        border-radius: 14px;
+    }
+    .report-workspace .trial-balance-report-page .report-header {
+        padding-bottom: 0.5rem;
+        margin-bottom: 0.6rem;
+    }
+    .report-workspace .trial-balance-report-page .company-name {
+        font-size: 1.05rem;
+    }
+    .report-workspace .trial-balance-report-page .filter-card {
+        padding: 0.55rem 0.7rem;
+        margin-bottom: 0.6rem;
+        border-radius: 12px;
+    }
+    .report-workspace .trial-balance-report-page .filter-card .form-label {
+        margin-bottom: 0.15rem;
+    }
+    .report-workspace .trial-balance-report-page .filter-card .form-control {
+        padding-top: 0.3rem;
+        padding-bottom: 0.3rem;
+    }
+    .report-workspace .trial-balance-report-page .summary-grid {
+        gap: 0.5rem;
+        margin-bottom: 0.6rem;
+    }
+    .report-workspace .trial-balance-report-page .summary-card {
+        padding: 0.55rem 0.7rem;
+        border-radius: 12px;
+    }
+    .report-workspace .trial-balance-report-page [data-testid="financial-review-panel"] {
+        padding: 8px 12px !important;
+        margin-bottom: 8px !important;
+        font-size: 0.78rem;
+        line-height: 1.25;
+    }
+    .report-workspace .trial-balance-report-page [data-testid="financial-review-panel"] .fw-semibold {
+        font-size: 0.88rem;
+    }
+    .report-workspace .trial-balance-report-page [data-testid="financial-review-panel"] .small {
+        font-size: 0.72rem;
+    }
+
     .dt-buttons { display: none !important; }
     @media (max-width: 991.98px) {
         .report-container {
@@ -213,7 +290,7 @@
 </style>
 
 <div class="page-wrapper">
-    <div class="content container-fluid">
+    <div class="content container-fluid trial-balance-report-page">
         @php
             $reportCompany = optional(auth()->user())->company;
             $reportCompanyName = optional($reportCompany)->company_name

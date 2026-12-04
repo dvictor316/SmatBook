@@ -553,10 +553,91 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
     .bs-grand-total td   { border-top-color: #000; border-bottom-color: #000; }
     .bs-col-head td { border-bottom-color: #000; }
 }
+
+.report-workspace .balance-sheet-report-page > .page-header {
+    margin-bottom: 8px !important;
+}
+.report-workspace .balance-sheet-report-page > .page-header > .content-page-header {
+    padding: 8px 14px !important;
+    border-radius: 14px;
+}
+.report-workspace .balance-sheet-report-page .content-page-header h5 {
+    font-size: 1.1rem !important;
+    line-height: 1.2;
+}
+.report-workspace .balance-sheet-report-page .report-context-strip {
+    min-height: 0;
+    padding: 8px 12px !important;
+    margin-bottom: 8px !important;
+    gap: 8px;
+}
+.report-workspace .balance-sheet-report-page .report-context-kicker {
+    margin-bottom: 1px;
+    font-size: 0.62rem;
+}
+.report-workspace .balance-sheet-report-page .report-context-company {
+    font-size: 0.9rem;
+    line-height: 1.2;
+}
+.report-workspace .balance-sheet-report-page .report-context-meta {
+    gap: 6px;
+}
+.report-workspace .balance-sheet-report-page .report-context-pill {
+    padding: 5px 9px;
+    font-size: 0.68rem;
+}
+.report-workspace .balance-sheet-report-page .bs-filter-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 7px 9px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+}
+.report-workspace .balance-sheet-report-page .bs-filter-group { gap: 3px; min-width: 0; }
+.report-workspace .balance-sheet-report-page .bs-filter-label { font-size: 0.62rem; }
+.report-workspace .balance-sheet-report-page .bs-filter-bar select,
+.report-workspace .balance-sheet-report-page .bs-filter-bar input[type=date] {
+    width: 100%;
+    min-width: 0;
+    padding: 5px 8px;
+    font-size: 0.78rem;
+}
+.report-workspace .balance-sheet-report-page .bs-method-toggle a {
+    padding: 5px 8px;
+    font-size: 0.74rem;
+}
+.report-workspace .balance-sheet-report-page .bs-btn-run {
+    width: 100%;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+}
+.report-workspace .balance-sheet-report-page [data-testid="financial-review-panel"] {
+    padding: 8px 12px !important;
+    margin-bottom: 8px !important;
+    font-size: 0.78rem;
+    line-height: 1.25;
+}
+.report-workspace .balance-sheet-report-page [data-testid="financial-review-panel"] .fw-semibold {
+    font-size: 0.88rem;
+}
+.report-workspace .balance-sheet-report-page [data-testid="financial-review-panel"] .small {
+    font-size: 0.72rem;
+}
+
+@media (max-width: 767.98px) {
+    .report-workspace .balance-sheet-report-page .bs-filter-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 420px) {
+    .report-workspace .balance-sheet-report-page .bs-filter-bar {
+        grid-template-columns: 1fr;
+    }
+}
 </style>
 
 <div class="page-wrapper">
-<div class="content container-fluid">
+<div class="content container-fluid balance-sheet-report-page">
 
     <div class="page-header no-print">
         <div class="content-page-header"><h5>Balance Sheet</h5></div>
