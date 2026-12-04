@@ -4,9 +4,10 @@
 @section('content')
 <link rel="stylesheet" href="{{ asset('assets/css/online-store-settings.css') }}?v={{ filemtime(public_path('assets/css/online-store-settings.css')) }}">
 <div class="page-wrapper"><div class="content container-fluid online-store-page">
+    <div class="online-store-layout">
     @component('components.page-header') @slot('title') Online Store @endslot @endcomponent
 
-    <div class="online-store-layout">
+    <div class="online-store-panels">
     <section class="online-store-settings border rounded bg-white shadow-sm" aria-labelledby="online-store-settings-heading">
         <div class="online-store-settings-heading">
             <h2 id="online-store-settings-heading" class="h5 mb-0">Store Settings</h2>
@@ -70,10 +71,11 @@
     </section>
 
     <section class="online-store-orders border rounded bg-white shadow-sm" aria-labelledby="online-orders-heading">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="online-store-orders-heading d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <h2 id="online-orders-heading" class="h5 mb-0">Online Orders</h2>
             <span class="badge bg-primary">{{ $orders->total() }} {{ \Illuminate\Support\Str::plural('order', $orders->total()) }}</span>
         </div>
+        <div class="online-store-orders-body" tabindex="0" role="region" aria-label="Online order list">
         <table class="table align-middle mb-0 online-store-order-table" role="table" aria-labelledby="online-orders-heading">
             <thead role="rowgroup">
                 <tr role="row">
@@ -157,7 +159,9 @@
         @if($orders->hasPages() || $orders->total() > \App\Support\PageSize::OPTIONS[0])
             <div class="mt-3">{{ $orders->links() }}</div>
         @endif
+        </div>
     </section>
+    </div>
     </div>
 </div></div>
 @endsection

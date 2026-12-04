@@ -22,7 +22,7 @@
     margin-bottom: 0;
 }
 
-.online-store-layout {
+.online-store-panels {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -30,14 +30,26 @@
 }
 
 .online-store-settings,
-.online-store-settings-form {
+.online-store-settings-form,
+.online-store-orders {
     display: flex;
     flex-direction: column;
     min-block-size: 0;
 }
 
-.online-store-settings {
-    max-block-size: clamp(24rem, 63dvh, 33rem);
+.online-store-settings,
+.online-store-orders {
+    max-block-size: clamp(16rem, 63dvh, 33rem);
+}
+
+.online-store-settings-heading,
+.online-store-settings-footer,
+.online-store-orders-heading {
+    flex-shrink: 0;
+}
+
+.online-store-settings-form {
+    flex: 1;
 }
 
 .online-store-settings-heading {
@@ -71,12 +83,16 @@
     font-weight: 500;
 }
 
-.online-store-settings-body {
+.online-store-settings-body,
+.online-store-orders-body {
+    flex: 1;
+    min-block-size: 0;
     overflow: auto;
     scrollbar-gutter: stable;
 }
 
-.online-store-settings-body:focus-visible {
+.online-store-settings-body:focus-visible,
+.online-store-orders-body:focus-visible {
     outline: 2px solid var(--bs-primary);
     outline-offset: -2px;
 }
@@ -152,11 +168,25 @@
 
 @container online-store-page (min-width: 850px) {
     .online-store-layout {
-        grid-template-columns: clamp(16rem, 31%, 22rem) minmax(0, 1fr);
+        display: flex;
+        flex-direction: column;
+        block-size: max(17rem, calc(100dvh - var(--spb-header-offset, 76px) - 42px));
     }
 
-    .online-store-settings {
-        max-block-size: calc(1.5 * max(16rem, 100dvh - var(--spb-header-offset, 76px) - 8rem));
+    .online-store-layout > .page-header {
+        flex-shrink: 0;
+    }
+
+    .online-store-panels {
+        flex: 1;
+        min-block-size: 0;
+        grid-template-columns: clamp(16rem, 31%, 22rem) minmax(0, 1fr);
+        align-items: stretch;
+    }
+
+    .online-store-settings,
+    .online-store-orders {
+        max-block-size: none;
     }
 }
 
@@ -205,6 +235,17 @@
     }
 
     .online-store-layout {
-        grid-template-columns: minmax(0, 1fr);
+        display: block;
+        block-size: auto;
+    }
+
+    .online-store-panels,
+    .online-store-orders {
+        display: block;
+        max-block-size: none;
+    }
+
+    .online-store-orders-body {
+        overflow: visible;
     }
 }
