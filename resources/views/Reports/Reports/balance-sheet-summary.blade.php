@@ -4,7 +4,10 @@
     $currencyCode   = $geoCurrency       ?? \App\Support\GeoCurrency::currentCurrency();
     $currencyLocale = $geoCurrencyLocale ?? \App\Support\GeoCurrency::currentLocale();
     $fmt = fn($n) => \App\Support\GeoCurrency::format((float)$n, 'NGN', $currencyCode, $currencyLocale);
-    $isBalanced = abs(($totalAssets ?? 0) - (($totalLiabilities ?? 0) + ($totalEquity ?? 0))) < 1;
+    $statementDifference = round(($totalAssets ?? 0) - (($totalLiabilities ?? 0) + ($totalEquity ?? 0)), 2);
+    $hasReviewItems = ($needsReview ?? false) || abs($statementDifference) >= 0.01;
+    $reviewUrl = route('balance-sheet', ['date' => $reportDate->toDateString(),
+        'branch_scope' => $activeBranch['scope'] ?? 'branch', 'branch_id' => $activeBranch['id'] ?? null]);
 @endphp
 <style>
 .bss-wrap{max-width:820px;margin:0 auto 24px;}
@@ -107,6 +110,10 @@
                 <span class="bss-row-amount" style="color:{{ ($retainedEarnings ?? 0) >= 0 ? '#16a34a' : '#dc2626' }}">{{ $fmt($retainedEarnings ?? 0) }}</span>
             </div>
             <div class="bss-row">
+                <span class="bss-row-label">Current Year Earnings</span>
+                <span class="bss-row-amount">{{ $fmt($netIncome ?? 0) }}</span>
+            </div>
+            <div class="bss-row">
                 <span class="bss-row-label">Total Equity</span>
                 <span class="bss-row-amount">{{ $fmt($totalEquity ?? 0) }}</span>
             </div>
@@ -116,11 +123,12 @@
                 <span>{{ $fmt(($totalLiabilities ?? 0) + ($totalEquity ?? 0)) }}</span>
             </div>
 
-            <div class="bss-balanced {{ $isBalanced ? 'ok' : 'err' }}">
-                @if($isBalanced)
-                    <i class="fas fa-check-circle me-1"></i> Balance sheet is balanced
+            <div class="bss-balanced {{ $hasReviewItems ? 'err' : 'ok' }}">
+                @if($hasReviewItems)
+                    <i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i> Balance Sheet needs review.
+                    <a href="{{ $reviewUrl }}">Open the detailed Balance Sheet for admin steps</a>.
                 @else
-                    <i class="fas fa-exclamation-triangle me-1"></i> Balance sheet is out of balance — review your accounts
+                    <i class="fas fa-check-circle me-1" aria-hidden="true"></i> Balance sheet is balanced
                 @endif
             </div>
         </div>

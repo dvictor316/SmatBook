@@ -181,6 +181,7 @@ class BalanceSheetBranchScopeTest extends TestCase
         $this->assertSame([1, 2], $rows->pluck('id')->all());
         $this->assertSame(5000000.0, round((float) $rows->sum('debit'), 2));
         $this->assertSame(5000000.0, round((float) $rows->sum('credit'), 2));
+        $this->assertEmpty($this->invokePrivate($controller, 'imbalancedStatementEntries', [$query->reorder()->select([])]));
     }
 
     public function test_all_branch_scope_includes_assigned_and_legacy_unassigned_rows(): void

@@ -1254,8 +1254,10 @@ class BalanceSheetController extends Controller
             'totalLiabilities' => $snapshot['totalLiabilities'],
             'totalEquity' => $snapshot['totalEquity'],
             'retainedEarnings' => $snapshot['retainedEarnings'],
+            'postedRetainedEarnings' => round((float) $snapshot['equityRetained']->sum('balance'), 2),
             'needsReview' => !$snapshot['isBalanced'] || $snapshot['unplacedAccounts']->isNotEmpty()
-                || $unmappedPostings->isNotEmpty() || $this->imbalancedStatementEntries($ledger)->isNotEmpty(),
+                || $unmappedPostings->isNotEmpty() || $this->imbalancedStatementEntries($ledger)->isNotEmpty()
+                || $this->unpostedAccountOpenings($request, $date, $activeBranch)->isNotEmpty(),
             'reconciliationReserveDiagnostic' => $snapshot['reconciliationReserveDiagnostic'],
             'reconciliationReserveNeedsReview' => $snapshot['reconciliationReserveNeedsReview'],
         ];
@@ -1397,7 +1399,7 @@ class BalanceSheetController extends Controller
         if (!Schema::hasTable('accounts') || !Schema::hasTable('transactions')) {
             return view('Reports.Reports.balance-sheet-summary', [
                 'reportDate' => $reportDate, 'totalAssets' => 0, 'totalLiabilities' => 0,
-                'totalEquity' => 0, 'retainedEarnings' => 0, 'activeBranch' => $activeBranch,
+                'totalEquity' => 0, 'retainedEarnings' => 0, 'activeBranch' => $activeBranch, 'needsReview' => true,
             ]);
         }
 
@@ -1406,9 +1408,10 @@ class BalanceSheetController extends Controller
         $totalAssets = $snapshot['totalAssets'];
         $totalLiabilities = $snapshot['totalLiabilities'];
         $totalEquity = $snapshot['totalEquity'];
-        $retainedEarnings = (float) ($snapshot['retainedEarnings'] ?? 0) + (float) ($snapshot['netIncome'] ?? 0);
+        $retainedEarnings = $snapshot['retainedEarnings'] + $snapshot['postedRetainedEarnings'];
+        $netIncome = $snapshot['netIncome'];
 
-        return view('Reports.Reports.balance-sheet-summary', compact('reportDate', 'totalAssets', 'totalLiabilities', 'totalEquity', 'retainedEarnings', 'activeBranch', 'needsReview'));
+        return view('Reports.Reports.balance-sheet-summary', compact('reportDate', 'totalAssets', 'totalLiabilities', 'totalEquity', 'retainedEarnings', 'netIncome', 'activeBranch', 'needsReview'));
     }
 
     /** Balance Sheet Comparison — two dates side by side */
@@ -1420,7 +1423,7 @@ class BalanceSheetController extends Controller
 
         $build = function (Carbon $reportDate) use ($request, $activeBranch) {
             if (!Schema::hasTable('accounts') || !Schema::hasTable('transactions')) {
-                return ['assets' => 0, 'liabilities' => 0, 'equity' => 0, 'retained' => 0];
+                return ['assets' => 0, 'liabilities' => 0, 'equity' => 0, 'retained' => 0, 'netIncome' => 0, 'needsReview' => true];
             }
             $snapshot = $this->computeComparisonSnapshot($request, $reportDate, $activeBranch);
 
@@ -1429,7 +1432,8 @@ class BalanceSheetController extends Controller
                 'assets'      => $snapshot['totalAssets'],
                 'liabilities' => $snapshot['totalLiabilities'],
                 'equity'      => $snapshot['totalEquity'],
-                'retained'    => (float) ($snapshot['retainedEarnings'] ?? 0) + (float) ($snapshot['netIncome'] ?? 0),
+                'retained'    => $snapshot['retainedEarnings'] + $snapshot['postedRetainedEarnings'],
+                'netIncome'   => $snapshot['netIncome'],
             ];
         };
 

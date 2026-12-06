@@ -173,8 +173,8 @@
                                         'transaction_type' => $entry->transaction_type,
                                         'source_id' => $entry->related_type ? $entry->related_id : null,
                                         'source_type' => $entry->related_id ? $entry->related_type : null,
-                                        'branch_id' => $entry->branch_id ?? null,
-                                        'branch_name' => $entry->branch_name ?? null,
+                                        'posting_branch_id' => $entry->transaction_type !== \App\Models\Transaction::TYPE_OPENING_BALANCE
+                                            ? ($entry->branch_id ?? null) : null,
                                         'entry_id' => !$entry->reference && !$entry->related_id ? $entry->transaction_id : null,
                                         'start_date' => $entryDate,
                                         'end_date' => $entryDate,
@@ -286,8 +286,7 @@
                                     'transaction_type' => $proposal->source_transaction_type,
                                     'source_id' => $proposal->source_related_id,
                                     'source_type' => $proposal->source_related_type,
-                                    'branch_id' => $proposal->branch_id,
-                                    'branch_name' => $proposal->branch_name,
+                                    'posting_branch_id' => $proposal->branch_id,
                                     'entry_id' => !$proposal->source_reference && !$proposal->source_related_id
                                         ? $proposal->source_transaction_id
                                         : null,

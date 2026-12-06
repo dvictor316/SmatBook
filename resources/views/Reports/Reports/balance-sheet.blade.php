@@ -729,6 +729,12 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
             'consolidate' => $consolidate,
         ])
 
+        @if($compareData['needsReview'] ?? false)
+            <div class="alert alert-warning no-print">
+                The comparison date {{ $comparePeriodLabel }} needs review.
+                <a href="{{ route('balance-sheet', ['date' => $compareDate->toDateString(), 'branch_id' => $ledgerContext['branch_id'], 'branch_scope' => $ledgerContext['branch_scope']]) }}">Open the report for that date and follow the admin steps</a>.
+            </div>
+        @endif
 
         <div class="bs-toolbar no-print">
             <button type="button" class="bs-action-btn" onclick="window.print()">

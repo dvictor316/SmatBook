@@ -607,6 +607,37 @@ class ReportIntegrityTest extends TestCase
         $this->assertSame(100.0, (float) $accounts->firstWhere('name', 'Operating Expense')->debit_balance);
         $this->assertSame(300.0, (float) $accounts->firstWhere('name', 'Sales Revenue')->credit_balance);
         $this->assertSame(1000.0, (float) $accounts->firstWhere('name', 'Retained Earnings (Prior Years)')->credit_balance);
+
+        $retained = $this->account($company, 'Retained Earnings', 'Equity', 'Retained Earnings');
+        $post($cash, $priorDate, 'POSTED-RETAINED', 75, 0);
+        $post($retained, $priorDate, 'POSTED-RETAINED', 0, 75);
+        $this->get(route('balance-sheet-summary', ['date' => $currentDate]))->assertOk()
+            ->assertViewHas('retainedEarnings', 1075.0)->assertViewHas('netIncome', 200.0);
+        $this->get(route('balance-sheet-comparison', ['date_a' => $currentDate, 'date_b' => $priorDate]))->assertOk()
+            ->assertViewHas('periodA', fn ($period) => $period['retained'] === 1075.0 && $period['netIncome'] === 200.0);
+    }
+
+    public function test_review_links_keep_the_report_scope_and_expose_unmapped_postings(): void
+    {
+        [$user, $company] = $this->businessUser();
+        [, $otherCompany] = $this->businessUser();
+        $account = $this->account($company, 'Review Cash', 'Asset', 'Bank');
+        $foreign = $this->account($otherCompany, 'Foreign account name', 'Asset', 'Bank');
+        $date = now()->toDateString();
+        $posting = ['company_id' => $company->id, 'transaction_date' => $date, 'reference' => 'SHARED-REF',
+            'transaction_type' => 'Journal Entry', 'debit' => 100, 'credit' => 0];
+        DB::table('transactions')->insert([
+            $posting + ['branch_id' => 'hq', 'branch_name' => 'Headquarters', 'account_id' => $foreign->id, 'description' => 'Unmapped source'],
+            $posting + ['branch_id' => 'other', 'branch_name' => 'Other', 'account_id' => $account->id, 'description' => 'Other branch posting'],
+        ]);
+        $this->withoutReportAccessMiddleware()->actingAs($user)->withSession($this->branchSession($company));
+        $this->get(route('balance-sheet-summary', ['date' => $date, 'branch_scope' => 'all']))->assertOk()
+            ->assertSee('Open the detailed Balance Sheet for admin steps');
+        $this->get(route('general-ledger', ['branch_scope' => 'all', 'reference' => 'SHARED-REF', 'posting_branch_id' => 'hq']))->assertOk()
+            ->assertSee('Unmapped source')->assertSee('Account assignment missing')
+            ->assertDontSee('Other branch posting')->assertDontSee('Foreign account name');
+        $this->get(route('general-ledger', ['branch_scope' => 'all', 'account_issue' => 'unmapped', 'from_inception' => 1]))->assertOk()
+            ->assertSee('Unmapped source')->assertDontSee('Other branch posting');
     }
 
     public function test_unbalanced_statements_keep_the_review_warning_and_do_not_create_adjustment_entries(): void

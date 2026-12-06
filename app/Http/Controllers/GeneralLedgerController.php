@@ -26,6 +26,7 @@ class GeneralLedgerController extends Controller
             'source_type' => ['nullable', 'string', 'max:191', 'required_with:source_id'],
             'reference' => ['nullable', 'string', 'max:191'],
             'transaction_type' => ['nullable', 'string', 'max:191'],
+            'posting_branch_id' => ['nullable', 'string', 'max:64'],
             'entry_id' => ['nullable', 'integer', 'min:1'],
             'account_issue' => ['nullable', 'in:unmapped'],
         ]);
@@ -50,7 +51,7 @@ class GeneralLedgerController extends Controller
 
         $query = $this->statementLedger($request, $endDate, $activeBranch);
         $selectedAccountId = $filters['account_id'] ?? null;
-        $source = array_intersect_key($filters, array_flip(['source_id', 'source_type', 'reference', 'entry_id', 'transaction_type']));
+        $source = array_intersect_key($filters, array_flip(['source_id', 'source_type', 'reference', 'entry_id', 'transaction_type', 'posting_branch_id']));
         $unmappedOnly = ($filters['account_issue'] ?? null) === 'unmapped';
         if (isset($source['entry_id'])) {
             $query->whereKey($source['entry_id']);
@@ -63,6 +64,9 @@ class GeneralLedgerController extends Controller
         }
         if (isset($source['transaction_type'])) {
             $query->where('transaction_type', $source['transaction_type']);
+        }
+        if (isset($source['posting_branch_id'])) {
+            $query->where('transactions.branch_id', $source['posting_branch_id']);
         }
         $accountsQuery = Account::withoutGlobalScopes()->select('accounts.id', 'accounts.code', 'accounts.name');
         $this->applyAccountScope($accountsQuery, $request);

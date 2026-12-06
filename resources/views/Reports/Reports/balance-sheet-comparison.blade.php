@@ -6,6 +6,7 @@
     $fmt = fn($n) => \App\Support\GeoCurrency::format((float)$n, 'NGN', $currencyCode, $currencyLocale);
     $diff = fn($a, $b) => (float)$a - (float)$b;
     $pct  = fn($a, $b) => $b != 0 ? round(((float)$a - (float)$b) / abs((float)$b) * 100, 1) : null;
+    $branchContext = ['branch_scope' => $activeBranch['scope'] ?? 'branch', 'branch_id' => $activeBranch['id'] ?? null];
 @endphp
 <style>
 .bsc-card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;box-shadow:0 8px 24px rgba(15,23,42,.06);padding:1.5rem 1.75rem;max-width:900px;margin:0 auto 24px;}
@@ -66,6 +67,14 @@
         <div class="bsc-title">Balance Sheet Comparison</div>
         <div class="bsc-company">{{ config('app.name', 'My Company') }}</div>
         <hr class="bsc-sep">
+        @foreach([[$dateA, $periodA], [$dateB, $periodB]] as [$date, $period])
+            @if($period['needsReview'] ?? false)
+                <div class="alert alert-warning py-2">
+                    {{ $date->format('M j, Y') }} needs review.
+                    <a href="{{ route('balance-sheet', $branchContext + ['date' => $date->toDateString()]) }}">Open the detailed Balance Sheet for admin steps</a>.
+                </div>
+            @endif
+        @endforeach
         <table class="bsc-table">
             <thead>
                 <tr>
@@ -106,6 +115,14 @@
                     @php $d = $diff($periodA['retained'],$periodB['retained']); $p = $pct($periodA['retained'],$periodB['retained']); @endphp
                     <td class="{{ $d >= 0 ? 'bsc-tag-up' : 'bsc-tag-dn' }}">{{ $d >= 0 ? '+' : '' }}{{ $fmt($d) }}</td>
                     <td class="{{ $d >= 0 ? 'bsc-tag-up' : 'bsc-tag-dn' }}">{{ $p !== null ? ($p >= 0 ? '+' : '').$p.'%' : '—' }}</td>
+                </tr>
+                <tr>
+                    <td>Current Year Earnings</td>
+                    <td class="bsc-amount">{{ $fmt($periodA['netIncome']) }}</td>
+                    <td class="bsc-amount">{{ $fmt($periodB['netIncome']) }}</td>
+                    @php $d = $diff($periodA['netIncome'], $periodB['netIncome']); $p = $pct($periodA['netIncome'], $periodB['netIncome']); @endphp
+                    <td class="{{ $d >= 0 ? 'bsc-tag-up' : 'bsc-tag-dn' }}">{{ $d >= 0 ? '+' : '' }}{{ $fmt($d) }}</td>
+                    <td class="{{ ($p ?? 0) >= 0 ? 'bsc-tag-up' : 'bsc-tag-dn' }}">{{ $p !== null ? ($p >= 0 ? '+' : '').$p.'%' : '—' }}</td>
                 </tr>
                 <tr class="total-row">
                     <td>Total Equity</td>

@@ -45,13 +45,18 @@
 
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-body">
-                @if($source !== [])
-                    <div class="alert alert-info py-2">Showing posted entries for {{ isset($source['source_type'], $source['source_id']) ? class_basename($source['source_type']).' #'.$source['source_id'] : ($source['reference'] ?? '') }}.</div>
+                @if($unmappedOnly ?? false)
+                    <div class="alert alert-warning py-2">Showing postings without an account in this workspace. Verify the original document and correct the account assignment there.</div>
+                @elseif($source !== [])
+                    <div class="alert alert-info py-2">Showing posted entries for {{ $source['reference'] ?? (isset($source['source_type'], $source['source_id']) ? class_basename($source['source_type']).' #'.$source['source_id'] : ('posting #'.($source['entry_id'] ?? '—'))) }}.</div>
                 @endif
                 <form method="GET" class="row g-2 align-items-end">
                     @foreach($source as $field => $value)
                         <input type="hidden" name="{{ $field }}" value="{{ $value }}">
                     @endforeach
+                    @if($unmappedOnly ?? false)
+                        <input type="hidden" name="account_issue" value="unmapped">
+                    @endif
                     <div class="col-md-3">
                         <label class="form-label small">Start Date</label>
                         <input type="date" name="start_date" class="form-control" value="{{ $startDate ?? '' }}">
@@ -122,7 +127,14 @@
                                         <a class="d-block small" href="{{ route('general-ledger', $ledgerContext + $linkSource) }}">View source postings</a>
                                     @endif
                                 </td>
-                                <td>{{ optional($entry->account)->code }} {{ optional($entry->account)->name }}</td>
+                                <td>
+                                    @if($entry->account)
+                                        {{ $entry->account->code }} {{ $entry->account->name }}
+                                    @else
+                                        <span class="text-danger">Account assignment missing</span>
+                                        @if($entry->account_id)<small>#{{ $entry->account_id }}</small>@endif
+                                    @endif
+                                </td>
                                 <td>{{ $entry->description ?? '-' }}</td>
                                 <td class="text-end">{{ \App\Support\CompactNumber::format((float)$entry->debit, 2) }}</td>
                                 <td class="text-end">{{ \App\Support\CompactNumber::format((float)$entry->credit, 2) }}</td>
