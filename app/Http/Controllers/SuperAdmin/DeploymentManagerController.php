@@ -711,7 +711,8 @@ class DeploymentManagerController extends Controller
 
         $deploymentPlans = $this->deploymentPlanOptions();
         $isAgentRegistration = request()->routeIs('agent.registration.create');
-        $supportsTrialChoice = $isAgentRegistration || request()->routeIs('deployment.customers.create');
+        $supportsTrialChoice = $isAgentRegistration || $isSuperAdminAssistedRegistration
+            || request()->routeIs('deployment.customers.create');
         $dashboardRoute = ($isSuperAdminDeployment || $isSuperAdminAssistedRegistration)
             ? 'super_admin.dashboard'
             : ($isAgentRegistration ? 'agent.dashboard' : 'deployment.dashboard');
@@ -1095,7 +1096,8 @@ public function store(Request $request)
     $isFreeUnlimited = $isSuperAdminDeployment && $request->boolean('free_unlimited');
     $supportsTrialChoice = $request->routeIs(
         'agent.registration.store',
-        'deployment.customers.store'
+        'deployment.customers.store',
+        'super_admin.assisted_registrations.store'
     );
     $isTrialRegistration = !$isFreeUnlimited
         && (!$supportsTrialChoice || ($validated['registration_type'] ?? 'trial') === 'trial');

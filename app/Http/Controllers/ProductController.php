@@ -1675,6 +1675,19 @@ class ProductController extends Controller
                 unset($validated['special_price']);
             }
             $validated = $this->applyProductUnitFields($validated);
+            if ($request->input('measurement_mode') === 'custom') {
+                if ($validated['stock_cartons'] > 0 && $validated['units_per_carton'] <= 0
+                    && !Product::isStandaloneCartonConfiguration($validated['unit_type'], $validated['base_unit_name'] ?? null, 0, 'custom')) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'stock_cartons' => 'Enter opening stock in the selected base unit, or set the number of base units in each carton.',
+                    ]);
+                }
+                if ($validated['stock_rolls'] > 0 && $validated['units_per_roll'] <= 0) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'stock_rolls' => 'Enter opening stock in the selected base unit, or set the number of base units in each roll.',
+                    ]);
+                }
+            }
             $validated['sku'] = $this->generateUniqueSku($validated['sku'] ?? null, $validated['name']);
 
             $hasPackagingQuantities = $request->has('stock_cartons')

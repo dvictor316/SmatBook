@@ -890,7 +890,7 @@
                                 </small>
                             </div>
 
-                            <div class="d-flex justify-content-between mt-4 pt-3 border-top">
+                            <div class="d-flex flex-wrap justify-content-between gap-2 mt-4 pt-3 border-top">
                                 <button type="button" class="btn-prev" onclick="toStep(1)">
                                     <i class="fas fa-arrow-left me-2"></i>Previous
                                 </button>
@@ -1041,6 +1041,12 @@
                                     <i class="fas fa-arrow-left me-2"></i>Previous
                                 </button>
 
+                                @if($supportsTrialChoice)
+                                    <button type="submit" class="btn btn-outline-primary" id="btnPaidRegistration"
+                                        @if(old('registration_type', 'trial') === 'standard') hidden @endif>
+                                        Register and collect payment
+                                    </button>
+                                @endif
                                 <button type="submit" class="btn-submit" id="btnSubmit">
                                     <i class="fas fa-rocket me-2"></i><span id="submitButtonLabel">{{ $isSuperAdminDeployment ? 'Activate Workspace' : (old('registration_type', 'trial') === 'standard' ? 'Register and collect payment' : 'Activate Trial') }}</span>
                                 </button>
@@ -1290,6 +1296,9 @@ function updateRegistrationType() {
     const buttonLabel = document.getElementById('submitButtonLabel');
     const notice = document.getElementById('paymentTimingNotice');
     const previewLabel = document.getElementById('checkoutPreviewLabel');
+    const paidButton = document.getElementById('btnPaidRegistration');
+
+    if (paidButton) paidButton.hidden = selectedType === 'standard';
 
     if (buttonLabel) {
         buttonLabel.textContent = selectedType === 'standard' ? 'Register and collect payment' : 'Activate Trial';
@@ -1421,6 +1430,10 @@ document.getElementById('custPwConf').addEventListener('input', function() {
 
 /* ── Submit validation ───────────────────── */
 document.getElementById('regForm').addEventListener('submit', function(e) {
+    if (e.submitter?.id === 'btnPaidRegistration') {
+        this.querySelector('input[name="registration_type"][value="standard"]').checked = true;
+        updateRegistrationType();
+    }
     const pw   = document.getElementById('custPw').value;
     const conf = document.getElementById('custPwConf').value;
     const selectedPlan = getSelectedPlanState();

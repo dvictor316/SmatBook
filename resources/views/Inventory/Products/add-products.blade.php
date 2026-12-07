@@ -370,6 +370,9 @@ body:not(.login-body):not(.landing-page-body) #add-product-page > .content.conta
                                             <button type="button" class="unit-suggestion-chip" data-unit-suggestion="kg">kg</button>
                                             <button type="button" class="unit-suggestion-chip" data-unit-suggestion="litre">litre</button>
                                             <button type="button" class="unit-suggestion-chip" data-unit-suggestion="pack">pack</button>
+                                            @if(($units ?? collect())->contains('symbol', 'bag'))
+                                                <button type="button" class="unit-suggestion-chip" data-unit-suggestion="bag">bag</button>
+                                            @endif
                                         </div>
                                         @error('base_unit_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                     </div>
@@ -537,6 +540,11 @@ body:not(.login-body):not(.landing-page-body) #add-product-page > .content.conta
                                 <h6>Opening stock quantity</h6>
                                 <p class="product-form-muted">Enter what you currently have in the selected branch. Leave at 0 if stock will be added later.</p>
                                 <div class="row g-3 opening-stock-fields">
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="quick_opening_unit_input" id="quick_opening_unit_label">Opening Stock (pcs)</label>
+                                        <input type="number" id="quick_opening_unit_input" min="0" step="0.01" name="stock_units" class="form-control @error('stock_units') is-invalid @enderror" value="{{ old('stock_units', 0) }}">
+                                        @error('stock_units')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                    </div>
                                     <div class="col-md-4 opening-carton-field">
                                         <label class="form-label">Number of Cartons</label>
                                         <input type="number" step="0.01" name="stock_cartons" class="form-control @error('stock_cartons') is-invalid @enderror" value="{{ old('stock_cartons', 0) }}">
@@ -546,11 +554,6 @@ body:not(.login-body):not(.landing-page-body) #add-product-page > .content.conta
                                         <label class="form-label">Extra Rolls (outside cartons)</label>
                                         <input type="number" step="0.01" name="stock_rolls" class="form-control @error('stock_rolls') is-invalid @enderror" value="{{ old('stock_rolls', 0) }}">
                                         @error('stock_rolls')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label" id="quick_opening_unit_label">Opening Pcs</label>
-                                        <input type="number" step="0.01" name="stock_units" class="form-control @error('stock_units') is-invalid @enderror" value="{{ old('stock_units', 0) }}">
-                                        @error('stock_units')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label" id="total_opening_stock_label">Total Opening Stock (pcs)</label>
@@ -1025,6 +1028,12 @@ $(document).ready(function () {
         var purchasePrice = parseFloat($('input[name="purchase_price"]').val()) || 0;
         var unitLabel     = quickBaseUnitLabel();
         var standaloneCarton = isStandaloneCartonStock();
+        var mode = $('#measurement_mode_input').val();
+        if (mode === 'custom') {
+            $('.opening-carton-field').toggle(pcsPerCtn > 0 || cartons > 0);
+            $('.opening-roll-field').toggle(pcsPerRoll > 0 || rolls > 0);
+            $('.carton-summary-field').toggle(pcsPerCtn > 0);
+        }
 
         var fromCartons = pcsPerCtn > 0
             ? cartons * pcsPerCtn
@@ -1041,7 +1050,11 @@ $(document).ready(function () {
             : $('#measurement_mode_input').val() === 'pieces_carton' ? formatQuickQty(cartons) + ' cartons + ' + formatQuickQty(rolls) + ' extra rolls + ' + formatQuickQty(pieces) + ' extra pcs'
             : $('#measurement_mode_input').val() === 'kg_carton'
             ? formatQuickQty(cartons) + ' ctn + ' + formatQuickQty(pieces) + ' kg'
-            : formatQuickQty(cartons) + ' ctn + ' + formatQuickQty(rolls) + ' roll + ' + formatQuickQty(pieces) + ' ' + unitLabel;
+            : [
+                ...(cartons > 0 ? [formatQuickQty(cartons) + ' ctn'] : []),
+                ...(rolls > 0 ? [formatQuickQty(rolls) + ' roll'] : []),
+                formatQuickQty(pieces) + ' ' + unitLabel
+            ].join(' + ');
         $('#quick_stock_mix_preview_text').text(stockMix);
         $('#quick_stock_value_preview').text(window.formatCompactAmount(stockValue));
         $('#quick_final_stock_input').val(Number(total.toFixed(6)));
@@ -1060,7 +1073,7 @@ $(document).ready(function () {
         $('#quick_units_per_carton_summary_label').text(titleUnit + ' Per Carton');
         $('#quick_opening_unit_label').text(standaloneCarton
             ? 'Extra Cartons (ctn)'
-            : ($('#measurement_mode_input').val() === 'pieces' ? 'Number of ' : 'Extra ') + (unitLabel === 'pcs' ? 'Pieces (pcs)' : unitLabel));
+            : 'Opening Stock (' + unitLabel + ')');
         $('#total_opening_stock_label').text('Total Opening Stock (' + displayUnit + ')');
         $('.product-base-unit-label').text(unitLabel);
         $('#purchase_unit_cost_hint').text(standaloneCarton
@@ -1393,7 +1406,7 @@ $(document).ready(function () {
             && standaloneBaseUnit
             && (cartons > 0 || (unitTypeInput && unitTypeInput.value === 'carton'));
         var cartonFactor = pcsPerCtn > 0 ? pcsPerCtn : (standaloneCarton ? 1 : 0);
-        var total = (cartons * cartonFactor) + (rolls * pcsPerRoll) + pieces;
+        var total = (cartons * cartonFactor) + (rolls * (pcsPerRoll || 1)) + pieces;
         var displayUnit = standaloneCarton ? 'ctn' : unitLabel;
 
         if (rollsPerCtn > 0 && pcsPerRoll > 0) {
@@ -1421,7 +1434,11 @@ $(document).ready(function () {
                 : textValue('#measurement_mode_input', 'custom') === 'pieces_carton' ? formatQty(cartons) + ' cartons + ' + formatQty(rolls) + ' extra rolls + ' + formatQty(pieces) + ' extra pcs'
                 : textValue('#measurement_mode_input', 'custom') === 'kg_carton'
                 ? formatQty(cartons) + ' ctn + ' + formatQty(pieces) + ' kg'
-                : formatQty(cartons) + ' ctn + ' + formatQty(rolls) + ' roll + ' + formatQty(pieces) + ' ' + unitLabel;
+                : [
+                    ...(cartons > 0 ? [formatQty(cartons) + ' ctn'] : []),
+                    ...(rolls > 0 ? [formatQty(rolls) + ' roll'] : []),
+                    formatQty(pieces) + ' ' + unitLabel
+                ].join(' + ');
         }
         if (valuePreview) valuePreview.textContent = window.formatCompactAmount(total * purchasePrice);
         if (finalStockInput) finalStockInput.value = Number(total.toFixed(6));

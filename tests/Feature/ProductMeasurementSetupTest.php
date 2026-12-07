@@ -51,6 +51,27 @@ class ProductMeasurementSetupTest extends TestCase
         ];
     }
 
+    public function test_bag_opening_stock_uses_base_units_and_requires_a_carton_conversion(): void
+    {
+        $this->workspace();
+        $bag = $this->get(route('add-products'))->assertOk()->assertSee('Bag (bag)')
+            ->viewData('units')->firstWhere('symbol', 'bag');
+        $payload = [
+            'name' => 'Bag of Rice', 'measurement_mode' => 'custom', 'unit_type' => 'unit',
+            'unit_id' => $bag->id, 'base_unit_id' => $bag->id, 'base_unit_name' => 'bag',
+            'purchase_unit_id' => $bag->id, 'price' => 75000, 'purchase_price' => 65000,
+            'stock_units' => 100, 'stock_rolls' => 0, 'stock_cartons' => 0,
+        ];
+        $this->post(route('inventory.Products.store'), array_replace($payload, ['stock_cartons' => 100]))
+            ->assertSessionHasErrors('stock_cartons');
+        $this->assertDatabaseMissing('products', ['name' => 'Bag of Rice']);
+        $this->post(route('inventory.Products.store'), $payload)->assertSessionHasNoErrors()->assertRedirect(route('product-list'));
+        $product = Product::where('name', 'Bag of Rice')->sole();
+        $this->assertSame('bag', $product->stockUnitSymbol());
+        $this->assertSame(100.0, (float) $product->stock);
+        $this->assertSame(6500000.0, (float) $product->stock * (float) $product->purchase_price);
+    }
+
     public function test_pos_product_shelf_queries_do_not_grow_per_product(): void
     {
         $units = $this->workspace();

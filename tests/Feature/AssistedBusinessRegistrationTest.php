@@ -278,7 +278,7 @@ class AssistedBusinessRegistrationTest extends TestCase
         $this->assertSame(1, $planCatalogQueries);
     }
 
-    public function test_agent_and_state_manager_can_register_customers_without_a_trial(): void
+    public function test_assisted_registrars_can_register_customers_without_a_trial(): void
     {
         $registrars = [
             'agent' => [
@@ -288,6 +288,10 @@ class AssistedBusinessRegistrationTest extends TestCase
             'state_manager' => [
                 'create_route' => 'deployment.customers.create',
                 'store_route' => 'deployment.customers.store',
+            ],
+            'super_admin' => [
+                'create_route' => 'super_admin.assisted_registrations.create',
+                'store_route' => 'super_admin.assisted_registrations.store',
             ],
         ];
 
@@ -314,6 +318,7 @@ class AssistedBusinessRegistrationTest extends TestCase
                 ->get(route($routes['create_route']))
                 ->assertOk()
                 ->assertSee('name="registration_type"', false)
+                ->assertSee('id="btnPaidRegistration"', false)
                 ->assertSee('Standard registration', false);
 
             $this->approveRegistrationEmail($email, 'assisted');
