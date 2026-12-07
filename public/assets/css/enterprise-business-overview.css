@@ -51,18 +51,10 @@
     margin: 8px 0 0 !important;
 }
 
-.enterprise-kpis,
 .enterprise-analytics {
     display: grid;
     gap: 12px;
     min-width: 0;
-}
-
-.enterprise-kpis {
-    grid-template-columns: minmax(0, 1.95fr) repeat(3, minmax(0, 1fr));
-}
-
-.enterprise-analytics {
     grid-template-columns: minmax(0, 2.05fr) minmax(0, 1fr);
 }
 
@@ -266,11 +258,15 @@
 }
 
 .enterprise-invoice-breakdown .is-partial dd span { background: var(--overview-gold); }
-.enterprise-invoice-breakdown .is-unpaid dd span { background: #647895; }
+.enterprise-invoice-breakdown .is-unpaid dd span { background: var(--plan-red, #c44653); }
 
-@container (max-width: 850px) {
-    .enterprise-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .enterprise-revenue-card { grid-column: 1 / -1; }
+.enterprise-kpi:has(.is-receivable) .enterprise-kpi-icon {
+    background: #f9e6e9;
+    color: #923847;
+}
+
+body[data-dashboard="enterprise"] .plan-dashboard .enterprise-kpi:has(.is-receivable) {
+    border-top-color: var(--plan-red) !important;
 }
 
 @container (max-width: 680px) {
@@ -278,8 +274,6 @@
 }
 
 @container (max-width: 460px) {
-    .enterprise-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .enterprise-kpi:last-child { grid-column: 1 / -1; }
     .enterprise-revenue-card,
     .enterprise-kpi,
     .enterprise-analytics-panel { padding: 14px; }

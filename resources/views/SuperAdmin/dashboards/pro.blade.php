@@ -332,11 +332,25 @@
                 <span class="small">{{ number_format($metrics['activeStock'] ?? 0) }} units across categories</span>
             </div>
         </div>
+        <div>
+            <div class="glass-card-pro plan-dashboard-kpi kpi-gold">
+                <div class="stat-icon-circle" aria-hidden="true"><i class="fas fa-file-invoice fa-lg"></i></div>
+                <div class="small fw-bold text-uppercase">Total Invoices</div>
+                <h3 class="fw-bold mb-0">{{ number_format($metrics['totalInvoices'] ?? 0) }}</h3>
+            </div>
+        </div>
+        <div>
+            <div class="glass-card-pro plan-dashboard-kpi metric-cyan">
+                <div class="stat-icon-circle" aria-hidden="true"><i class="fas fa-users fa-lg"></i></div>
+                <div class="small fw-bold text-uppercase">Active Customers</div>
+                <h3 class="fw-bold mb-0">{{ number_format($metrics['activeCustomers'] ?? 0) }}</h3>
+            </div>
+        </div>
     </div>
 
     @include('SuperAdmin.partials._sales_reporting_period')
 
-    <div class="plan-dashboard-finance-grid" aria-label="Financial charts">
+    <div class="plan-dashboard-finance-grid plan-dashboard-finance-grid--expanded" aria-label="Financial charts">
         <div>
             <div class="glass-card-pro p-4">
                 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -358,12 +372,29 @@
                 </div>
             </div>
         </div>
+        <article class="plan-dashboard-panel">
+            <h2 class="plan-dashboard-chart-title">Top Product Mix</h2>
+            @include('SuperAdmin.partials._dashboard_chart', [
+                'heading' => 'Top Product Mix',
+                'type' => 'pie',
+                'labels' => collect($topProducts ?? [])->pluck('name'),
+                'values' => collect($topProducts ?? [])->pluck('total_qty'),
+                'emptyMessage' => 'No product sales in this period.',
+            ])
+        </article>
         <div class="plan-dashboard-invoice-panel">
             <div class="glass-card-pro p-4 h-100">
                 <section>
                     <h5 class="fw-bold mb-2">Invoice Status</h5>
                     <div class="plan-dashboard-invoice-chart">
-                        <canvas id="proInvoiceStatusChart" role="img" aria-label="Invoice status"></canvas>
+                        @if(($metrics['paidInvoices'] ?? 0) + ($metrics['partialInvoices'] ?? 0) + ($metrics['unpaidInvoices'] ?? 0) > 0)
+                            <canvas id="proInvoiceStatusChart" role="img" aria-label="Invoice status"></canvas>
+                        @else
+                            <div class="plan-dashboard-chart-empty">
+                                <i class="fas fa-chart-pie" aria-hidden="true"></i>
+                                <p>No invoices in this period.</p>
+                            </div>
+                        @endif
                     </div>
                 </section>
                 <section>
@@ -634,8 +665,8 @@
                     {
                         label: 'Profit',
                         data: profitSeries,
-                        borderColor: '#0f3a8a',
-                        backgroundColor: 'rgba(13,43,87,0.86)',
+                        borderColor: '#c44653',
+                        backgroundColor: '#c44653',
                         borderRadius: 6,
                         borderWidth: 0
                     }
@@ -674,7 +705,7 @@
                     labels: ['Paid', 'Partially paid', 'Unpaid'],
                     datasets: [{
                         data: [Number(@json($metrics['paidInvoices'] ?? 0)), Number(@json($metrics['partialInvoices'] ?? 0)), Number(@json($metrics['unpaidInvoices'] ?? 0))],
-                        backgroundColor: ['#14946c', '#e9ad25', '#d84b58'],
+                        backgroundColor: ['#19558d', '#c78e26', '#c44653'],
                         borderColor: '#ffffff',
                         borderWidth: 3
                     }]
@@ -746,8 +777,8 @@
                     labels,
                     datasets: [{
                         data: profitSeries,
-                        borderColor: '#0f3a8a',
-                        backgroundColor: 'rgba(15,58,138,0.12)',
+                        borderColor: '#c44653',
+                        backgroundColor: '#c4465324',
                         fill: true,
                         tension: 0.3,
                         borderWidth: 2

@@ -45,14 +45,21 @@
                 <div class="starter-label">Today's Transactions</div>
                 <div class="starter-value">{{ number_format((int) ($metrics['totalOrders'] ?? 0)) }}</div>
             </article>
-            <article class="starter-card starter-kpi plan-dashboard-kpi">
+            <article class="starter-card starter-kpi plan-dashboard-kpi kpi-alert">
                 <div class="starter-label">Low Stock Products</div>
                 <div class="starter-value">{{ number_format((int) ($metrics['lowStockCount'] ?? 0)) }}</div>
             </article>
             <article class="starter-card starter-kpi plan-dashboard-kpi">
                 <div class="starter-label">Units on Hand</div>
                 <div class="starter-value">{{ number_format((float) ($metrics['activeStock'] ?? 0), 0) }}</div>
-                <p class="starter-meta">Stock value ₦{{ number_format((float) ($metrics['inventoryValue'] ?? 0), 0) }}</p>
+            </article>
+            <article class="starter-card starter-kpi plan-dashboard-kpi kpi-gold">
+                <div class="starter-label">Stock Value</div>
+                <div class="starter-value">₦{{ number_format((float) ($metrics['inventoryValue'] ?? 0), 0) }}</div>
+            </article>
+            <article class="starter-card starter-kpi plan-dashboard-kpi">
+                <div class="starter-label">Items Sold Today</div>
+                <div class="starter-value">{{ number_format((int) ($metrics['itemsSoldToday'] ?? 0)) }}</div>
             </article>
         </section>
 
@@ -85,6 +92,27 @@
                         </div>
                     @endif
                 </div>
+            </article>
+
+            <article class="starter-chart-card">
+                <h2 class="plan-dashboard-chart-title">Monthly Transactions</h2>
+                @include('SuperAdmin.partials._dashboard_chart', [
+                    'heading' => 'Monthly Transactions',
+                    'type' => 'line',
+                    'labels' => collect($salesCountByMonth ?? [])->pluck('month'),
+                    'values' => collect($salesCountByMonth ?? [])->pluck('total_orders'),
+                    'emptyMessage' => 'No transactions to chart yet.',
+                ])
+            </article>
+            <article class="starter-chart-card">
+                <h2 class="plan-dashboard-chart-title">Sales Payment Status</h2>
+                @include('SuperAdmin.partials._dashboard_chart', [
+                    'heading' => 'Sales Payment Status',
+                    'type' => 'pie',
+                    'labels' => ['Paid', 'Partially paid', 'Unpaid'],
+                    'values' => [$metrics['paidInvoices'] ?? 0, $metrics['partialInvoices'] ?? 0, $metrics['unpaidInvoices'] ?? 0],
+                    'emptyMessage' => 'No sales payments in this period.',
+                ])
             </article>
         </section>
 
@@ -149,12 +177,6 @@
                             <div class="starter-row-title">Products ranked by sales</div>
                         </div>
                         <span class="starter-pill">{{ number_format(collect($topProducts ?? [])->count()) }}</span>
-                    </div>
-                    <div class="starter-row">
-                        <div>
-                            <div class="starter-row-title">Items sold today</div>
-                        </div>
-                        <span class="starter-pill">{{ number_format((float) ($metrics['itemsSoldToday'] ?? 0), 0) }}</span>
                     </div>
                     <div class="starter-row">
                         <div>
@@ -245,7 +267,7 @@
                     labels: productLabels,
                     datasets: [{
                         data: productTotals,
-                        backgroundColor: ['#0f3a8a', '#2563eb', '#60a5fa', '#d7a928', '#275994', '#f4d986'],
+                        backgroundColor: ['#19558d', '#c78e26', '#c44653', '#5487bc', '#886a35', '#86475a'],
                         borderColor: '#ffffff',
                         borderWidth: 3,
                         hoverOffset: 8

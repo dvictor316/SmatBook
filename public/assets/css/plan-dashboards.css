@@ -2,6 +2,7 @@
     --plan-navy: #061a44;
     --plan-blue: #174781;
     --plan-gold: #e8bb56;
+    --plan-red: #c44653;
     --plan-ink: #112c50;
     --plan-muted: #516681;
     --plan-line: #dbe5f0;
@@ -154,13 +155,12 @@ body.spb-dashboard .plan-dashboard .plan-dashboard-actions :is(button, .starter-
 
 .plan-dashboard .plan-dashboard-kpis {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--plan-gap);
     margin: 0 0 var(--plan-gap);
 }
 
-body[data-dashboard="enterprise"] .plan-dashboard .enterprise-kpis {
-    grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr));
+.plan-dashboard .enterprise-kpis {
     margin-bottom: 0;
 }
 
@@ -188,8 +188,13 @@ body[data-dashboard="starter"] .plan-dashboard .plan-dashboard-kpi {
     border-top: 3px solid #4580bb !important;
 }
 
-body[data-dashboard="starter"] .plan-dashboard-kpi:nth-child(3) {
+body[data-dashboard="starter"] .plan-dashboard .plan-dashboard-kpi.kpi-gold {
     border-top-color: var(--plan-gold) !important;
+}
+
+body[data-dashboard="starter"] .plan-dashboard .plan-dashboard-kpi.kpi-alert {
+    border-top-color: var(--plan-red) !important;
+    background: #fff4f5;
 }
 
 body[data-dashboard="basic"] .plan-dashboard .plan-dashboard-kpi {
@@ -212,9 +217,15 @@ body[data-dashboard="basic"] .plan-dashboard .metric-cyan.plan-dashboard-kpi {
     background: #dcebf9;
 }
 
-body[data-dashboard="basic"] .plan-dashboard .metric-amber.plan-dashboard-kpi {
+body[data-dashboard="basic"] .plan-dashboard .plan-dashboard-kpi:is(.metric-amber, .kpi-gold) {
     border-color: #ebd391 !important;
     background: #faf0d5;
+}
+
+body[data-dashboard="basic"] .plan-dashboard .plan-dashboard-kpi.kpi-alert {
+    border-color: #edc1c7 !important;
+    background: #fae8ea;
+    color: #832f3c !important;
 }
 
 body[data-dashboard="professional"] .plan-dashboard .plan-dashboard-kpi {
@@ -222,7 +233,7 @@ body[data-dashboard="professional"] .plan-dashboard .plan-dashboard-kpi {
     --plan-kpi-end: #1c4b82;
     border-color: #28538a !important;
     background: linear-gradient(110deg, var(--plan-kpi-start), var(--plan-kpi-end));
-    color: white;
+    color: white !important;
 }
 
 body[data-dashboard="professional"] .plan-dashboard .metric-emerald {
@@ -231,8 +242,13 @@ body[data-dashboard="professional"] .plan-dashboard .metric-emerald {
 }
 
 body[data-dashboard="professional"] .plan-dashboard .metric-rose {
-    --plan-kpi-start: #273b56;
-    --plan-kpi-end: #374e6a;
+    --plan-kpi-start: #742c3b;
+    --plan-kpi-end: #a83f4f;
+}
+
+body[data-dashboard="professional"] .plan-dashboard .kpi-gold {
+    --plan-kpi-start: #704c17;
+    --plan-kpi-end: #966b22;
 }
 
 body[data-dashboard="professional"] .plan-dashboard .metric-cyan {
@@ -340,9 +356,23 @@ body.spb-dashboard .plan-dashboard .card::before {
 
 .plan-dashboard .plan-dashboard-chart-grid {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--plan-gap);
     margin-bottom: var(--plan-gap);
+}
+
+.plan-dashboard .plan-dashboard-chart-title {
+    margin: 0 0 10px;
+    color: var(--plan-ink);
+    font-size: .95rem;
+    font-weight: 730;
+    line-height: 1.25;
+}
+
+.plan-dashboard .plan-dashboard-chart-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--plan-gap);
 }
 
 .plan-dashboard .plan-dashboard-finance-grid {
@@ -369,6 +399,12 @@ body.spb-dashboard .plan-dashboard .card::before {
 .plan-dashboard .plan-dashboard-invoice-chart {
     position: relative;
     height: 165px;
+}
+
+@media (min-width: 1360px) {
+    .plan-dashboard .plan-dashboard-finance-grid--expanded {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .82fr);
+    }
 }
 
 .plan-dashboard.starter-dashboard {
@@ -608,16 +644,6 @@ body.spb-dashboard .plan-dashboard .table > tbody > tr > td {
     font-weight: 600;
 }
 
-@media (max-width: 1199.98px) {
-    .plan-dashboard .plan-dashboard-chart-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .plan-dashboard-chart-wide {
-        grid-column: 1 / -1;
-    }
-}
-
 @media (max-width: 1023.98px) {
     .plan-dashboard .plan-dashboard-actions {
         justify-content: flex-start;
@@ -633,12 +659,11 @@ body.spb-dashboard .plan-dashboard .table > tbody > tr > td {
         --plan-gap: 10px;
     }
 
-    .plan-dashboard .plan-dashboard-kpis,
-    body[data-dashboard="enterprise"] .plan-dashboard .enterprise-kpis {
+    .plan-dashboard .plan-dashboard-kpis {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .plan-dashboard :is(.plan-dashboard-chart-grid, .plan-dashboard-finance-grid, .plan-dashboard-invoice-panel .glass-card-pro, .starter-chart-grid, .starter-split) {
+    .plan-dashboard :is(.plan-dashboard-chart-grid, .plan-dashboard-chart-pair, .plan-dashboard-finance-grid, .plan-dashboard-invoice-panel .glass-card-pro, .starter-chart-grid, .starter-split) {
         grid-template-columns: minmax(0, 1fr);
     }
 
@@ -648,10 +673,6 @@ body.spb-dashboard .plan-dashboard .table > tbody > tr > td {
 }
 
 @media (max-width: 420px) {
-    body[data-dashboard="enterprise"] .plan-dashboard .enterprise-kpis > :first-child {
-        grid-column: 1 / -1;
-    }
-
     body.spb-dashboard .plan-dashboard .plan-dashboard-actions .branch-chip {
         justify-content: flex-start;
         flex-basis: 100%;

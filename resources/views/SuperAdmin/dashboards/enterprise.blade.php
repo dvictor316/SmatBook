@@ -163,6 +163,8 @@
         ];
         $invoiceTotal = array_sum(array_column($invoiceStatuses, 'count'));
         $paidShare = $invoiceTotal > 0 ? round($invoiceStatuses[0]['count'] / $invoiceTotal * 100) : 0;
+        $monthlyProfit = collect($monthlyProfitData ?? [])->take($reportingToday->month);
+        $customersWithSpend = collect($topCustomers ?? [])->where('total_spend', '>', 0);
         $branchScope = $activeBranch['scope'] ?? 'branch';
         $branchLabel = $dashboardBranchLabel ?? ($branchScope === 'all' ? 'All Branches' : ($activeBranch['name'] ?? 'Workspace Default'));
         $dashboardBaseUrl = Route::has('workspace.business.dashboard') ? route('workspace.business.dashboard') : url()->current();
@@ -213,11 +215,19 @@
                 ['label' => 'Net Profit · '.$reportingPeriod->label(), 'key' => 'netProfit', 'icon' => 'fa-chart-line', 'tone' => 'profit'],
                 ['label' => 'Expenses · '.$reportingPeriod->label(), 'key' => 'totalExpenses', 'icon' => 'fa-receipt', 'tone' => 'expenses'],
                 ['label' => 'Inventory Value', 'key' => 'inventoryValue', 'icon' => 'fa-warehouse', 'tone' => 'stock'],
+                ['label' => 'Outstanding Customer Balance', 'key' => 'pendingBalance', 'icon' => 'fa-file-invoice-dollar', 'tone' => 'receivable'],
+                ['label' => 'Active Customers', 'key' => 'activeCustomers', 'icon' => 'fa-users', 'tone' => 'customers', 'count' => true],
             ] as $kpi)
                 <article class="enterprise-kpi plan-dashboard-kpi">
                     <span class="enterprise-kpi-icon is-{{ $kpi['tone'] }}" aria-hidden="true"><i class="fas {{ $kpi['icon'] }}"></i></span>
                     <h4 class="enterprise-kpi-label">{{ $kpi['label'] }}</h4>
-                    <p class="enterprise-kpi-value">₦{{ \App\Support\CompactNumber::format($metrics[$kpi['key']] ?? 0, 2) }}</p>
+                    <p class="enterprise-kpi-value">
+                        @if($kpi['count'] ?? false)
+                            {{ number_format($metrics[$kpi['key']] ?? 0) }}
+                        @else
+                            ₦{{ \App\Support\CompactNumber::format($metrics[$kpi['key']] ?? 0, 2) }}
+                        @endif
+                    </p>
                 </article>
             @endforeach
         </section>
@@ -252,6 +262,13 @@
                 <h4>Invoice Status</h4>
                 <p class="enterprise-analytics-subtitle">{{ number_format($invoiceTotal) }} {{ \Illuminate\Support\Str::plural('invoice', $invoiceTotal) }} · {{ $reportingPeriod->label() }}</p>
                 @if($invoiceTotal)
+                    @include('SuperAdmin.partials._dashboard_chart', [
+                        'heading' => 'Invoice status',
+                        'type' => 'doughnut',
+                        'labels' => array_column($invoiceStatuses, 'label'),
+                        'values' => array_column($invoiceStatuses, 'count'),
+                        'emptyMessage' => 'No invoices in this reporting period.',
+                    ])
                     <dl class="enterprise-invoice-breakdown">
                         @foreach($invoiceStatuses as $status)
                             <div class="is-{{ $status['key'] }}">
@@ -263,6 +280,31 @@
                 @else
                     <p class="enterprise-empty mt-3">No invoices in this reporting period.</p>
                 @endif
+            </article>
+        </section>
+
+        <section class="plan-dashboard-chart-pair" aria-label="Profit and customer analytics">
+            <article class="enterprise-analytics-panel">
+                <h2 class="plan-dashboard-chart-title">Monthly Profit Trend</h2>
+                @include('SuperAdmin.partials._dashboard_chart', [
+                    'heading' => 'Monthly Profit Trend',
+                    'type' => 'line',
+                    'labels' => $monthlyProfit->pluck('month'),
+                    'values' => $monthlyProfit->pluck('total_profit'),
+                    'chartIsCurrency' => true,
+                    'emptyMessage' => 'No monthly profit to chart yet.',
+                ])
+            </article>
+            <article class="enterprise-analytics-panel">
+                <h2 class="plan-dashboard-chart-title">Top Customer Spend</h2>
+                @include('SuperAdmin.partials._dashboard_chart', [
+                    'heading' => 'Top Customer Spend',
+                    'type' => 'pie',
+                    'labels' => $customersWithSpend->pluck('customer_name'),
+                    'values' => $customersWithSpend->pluck('total_spend'),
+                    'chartIsCurrency' => true,
+                    'emptyMessage' => 'No customer spend in this reporting period.',
+                ])
             </article>
         </section>
     </div>

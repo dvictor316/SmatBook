@@ -312,12 +312,24 @@
                 <p class="small mb-0 mt-2">{{ number_format($metrics['activeStock'] ?? 0) }} units in inventory</p>
             </div>
         </div>
+        <div>
+            <div class="metric-card-basic plan-dashboard-kpi kpi-gold">
+                <div class="small fw-bold mb-1">LOW STOCK PRODUCTS</div>
+                <h3 class="fw-bold mb-0">{{ number_format($metrics['lowStockCount'] ?? 0) }}</h3>
+            </div>
+        </div>
+        <div>
+            <div class="metric-card-basic plan-dashboard-kpi kpi-alert">
+                <div class="small fw-bold mb-1">UNPAID INVOICES</div>
+                <h3 class="fw-bold mb-0">{{ number_format($metrics['unpaidInvoices'] ?? 0) }}</h3>
+            </div>
+        </div>
     </div>
 
     @include('SuperAdmin.partials._sales_reporting_period')
 
     <div class="plan-dashboard-chart-grid" aria-label="Business analytics">
-        <div class="plan-dashboard-chart-wide">
+        <div>
             <div class="card metric-card-basic plan-dashboard-panel h-100">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Monthly Revenue Trend</h5>
@@ -328,7 +340,17 @@
                 </div>
             </div>
         </div>
-        <div class="plan-dashboard-chart-column">
+        <article class="plan-dashboard-panel">
+            <h2 class="plan-dashboard-chart-title">Monthly Transactions</h2>
+            @include('SuperAdmin.partials._dashboard_chart', [
+                'heading' => 'Monthly Transactions',
+                'type' => 'bar',
+                'labels' => collect($salesCountByMonth ?? [])->pluck('month'),
+                'values' => collect($salesCountByMonth ?? [])->pluck('total_orders'),
+                'emptyMessage' => 'No transactions to chart yet.',
+            ])
+        </article>
+        <div>
             <div class="card metric-card-basic plan-dashboard-panel h-100">
                 <h5 class="fw-bold mb-3" style="color: var(--deep-sapphire);">Top Products by Quantity</h5>
                 <div class="plan-dashboard-chart">
@@ -343,12 +365,19 @@
                 </div>
             </div>
         </div>
-        <div class="plan-dashboard-chart-column">
+        <div>
             <div class="card metric-card-basic plan-dashboard-panel h-100">
                 <h5 class="fw-bold mb-1" style="color: var(--deep-sapphire);">Invoice Status</h5>
                 <p class="text-muted small mb-2">Paid, partial and unpaid invoices</p>
                 <div class="plan-dashboard-chart">
-                    <canvas id="basicInvoiceStatusChart" aria-label="Invoice status doughnut chart"></canvas>
+                    @if(($metrics['paidInvoices'] ?? 0) + ($metrics['partialInvoices'] ?? 0) + ($metrics['unpaidInvoices'] ?? 0) > 0)
+                        <canvas id="basicInvoiceStatusChart" role="img" aria-label="Invoice status doughnut chart"></canvas>
+                    @else
+                        <div class="plan-dashboard-chart-empty">
+                            <i class="fas fa-chart-pie" aria-hidden="true"></i>
+                            <p>No invoices in this period.</p>
+                        </div>
+                    @endif
                 </div>
                 <div class="small text-muted text-center mt-2">{{ number_format($metrics['totalInvoices'] ?? 0) }} invoices in this period</div>
             </div>
@@ -634,28 +663,23 @@
         const topCtx = document.getElementById('basicTopProductsChart');
         if (topCtx) {
             new Chart(topCtx.getContext('2d'), {
-                type: 'bar',
+                type: 'pie',
                 data: {
                     labels: topProducts.map(p => p.name),
                     datasets: [{
                         label: 'Qty Sold',
                         data: topProducts.map(p => Number(p.total_qty || 0)),
                         backgroundColor: [
-                            '#0f3a8a',
-                            '#061a44',
-                            '#1e50a8',
-                            '#d7a928',
-                            '#70a0d9',
-                            '#f1d38a'
+                            '#19558d', '#c78e26', '#c44653', '#5487bc', '#886a35', '#86475a'
                         ],
-                        borderRadius: 8
+                        borderWidth: 2,
+                        borderColor: '#fff'
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: { y: { beginAtZero: true } }
+                    plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } } }
                 }
             });
         }
@@ -672,7 +696,7 @@
                             Number(@json($metrics['partialInvoices'] ?? 0)),
                             Number(@json($metrics['unpaidInvoices'] ?? 0))
                         ],
-                        backgroundColor: ['#14946c', '#e9ad25', '#d84b58'],
+                        backgroundColor: ['#19558d', '#c78e26', '#c44653'],
                         borderColor: '#ffffff',
                         borderWidth: 4,
                         hoverOffset: 5
