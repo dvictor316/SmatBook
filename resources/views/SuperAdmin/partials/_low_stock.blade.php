@@ -44,11 +44,6 @@
 </style>
 
 <div class="stock-card-custom shadow-sm border-0">
-    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-        <h6 class="mb-0 fw-bold" style="color: var(--deep-sapphire);">Inventory Depletion Alerts</h6>
-        <span class="badge rounded-pill bg-danger" style="font-size: 0.6rem;">CRITICAL</span>
-    </div>
-
     <div class="stock-list">
         @forelse($lowStockProducts as $product)
             @php
@@ -72,12 +67,7 @@
                 </div>
             </div>
         @empty
-            <div class="text-center py-5">
-                <div class="mb-2">
-                    <i class="fas fa-check-circle text-success opacity-25 fa-3x"></i>
-                </div>
-                <p class="text-muted small fw-bold">All nodes are optimally stocked.</p>
-            </div>
+            <p class="text-muted small text-center mb-0 py-4">No low-stock products.</p>
         @endforelse
     </div>
 </div>

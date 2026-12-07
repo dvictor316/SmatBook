@@ -4,21 +4,29 @@ namespace App\Support;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use InvalidArgumentException;
 
 class SchemaColumnCache
 {
     public function hasTable(string $table): bool
     {
-        return $this->columns($table) !== null;
+        $request = app(Request::class);
+        $cacheKey = self::class.'.table.'.$table;
+
+        if (!$request->attributes->has($cacheKey)) {
+            $request->attributes->set($cacheKey, Schema::hasTable($table));
+        }
+
+        return $request->attributes->get($cacheKey);
     }
 
     public function columns(string $table): ?array
     {
         $request = app(Request::class);
-        $cacheKey = self::class.'.'.$table;
+        $cacheKey = self::class.'.columns.'.$table;
 
         if (! $request->attributes->has($cacheKey)) {
-            $columns = Schema::hasTable($table) ? Schema::getColumnListing($table) : null;
+            $columns = $this->hasTable($table) ? array_column($this->metadata($table), 'name') : null;
             $request->attributes->set($cacheKey, $columns);
         }
 
@@ -37,7 +45,7 @@ class SchemaColumnCache
         $request = app(Request::class);
         $cacheKey = self::class.'.type.'.$table.'.'.$column;
         if (!$request->attributes->has($cacheKey)) {
-            $request->attributes->set($cacheKey, Schema::getColumnType($table, $column));
+            $request->attributes->set($cacheKey, $this->resolveColumnType($table, $column));
         }
 
         return $request->attributes->get($cacheKey);
@@ -51,5 +59,32 @@ class SchemaColumnCache
         }
 
         return array_intersect_key($payload, array_fill_keys($columns, true));
+    }
+
+    private function metadata(string $table): array
+    {
+        $request = app(Request::class);
+        $cacheKey = self::class.'.metadata.'.$table;
+
+        if (!$request->attributes->has($cacheKey)) {
+            $request->attributes->set($cacheKey, Schema::getColumns($table));
+        }
+
+        return $request->attributes->get($cacheKey);
+    }
+
+    private function resolveColumnType(string $table, string $column): string
+    {
+        if (!Schema::getConnection()->usingNativeSchemaOperations()) {
+            return Schema::getColumnType($table, $column);
+        }
+
+        foreach ($this->metadata($table) as $metadata) {
+            if (strtolower($metadata['name']) === $column) {
+                return $metadata['type_name'];
+            }
+        }
+
+        throw new InvalidArgumentException("There is no column with name '$column' on table '$table'.");
     }
 }

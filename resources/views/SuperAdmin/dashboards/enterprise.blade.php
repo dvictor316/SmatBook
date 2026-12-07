@@ -6,6 +6,8 @@
 
 <link rel="stylesheet" href="{{ asset('assets/css/enterprise-business-overview.css') }}?v={{ filemtime(public_path('assets/css/enterprise-business-overview.css')) }}">
 
+<link rel="stylesheet" href="{{ asset('assets/css/plan-dashboards.css') }}?v={{ filemtime(public_path('assets/css/plan-dashboards.css')) }}">
+
 <style> 
     :root { 
         --deep-sapphire: #061a44; 
@@ -44,86 +46,6 @@
 
     @media (max-width: 991.98px) {
         .pos-content-area { margin-left: 0 !important; width: 100% !important; max-width: 100% !important; padding: 20px; }
-    }
-
-    /* Enterprise Header Styling */
-    .enterprise-header {
-        position: relative; z-index: 1;
-        border-left: 6px solid var(--smat-gold);
-        padding-left: 20px; margin-bottom: 40px;
-        display: flex; justify-content: space-between; align-items: center;
-        gap: 18px;
-        overflow: hidden;
-    }
-
-    .enterprise-header-title {
-        flex: 0 1 310px;
-        min-width: 240px;
-    }
-
-    .enterprise-header-title h3 {
-        font-size: clamp(1.6rem, 2vw, 2.35rem);
-        line-height: 1.08;
-    }
-
-    .enterprise-dashboard-actions {
-        flex: 1 1 auto;
-        min-width: 0;
-        justify-content: flex-end;
-        gap: 0.75rem !important;
-    }
-
-    .enterprise-dashboard-actions .branch-chip,
-    .enterprise-dashboard-actions .btn {
-        min-height: 54px;
-        max-width: 170px;
-        padding: 0.58rem 0.85rem !important;
-        border-radius: 999px !important;
-        font-size: 0.78rem;
-        line-height: 1.18;
-        white-space: normal;
-        text-align: center;
-        flex: 0 1 auto;
-    }
-
-    .enterprise-dashboard-actions .branch-chip {
-        max-width: 190px;
-        justify-content: center;
-    }
-
-    .enterprise-dashboard-actions .btn i,
-    .enterprise-dashboard-actions .branch-chip i {
-        margin-right: 0.35rem !important;
-    }
-
-    .enterprise-dashboard-logo {
-        height: 58px;
-        max-width: 120px;
-        object-fit: contain;
-        flex: 0 0 auto;
-    }
-
-    @media (max-width: 1500px) {
-        .enterprise-header {
-            padding-left: 16px;
-        }
-
-        .enterprise-dashboard-actions .branch-chip,
-        .enterprise-dashboard-actions .btn {
-            max-width: 148px;
-            min-height: 48px;
-            padding: 0.48rem 0.72rem !important;
-            font-size: 0.72rem;
-        }
-
-        .enterprise-dashboard-actions .branch-chip {
-            max-width: 170px;
-        }
-
-        .enterprise-dashboard-logo {
-            height: 50px;
-            max-width: 100px;
-        }
     }
 
     /* Premium Card Design */
@@ -189,178 +111,6 @@
         color: #64748b !important;
     }
 
-    @media (max-width: 991.98px) {
-        .enterprise-header {
-            flex-direction: column;
-            align-items: stretch;
-            padding-left: 12px;
-            margin-bottom: 24px;
-            overflow: visible;
-        }
-
-        .enterprise-header-title {
-            order: 2;
-            min-width: 0;
-        }
-
-        .enterprise-dashboard-actions {
-            order: 1;
-            display: grid !important;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            width: 100%;
-            gap: 8px !important;
-            margin-top: 10px;
-        }
-
-        .enterprise-dashboard-actions .btn,
-        .enterprise-dashboard-actions .branch-chip {
-            width: 100%;
-            max-width: none;
-            min-height: 46px;
-            margin: 0;
-            padding: 0.45rem 0.6rem !important;
-            justify-content: center;
-            text-align: center;
-            font-size: 0.7rem;
-        }
-
-        .enterprise-dashboard-logo { display: none; }
-    }
-
-    .branch-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        padding: 0.55rem 0.95rem;
-        border-radius: 999px;
-        background: rgba(15, 58, 138, 0.08);
-        color: #0f3a8a;
-        font-size: 0.78rem;
-        font-weight: 800;
-        letter-spacing: 0.02em;
-    }
-
-    body.spb-dashboard .spb-dashboard-heading.enterprise-header:not(.hotel-hero):not(.farm-hero):not(.starter-hero) {
-        flex-wrap: nowrap;
-        align-items: center;
-        gap: 12px;
-        min-height: 0;
-        margin-bottom: 16px !important;
-        padding: 10px 16px !important;
-        overflow: visible;
-    }
-
-    body.spb-dashboard .enterprise-header-title {
-        flex: 0 0 390px;
-        min-width: 0;
-    }
-
-    body.spb-dashboard .enterprise-header-title > .d-flex {
-        flex-wrap: nowrap !important;
-        align-items: center;
-        gap: 8px !important;
-        margin-bottom: 4px !important;
-    }
-
-    body.spb-dashboard .enterprise-header-title h3 {
-        flex: 0 0 auto;
-        font-size: clamp(1.35rem, 1.55vw, 1.65rem) !important;
-        line-height: 1.1;
-        white-space: nowrap;
-    }
-
-    body.spb-dashboard .enterprise-header-title .master-badge {
-        flex: 0 0 auto;
-        padding: 5px 9px;
-        font-size: 0.56rem;
-        letter-spacing: 0.06em;
-        white-space: nowrap;
-    }
-
-    body.spb-dashboard .enterprise-header-title p {
-        max-width: 42ch;
-        font-size: 0.82rem;
-        line-height: 1.3 !important;
-    }
-
-    body.spb-dashboard .enterprise-header .enterprise-dashboard-actions {
-        flex: 1 1 0%;
-        flex-wrap: nowrap !important;
-        gap: 8px !important;
-        min-width: 0;
-        margin-top: 0;
-    }
-
-    body.spb-dashboard .enterprise-dashboard-actions .branch-chip,
-    body.spb-dashboard .enterprise-dashboard-actions .btn {
-        flex: 1 1 120px;
-        min-width: 0;
-        min-height: 40px;
-        max-width: none;
-        padding: 7px 10px !important;
-        font-size: 0.66rem;
-        line-height: 1.15;
-    }
-
-    body.spb-dashboard .enterprise-dashboard-actions .branch-chip {
-        flex: 0 1 155px;
-    }
-
-    body.spb-dashboard .enterprise-dashboard-actions .enterprise-dashboard-logo {
-        flex: 0 0 72px;
-        width: 72px;
-        height: 38px;
-        max-width: 72px;
-    }
-
-    @media (max-width: 1199.98px) {
-        body.spb-dashboard .spb-dashboard-heading.enterprise-header:not(.hotel-hero):not(.farm-hero):not(.starter-hero) {
-            flex-direction: column;
-            align-items: stretch;
-            gap: 10px;
-            padding: 12px 14px !important;
-        }
-
-        body.spb-dashboard .enterprise-header-title {
-            order: 0;
-            flex: 0 1 auto;
-            min-width: 0;
-        }
-
-        body.spb-dashboard .enterprise-dashboard-actions {
-            order: 1;
-            display: grid !important;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            width: 100%;
-            margin-top: 0;
-        }
-
-        body.spb-dashboard .enterprise-dashboard-actions .branch-chip,
-        body.spb-dashboard .enterprise-dashboard-actions .btn {
-            width: 100%;
-            min-height: 38px;
-            margin: 0;
-        }
-
-        body.spb-dashboard .enterprise-dashboard-actions .enterprise-dashboard-logo {
-            display: none;
-        }
-    }
-
-    @media (max-width: 575.98px) {
-        body.spb-dashboard .enterprise-header-title > .d-flex {
-            flex-wrap: wrap !important;
-        }
-
-        body.spb-dashboard .enterprise-header-title h3 {
-            white-space: normal;
-        }
-
-        body.spb-dashboard .enterprise-dashboard-actions .branch-chip {
-            grid-column: 1 / -1;
-        }
-    }
-
     /* Override btn-white hover to use theme blue instead of purple */
     .pos-content-area .btn-white {
         color: #061a44;
@@ -391,7 +141,7 @@
     }
 </style>
 
-<div class="pos-content-area"> 
+<div class="pos-content-area plan-dashboard">
     @include('SuperAdmin.partials._subscription_status_banner')
 
     @php
@@ -419,48 +169,36 @@
         $allBranchesUrl = $dashboardBaseUrl . '?all_branches=1&branch_scope=all';
     @endphp
 
-    <div class="enterprise-header spb-dashboard-heading">
-        <div class="enterprise-header-title"> 
-            <div class="d-flex align-items-center gap-2 mb-1"> 
-                <h3 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Enterprise overview</h3>
-                <span class="master-badge"><i class="fas fa-crown me-1 text-warning"></i> Master Access</span> 
-            </div> 
-            <p class="text-muted small mb-0">A clear view of sales, inventory and finance across your business.</p>
-        </div> 
-        <div class="d-flex align-items-center gap-3 enterprise-dashboard-actions"> 
+    <div class="spb-dashboard-heading plan-dashboard-header enterprise-header">
+        <div class="plan-dashboard-title">
+            <span class="plan-dashboard-tier">Enterprise</span>
+            <h1>Business performance</h1>
+        </div>
+        <div class="plan-dashboard-actions">
             <span class="branch-chip">
-                <i class="fas fa-code-branch"></i>
-                Active Branch: {{ $branchLabel }}
+                <i class="fas fa-code-branch" aria-hidden="true"></i>
+                <span>Active Branch: {{ $branchLabel }}</span>
             </span>
             @if($branchScope === 'all')
-                <a href="{{ $dashboardBaseUrl }}" class="btn btn-white shadow-sm border-0 px-4 py-2 btn-print-action" style="border-radius: 12px; font-weight: 800; color: var(--deep-sapphire);">
-                    <i class="fas fa-filter me-2 text-primary"></i> CURRENT BRANCH
+                <a href="{{ $dashboardBaseUrl }}" class="btn btn-white shadow-sm border-0 btn-print-action">
+                    <i class="fas fa-filter me-2 text-primary"></i> Current Branch
                 </a>
             @else
-                <a href="{{ $allBranchesUrl }}" class="btn btn-white shadow-sm border-0 px-4 py-2 btn-print-action" style="border-radius: 12px; font-weight: 800; color: var(--deep-sapphire);">
-                    <i class="fas fa-layer-group me-2 text-primary"></i> ALL BRANCHES
+                <a href="{{ $allBranchesUrl }}" class="btn btn-white shadow-sm border-0 btn-print-action">
+                    <i class="fas fa-layer-group me-2 text-primary"></i> All Branches
                 </a>
             @endif
-            <a href="{{ route('branches.index') }}" class="btn btn-white shadow-sm border-0 px-4 py-2 btn-print-action" style="border-radius: 12px; font-weight: 800; color: var(--deep-sapphire);"> 
-                <i class="fas fa-code-branch me-2 text-primary"></i> MANAGE BRANCHES
+            <a href="{{ route('branches.index') }}" class="btn btn-white shadow-sm border-0 btn-print-action">
+                <i class="fas fa-code-branch me-2 text-primary"></i> Manage Branches
             </a> 
-            <button onclick="printReport()" class="btn btn-white shadow-sm border-0 px-4 py-2 btn-print-action" style="border-radius: 12px; font-weight: 800; color: var(--deep-sapphire);"> 
-                <i class="fas fa-file-pdf me-2 text-danger"></i> GENERATE MASTER REPORT 
+            <button onclick="printReport()" class="btn btn-white shadow-sm border-0 btn-print-action">
+                <i class="fas fa-file-pdf me-2 text-danger"></i> Generate Master Report
             </button> 
-            <img src="{{ asset('assets/img/logos.png') }}" class="enterprise-dashboard-logo" alt="Smat Logo"> 
         </div> 
     </div>
-    <details class="enterprise-period-panel" @if($reportingPeriod->key === 'custom') open @endif>
-        <summary>
-            <strong>Reporting period</strong>
-            <span class="text-muted">{{ $reportingPeriod->label() }} · {{ $reportingPeriod->dates() }}</span>
-        </summary>
-        @include('SuperAdmin.partials._sales_reporting_period')
-    </details>
-
     <div class="enterprise-overview">
-        <section class="enterprise-kpis" aria-label="Financial summary">
-            <article class="enterprise-revenue-card">
+        <section class="enterprise-kpis plan-dashboard-kpis" aria-label="Financial summary">
+            <article class="enterprise-revenue-card plan-dashboard-kpi">
                 <div class="enterprise-revenue-copy">
                     <h4 class="enterprise-kpi-label">Sales Revenue · {{ $reportingPeriod->label() }}</h4>
                     <p class="enterprise-kpi-value">₦{{ \App\Support\CompactNumber::format($metrics['totalSales'] ?? 0, 2) }}</p>
@@ -476,13 +214,21 @@
                 ['label' => 'Expenses · '.$reportingPeriod->label(), 'key' => 'totalExpenses', 'icon' => 'fa-receipt', 'tone' => 'expenses'],
                 ['label' => 'Inventory Value', 'key' => 'inventoryValue', 'icon' => 'fa-warehouse', 'tone' => 'stock'],
             ] as $kpi)
-                <article class="enterprise-kpi">
+                <article class="enterprise-kpi plan-dashboard-kpi">
                     <span class="enterprise-kpi-icon is-{{ $kpi['tone'] }}" aria-hidden="true"><i class="fas {{ $kpi['icon'] }}"></i></span>
                     <h4 class="enterprise-kpi-label">{{ $kpi['label'] }}</h4>
                     <p class="enterprise-kpi-value">₦{{ \App\Support\CompactNumber::format($metrics[$kpi['key']] ?? 0, 2) }}</p>
                 </article>
             @endforeach
         </section>
+
+        <details class="enterprise-period-panel" @if($reportingPeriod->key === 'custom') open @endif>
+            <summary>
+                <strong>Reporting period</strong>
+                <span class="text-muted">{{ $reportingPeriod->label() }} · {{ $reportingPeriod->dates() }}</span>
+            </summary>
+            @include('SuperAdmin.partials._sales_reporting_period')
+        </details>
 
         <section class="enterprise-analytics" aria-label="Sales and invoice analytics">
             <article class="enterprise-analytics-panel">
@@ -522,26 +268,22 @@
     </div>
 
     <div class="row g-4 mb-4">
-        <div class="col-xl-4">
-            <div class="card enterprise-card p-4">
+        <div class="col-lg-6">
+            <div class="card enterprise-card h-100">
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">
                         <i class="fas fa-file-invoice-dollar me-2 opacity-50 text-info"></i> Latest Invoices
                     </h5>
-                    <span class="text-muted small">Updated on refresh</span>
                 </div>
-                <div class="table-responsive">
-                    @include('SuperAdmin.partials._latest_invoices')
-                </div>
+                @include('SuperAdmin.partials._latest_invoices')
             </div>
         </div>
-        <div class="col-xl-6">
-            <div class="card enterprise-card p-4">
+        <div class="col-lg-6">
+            <div class="card enterprise-card h-100">
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">
                         <i class="fas fa-exclamation-triangle me-2 opacity-50 text-danger"></i> Low Stock Alerts
                     </h5>
-                    <button class="btn btn-sm btn-outline-danger rounded-pill px-3">Restock All</button>
                 </div>
                 @include('SuperAdmin.partials._low_stock')
             </div>
@@ -557,8 +299,15 @@
                     </h5>
                     <span class="text-muted small">{{ date('Y') }}</span>
                 </div>
-                <div style="height: 300px;">
-                    <canvas id="enterpriseTopProductsChart"></canvas>
+                <div class="plan-dashboard-chart">
+                    @if(collect($topProducts ?? [])->isNotEmpty())
+                        <canvas id="enterpriseTopProductsChart" role="img" aria-label="Quantity sold by product"></canvas>
+                    @else
+                        <div class="plan-dashboard-chart-empty">
+                            <i class="fas fa-chart-bar" aria-hidden="true"></i>
+                            <p>No product sales in this period.</p>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -748,22 +497,23 @@
                 });
 
                 charts.push(new Chart(trendCanvas, {
-                    type: 'line',
+                    type: 'bar',
                     data: {
                         labels: trend.map(month => month.label),
                         datasets: [
                             {
                                 label: 'Sales',
                                 data: trend.map(month => month.sales),
-                                borderColor: '#15488a',
-                                backgroundColor: 'rgba(21, 72, 138, .08)',
-                                fill: true,
+                                backgroundColor: '#19558d',
+                                borderRadius: 4,
+                                maxBarThickness: 32,
                             },
                             {
                                 label: 'Expenses',
                                 data: trend.map(month => month.expenses),
-                                borderColor: '#a87918',
-                                backgroundColor: '#a87918',
+                                backgroundColor: '#cf9c39',
+                                borderRadius: 4,
+                                maxBarThickness: 32,
                             },
                         ],
                     },
@@ -771,10 +521,6 @@
                         responsive: true,
                         maintainAspectRatio: false,
                         interaction: { mode: 'index', intersect: false },
-                        elements: {
-                            line: { tension: .3, borderWidth: 2.5 },
-                            point: { radius: 2, hoverRadius: 5, borderWidth: 2 },
-                        },
                         plugins: {
                             legend: { align: 'end', labels: { usePointStyle: true, boxWidth: 8, color: '#536782' } },
                             tooltip: {

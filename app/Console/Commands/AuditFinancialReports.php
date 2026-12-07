@@ -2,11 +2,15 @@
 
 namespace App\Console\Commands;
 
+use App\Http\Controllers\BalanceSheetController;
+use App\Http\Controllers\TrialBalanceController;
 use App\Models\Account;
 use App\Models\Transaction;
+use App\Support\ActiveBranchResolver;
 use App\Support\ScopesFinancialStatements;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -18,7 +22,9 @@ class AuditFinancialReports extends Command
     protected $signature = 'ledger:audit-reports
         {--all-companies : Check all businesses}
         {--company= : Check one business ID and include journal references}
-        {--as-of= : Statement cutoff in YYYY-MM-DD format}';
+        {--as-of= : Statement cutoff in YYYY-MM-DD format}
+        {--statements : Show the actual Balance Sheet and Trial Balance totals for one business}
+        {--branch= : Branch ID for the statement totals, defaulting to all branches}';
 
     protected $description = 'Check posted balances and their source journals without changing financial records';
 
@@ -27,9 +33,16 @@ class AuditFinancialReports extends Command
         $companyId = $this->option('company');
         $all = $this->option('all-companies');
         $date = $this->option('as-of') ?? now()->toDateString();
+        $statements = $this->option('statements');
+        $branchId = trim((string) $this->option('branch'));
         if (($all ? $companyId !== null : !ctype_digit((string) $companyId) || !(int) $companyId)
             || Validator::make(['date' => $date], ['date' => 'required|date_format:Y-m-d'])->fails()) {
             $this->error('Supply --all-companies or --company=ID and an optional --as-of=YYYY-MM-DD.');
+
+            return self::FAILURE;
+        }
+        if (($statements && $all) || ($branchId !== '' && !$statements)) {
+            $this->error('Use --statements with one --company. Use --branch to limit the statement totals.');
 
             return self::FAILURE;
         }
@@ -103,6 +116,57 @@ class AuditFinancialReports extends Command
                 $this->warn("{$unassigned} posted row(s) have no matching business ID and are outside the business totals above.");
             }
         }
+
+        if ($statements) {
+            return $this->showStatements((int) $companyId, $date, $branchId);
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function showStatements(int $companyId, string $date, string $branchId): int
+    {
+        $branch = $branchId !== ''
+            ? app(ActiveBranchResolver::class)->resolveCompanyBranch($companyId, $branchId)
+            : null;
+        if ($branchId !== '' && (!$branch || (string) $branch['id'] !== $branchId)) {
+            $this->error('That branch ID was not found for this business.');
+
+            return self::FAILURE;
+        }
+
+        $session = session();
+        $previousSession = $session->all();
+        try {
+            $session->put([
+                'current_tenant_id' => $companyId,
+                'active_branch_scope' => $branch ? 'branch' : 'all',
+                'active_branch_id' => $branch['id'] ?? null,
+                'active_branch_name' => $branch['name'] ?? null,
+            ]);
+            // Calling the controllers without a report route skips creation of review proposals.
+            $balanceSheet = app(BalanceSheetController::class)->index(Request::create('/balance-sheet', 'GET', ['date' => $date]))->getData();
+            $trialBalance = app(TrialBalanceController::class)->index(Request::create('/trial-balance', 'GET', ['end_date' => $date]))->getData();
+        } finally {
+            $session->flush();
+            $session->replace($previousSession);
+        }
+
+        $this->info('Statement totals for '.($branch['name'] ?? 'all branches'));
+        $amount = fn ($value) => number_format((float) $value, 2);
+        $inventoryValue = $balanceSheet['inventoryStockValue'];
+        $this->table(['Report', 'Measure', 'Amount'], [
+            ['Balance Sheet', 'Assets', $amount($balanceSheet['totalAssets'])],
+            ['Balance Sheet', 'Liabilities', $amount($balanceSheet['totalLiabilities'])],
+            ['Balance Sheet', 'Equity', $amount($balanceSheet['totalEquity'])],
+            ['Balance Sheet', 'Assets less liabilities and equity', $amount($balanceSheet['statementDifference'])],
+            ['Trial Balance', 'Debits', $amount($trialBalance['totalDebits'])],
+            ['Trial Balance', 'Credits', $amount($trialBalance['totalCredits'])],
+            ['Trial Balance', 'Debits less credits', $amount($trialBalance['statementDifference'])],
+            ['Inventory', 'Posted inventory', $amount($balanceSheet['inventoryLedgerBalance'])],
+            ['Inventory', 'Current stock at recorded cost', $inventoryValue === null ? 'Unavailable for this date' : $amount($inventoryValue)],
+            ['Inventory', 'Posted inventory less current stock value', $inventoryValue === null ? 'Unavailable for this date' : $amount($balanceSheet['inventoryLedgerBalance'] - $inventoryValue)],
+        ]);
 
         return self::SUCCESS;
     }

@@ -1,29 +1,4 @@
-<div class="card border-0 shadow-sm mt-4 monthly-sales-card">
-    <div class="card-header border-0 py-3 monthly-sales-card__header">
-        <h6 class="fw-bold mb-0" style="color:#1e293b;">Monthly Sales Analytics</h6>
-    </div>
-    <div class="card-body monthly-sales-card__body">
-        <canvas id="monthlySalesChart" style="min-height: 300px;"></canvas>
-    </div>
-</div>
-
-<style>
-    .monthly-sales-card {
-        overflow: hidden;
-        border-radius: 24px;
-        background: #ffffff;
-        box-shadow: 0 4px 24px rgba(15, 23, 42, 0.08);
-    }
-
-    .monthly-sales-card__header {
-        background: transparent;
-        border-bottom: 1px solid #e2e8f0;
-    }
-
-    .monthly-sales-card__body {
-        background: #ffffff;
-    }
-</style>
+<canvas id="monthlySalesChart" role="img" aria-label="Monthly sales revenue"></canvas>
 
 <script src="{{ asset('assets/plugins/chartjs/chart.min.js') }}"></script>
 <script>

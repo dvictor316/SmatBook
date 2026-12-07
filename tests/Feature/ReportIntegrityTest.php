@@ -536,6 +536,8 @@ class ReportIntegrityTest extends TestCase
         $trialBalanceResponse = $this->get(route('trial-balance'));
         $trialBalanceResponse->assertOk()
             ->assertViewHas('totalDebits', 400000.0)->assertViewHas('totalCredits', 400000.0)
+            ->assertSee('Debits and credits agree.')
+            ->assertDontSee('Assets equal liabilities plus equity.')
             ->assertSee('mathematically balanced, but reconciliation needs review')
             ->assertSee('class="alert alert-info no-print mb-3" data-testid="financial-review-panel"', false)
             ->assertSee('AST-99750')->assertSee('Opening balances awaiting review')
@@ -832,7 +834,8 @@ class ReportIntegrityTest extends TestCase
         $this->get(route('balance-sheet'))
             ->assertOk()
             ->assertViewHas('isBalanced', true)
-            ->assertSee('Balance Sheet totals are balanced')
+            ->assertSee('Report is in Balance')
+            ->assertDontSee('data-testid="financial-review-panel">', false)
             ->assertDontSee('Bank overdrafts are shown as liabilities')
             ->assertDontSee('Bank overdraft requires review')
             ->assertDontSee('Administrator action required');
@@ -997,6 +1000,70 @@ class ReportIntegrityTest extends TestCase
         $updatedDashboard->assertOk();
         $this->assertSame(600.0, (float) $updatedDashboard->viewData('metrics')['inventoryValue']);
         $this->assertSame(8.0, (float) $updatedDashboard->viewData('metrics')['activeStock']);
+    }
+
+    public function test_received_inventory_reconciles_across_reports_with_legacy_branch_stock(): void
+    {
+        [$user, $company] = $this->businessUser();
+        \App\Models\Setting::updateOrCreate(
+            ['key' => 'branches_json_company_'.$company->id],
+            ['value' => json_encode([['id' => 'hq', 'name' => 'Headquarters']])],
+        );
+
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id, 'user_id' => $user->id, 'name' => 'Received stock',
+            'sku' => 'RECEIVED-BRANCH', 'price' => 35000, 'purchase_price' => 30000, 'stock' => 4,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('product_branch_stocks')->insert([
+            ['product_id' => $productId, 'company_id' => $company->id, 'branch_id' => null, 'branch_name' => 'Headquarters', 'quantity' => 3],
+            ['product_id' => $productId, 'company_id' => $company->id, 'branch_id' => 'other', 'branch_name' => 'Other Branch', 'quantity' => 1],
+        ]);
+        DB::table('products')->insert([
+            'company_id' => $company->id, 'user_id' => $user->id, 'name' => 'Old stock at another branch',
+            'sku' => 'OTHER-BRANCH', 'price' => 1000, 'purchase_price' => 500, 'stock' => 2,
+            'branch_name' => 'Other Branch', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $inventory = $this->account($company, 'Inventory', 'Asset', 'Inventory');
+        $payable = $this->account($company, 'Accounts Payable', 'Liability', 'Current Liabilities');
+        foreach ([[$inventory, 90000, 0], [$payable, 0, 90000]] as [$account, $debit, $credit]) {
+            DB::table('transactions')->insert([
+                'account_id' => $account->id, 'company_id' => $company->id, 'branch_id' => 'hq', 'branch_name' => 'Headquarters',
+                'transaction_date' => today()->toDateString(), 'reference' => 'GRN-00027',
+                'transaction_type' => Transaction::TYPE_PURCHASE, 'debit' => $debit, 'credit' => $credit,
+            ]);
+        }
+
+        $this->artisan('ledger:audit-reports', ['--company' => $company->id, '--statements' => true, '--branch' => 'hq'])
+            ->expectsOutput('Statement totals for Headquarters')
+            ->expectsTable(['Report', 'Measure', 'Amount'], [
+                ['Balance Sheet', 'Assets', '90,000.00'],
+                ['Balance Sheet', 'Liabilities', '90,000.00'],
+                ['Balance Sheet', 'Equity', '0.00'],
+                ['Balance Sheet', 'Assets less liabilities and equity', '0.00'],
+                ['Trial Balance', 'Debits', '90,000.00'],
+                ['Trial Balance', 'Credits', '90,000.00'],
+                ['Trial Balance', 'Debits less credits', '0.00'],
+                ['Inventory', 'Posted inventory', '90,000.00'],
+                ['Inventory', 'Current stock at recorded cost', '90,000.00'],
+                ['Inventory', 'Posted inventory less current stock value', '0.00'],
+            ])
+            ->assertSuccessful();
+        $this->assertNull(session('current_tenant_id'));
+
+        $this->withoutReportAccessMiddleware()->actingAs($user)->withSession($this->branchSession($company));
+        $this->get(route('reports.stock-valuation'))->assertOk()->assertViewHas('totalValue', 90000.0);
+        $this->get(route('balance-sheet'))->assertOk()
+            ->assertViewHas('totalAssets', 90000.0)->assertViewHas('totalLiabilities', 90000.0)
+            ->assertViewHas('inventoryStockValue', 90000.0)
+            ->assertSee('Report is in Balance')->assertDontSee('data-testid="financial-review-panel">', false);
+        $this->get(route('trial-balance'))->assertOk()
+            ->assertViewHas('totalDebits', 90000.0)->assertViewHas('totalCredits', 90000.0)
+            ->assertSee('Report is in Balance')->assertDontSee('data-testid="financial-review-panel">', false);
+
+        $this->get(route('balance-sheet', ['branch_scope' => 'all']))->assertOk()
+            ->assertViewHas('inventoryStockValue', 121000.0)
+            ->assertSee('Inventory subledger variance');
     }
 
     public function test_expected_stock_profit_uses_branch_stock_and_excludes_missing_prices(): void

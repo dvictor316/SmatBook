@@ -4,13 +4,13 @@
 
 @section('content')
 
+<link rel="stylesheet" href="{{ asset('assets/css/plan-dashboards.css') }}?v={{ filemtime(public_path('assets/css/plan-dashboards.css')) }}">
+
 <style>
     :root {
         --deep-sapphire: #061a44;
         --crystal-blue: #f7faff;
         --bubble-accent: rgba(6, 26, 68, 0.04);
-        --pro-purple: #0f3a8a;
-        --pro-gradient: linear-gradient(135deg, #0f3a8a 0%, #061a44 100%);
     }
 
     .pos-content-area {
@@ -47,12 +47,6 @@
         border-radius: 50%; top: -150px; right: -50px;
     }
 
-    .pro-header {
-        border-left: 6px solid var(--pro-purple);
-        padding-left: 20px; 
-        margin-bottom: 35px;
-    }
-
     .glass-card-pro {
         border: none; 
         border-radius: 25px;
@@ -69,69 +63,14 @@
         transform: translateY(-5px); 
     }
 
-    .glass-card-pro.metric-indigo {
-        background: linear-gradient(135deg, #0f3a8a 0%, #061a44 100%);
-        color: #fff;
-    }
-    .glass-card-pro.metric-emerald {
-        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-        color: #fff;
-    }
-    .glass-card-pro.metric-rose {
-        background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
-        color: #fff;
-    }
-    .glass-card-pro.metric-cyan {
-        background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
-        color: #fff;
-    }
-    .glass-card-pro.metric-indigo .text-muted,
-    .glass-card-pro.metric-emerald .text-muted,
-    .glass-card-pro.metric-rose .text-muted,
-    .glass-card-pro.metric-cyan .text-muted {
-        color: rgba(255,255,255,0.72) !important;
-    }
-    .glass-card-pro.metric-indigo,
-    .glass-card-pro.metric-indigo h3,
-    .glass-card-pro.metric-indigo div,
-    .glass-card-pro.metric-indigo span,
-    .glass-card-pro.metric-indigo i,
-    .glass-card-pro.metric-emerald,
-    .glass-card-pro.metric-emerald h3,
-    .glass-card-pro.metric-emerald div,
-    .glass-card-pro.metric-emerald span,
-    .glass-card-pro.metric-emerald i,
-    .glass-card-pro.metric-rose,
-    .glass-card-pro.metric-rose h3,
-    .glass-card-pro.metric-rose div,
-    .glass-card-pro.metric-rose span,
-    .glass-card-pro.metric-rose i,
-    .glass-card-pro.metric-cyan,
-    .glass-card-pro.metric-cyan h3,
-    .glass-card-pro.metric-cyan div,
-    .glass-card-pro.metric-cyan span,
-    .glass-card-pro.metric-cyan i {
-        color: #fff !important;
-    }
-
     .teaser-lock {
         background: linear-gradient(rgba(255,255,255,0.92), rgba(255,255,255,0.92)), 
-                    url('https://www.transparenttextures.com/patterns/world-map.png');
+                    linear-gradient(135deg, #e7f1fb, #f7efd9);
         border: 2px dashed #cbd5e1; 
         border-radius: 25px;
         min-height: 350px;
     }
 
-    .badge-pro {
-        background: var(--pro-gradient); 
-        color: white;
-        font-size: 0.75rem; 
-        font-weight: 800;
-        padding: 6px 16px; 
-        border-radius: 50px;
-        text-transform: uppercase;
-        box-shadow: 0 4px 10px rgba(15, 58, 138, 0.3);
-    }
 
     .stat-icon-circle {
         width: 50px;
@@ -180,33 +119,6 @@
         .pro-metric-ribbon > div:nth-child(n+3) { border-top: 1px solid #e7edf5; }
     }
     .glass-card-pro h3 { font-size: 0.96rem; line-height: 1.1; letter-spacing: -0.02em; }
-    .pro-dashboard-actions {
-        align-items: center;
-        flex-wrap: nowrap;
-    }
-    .pro-metric-row .glass-card-pro {
-        border-radius: 18px;
-        padding: 16px !important;
-        min-height: 150px;
-    }
-    .pro-metric-row .stat-icon-circle {
-        width: 38px;
-        height: 38px;
-        border-radius: 12px;
-        margin-bottom: 10px;
-    }
-    .pro-metric-row .stat-icon-circle i {
-        font-size: 0.95rem;
-    }
-    .pro-metric-row .small {
-        font-size: 0.72rem;
-        line-height: 1.25;
-    }
-    .pro-metric-row h3 {
-        font-size: 0.9rem;
-        line-height: 1.15;
-        margin-top: 4px;
-    }
     .panel-card {
         border: 1px solid #e5edf8;
         border-radius: 18px;
@@ -266,13 +178,6 @@
         width: 100% !important;
         height: 54px !important;
     }
-    .pro-chart-frame {
-        height: 350px;
-    }
-    .pro-finance-chart-frame {
-        height: 320px;
-    }
-
     .glass-card-pro:not(.metric-indigo):not(.metric-emerald):not(.metric-rose):not(.metric-cyan),
     .panel-card,
     .mini-metric,
@@ -307,42 +212,8 @@
             padding: 16px;
         }
 
-        .pos-content-area > .d-flex.justify-content-between {
-            align-items: flex-start !important;
-            flex-direction: column;
-            gap: 14px;
-        }
-
-        .pro-page-title {
-            font-size: 1.15rem;
-            line-height: 1.2;
-        }
-
-        .badge-pro {
-            font-size: 0.65rem;
-            padding: 5px 12px;
-        }
-
         .spark-row {
             grid-template-columns: 1fr;
-        }
-
-        .pro-dashboard-actions {
-            width: 100%;
-            justify-content: flex-start;
-            flex-wrap: wrap;
-        }
-
-        .pro-dashboard-actions .btn,
-        .pro-dashboard-actions .branch-chip {
-            width: 100%;
-            justify-content: center;
-            text-align: center;
-        }
-
-        .pro-dashboard-actions img {
-            height: 54px !important;
-            margin: 0 auto;
         }
 
         .glass-card-pro,
@@ -352,62 +223,10 @@
             padding: 16px !important;
         }
 
-        .pro-metric-row .glass-card-pro {
-            min-height: 138px;
-        }
-
-        .pro-chart-frame,
-        .pro-finance-chart-frame {
-            height: 260px;
-        }
-
         .teaser-lock {
             min-height: auto;
             padding: 24px 16px !important;
         }
-    }
-
-    @media (min-width: 768px) and (max-width: 991.98px) {
-        .pos-content-area > .d-flex.justify-content-between {
-            align-items: flex-start !important;
-            flex-direction: column;
-            gap: 16px;
-        }
-
-        .pro-dashboard-actions {
-            justify-content: flex-start;
-            width: 100%;
-        }
-
-        .pro-chart-frame {
-            height: 320px;
-        }
-
-        .pro-finance-chart-frame {
-            height: 300px;
-        }
-    }
-
-    @media (min-width: 992px) and (max-width: 1199.98px) {
-        .pro-dashboard-actions .btn,
-        .pro-dashboard-actions .branch-chip {
-            font-size: 0.72rem;
-            padding-left: 0.7rem !important;
-            padding-right: 0.7rem !important;
-        }
-    }
-
-    .branch-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        padding: 0.55rem 0.95rem;
-        border-radius: 999px;
-        background: rgba(15, 58, 138, 0.08);
-        color: #0f3a8a;
-        font-size: 0.78rem;
-        font-weight: 800;
-        letter-spacing: 0.02em;
     }
 
     /* Override btn-outline-primary to use theme blue */
@@ -435,7 +254,7 @@
     }
 </style>
 
-<div class="pos-content-area">
+<div class="pos-content-area plan-dashboard">
     @include('SuperAdmin.partials._subscription_status_banner')
     @php
         $inventoryValue = (float) ($metrics['inventoryValue'] ?? 0);
@@ -447,18 +266,15 @@
         $allBranchesUrl = $dashboardBaseUrl . '?all_branches=1&branch_scope=all';
     @endphp
 
-    <div class="spb-dashboard-heading d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <div class="d-flex align-items-center gap-2 mb-1">
-                <h3 class="fw-bold mb-0 pro-page-title" style="color: var(--deep-sapphire);">Professional overview</h3>
-                <span class="badge-pro">PRO TIER</span>
-            </div>
-            <p class="text-muted small">Your sales, inventory and financial performance at a glance.</p>
+    <div class="spb-dashboard-heading plan-dashboard-header">
+        <div class="plan-dashboard-title">
+            <span class="plan-dashboard-tier">Professional</span>
+            <h1>Financial overview</h1>
         </div>
-        <div class="d-flex gap-2 pro-dashboard-actions">
+        <div class="plan-dashboard-actions">
             <span class="branch-chip">
-                <i class="fas fa-code-branch"></i>
-                Active Branch: {{ $branchLabel }}
+                <i class="fas fa-code-branch" aria-hidden="true"></i>
+                <span>Active Branch: {{ $branchLabel }}</span>
             </span>
             @if($branchScope === 'all')
                 <a href="{{ $dashboardBaseUrl }}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
@@ -475,44 +291,39 @@
             <button onclick="printReport()" class="btn btn-outline-primary btn-sm rounded-pill px-3">
                 <i class="fas fa-print me-2"></i> Print Report
             </button>
-            <img src="{{ asset('assets/img/logos.png') }}" style="height: 70px;">
         </div>
     </div>
-    @include('SuperAdmin.partials._sales_reporting_period')
 
-    <div class="row g-3 mb-4 pro-metric-row">
-        <div class="col-sm-6 col-xl-3">
-            <div class="glass-card-pro metric-indigo p-4">
+    <div class="plan-dashboard-kpis" aria-label="Financial summary">
+        <div>
+            <div class="glass-card-pro metric-indigo plan-dashboard-kpi">
                 <div class="stat-icon-circle" style="background: rgba(255,255,255,0.16); color: #fff;">
                     <i class="fas fa-wallet fa-lg"></i>
                 </div>
                 <div class="small fw-bold text-uppercase">Today's revenue</div>
                 <h3 class="fw-bold mb-0">₦{{ \App\Support\CompactNumber::format($metrics['todayRevenue'] ?? 0, 2) }}</h3>
-                <span class="small"><i class="fas fa-caret-up"></i> Live from sales ledger</span>
             </div>
         </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="glass-card-pro metric-emerald p-4">
+        <div>
+            <div class="glass-card-pro metric-emerald plan-dashboard-kpi">
                 <div class="stat-icon-circle" style="background: rgba(255,255,255,0.16); color: #fff;">
                     <i class="fas fa-chart-line fa-lg"></i>
                 </div>
                 <div class="small fw-bold text-uppercase">Net Profit</div>
                 <h3 class="fw-bold mb-0">₦{{ \App\Support\CompactNumber::format($metrics['netProfit'] ?? 0, 2) }}</h3>
-                <span class="small">Real-time margin</span>
             </div>
         </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="glass-card-pro metric-rose p-4">
+        <div>
+            <div class="glass-card-pro metric-rose plan-dashboard-kpi">
                 <div class="stat-icon-circle" style="background: rgba(255,255,255,0.16); color: #fff;">
                     <i class="fas fa-receipt fa-lg"></i>
                 </div>
                 <div class="small fw-bold text-uppercase">Operating Expenses</div>
                 <h3 class="fw-bold mb-0">₦{{ \App\Support\CompactNumber::format($metrics['totalExpenses'] ?? 0, 2) }}</h3>
-                <span class="small"><i class="fas fa-arrow-up"></i> Dynamic from expenses table</span>
             </div>
         </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="glass-card-pro metric-cyan p-4">
+        <div>
+            <div class="glass-card-pro metric-cyan plan-dashboard-kpi">
                 <div class="stat-icon-circle" style="background: rgba(255,255,255,0.16); color: #fff;">
                     <i class="fas fa-boxes fa-lg"></i>
                 </div>
@@ -523,28 +334,72 @@
         </div>
     </div>
 
-    <div class="row mb-5">
-        <div class="col-12">
+    @include('SuperAdmin.partials._sales_reporting_period')
+
+    <div class="plan-dashboard-finance-grid" aria-label="Financial charts">
+        <div>
             <div class="glass-card-pro p-4">
                 <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Financial Growth Trend</h5>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="live-chip">Live</span>
-                        <div class="dropdown">
-                            <button class="btn btn-light btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">Last 30 Days</button>
-                        </div>
-                    </div>
+                    <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Monthly Sales Trend</h5>
                 </div>
                 <div class="pro-chart-frame">
                     @include('SuperAdmin.partials._monthly_sales_chart')
                 </div>
             </div>
         </div>
+        <div>
+            <div class="glass-card-pro p-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Revenue vs Expenses vs Profit</h5>
+                    <small class="text-muted">{{ date('Y') }}</small>
+                </div>
+                <div class="pro-finance-chart-frame">
+                    <canvas id="proFinanceChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="plan-dashboard-invoice-panel">
+            <div class="glass-card-pro p-4 h-100">
+                <section>
+                    <h5 class="fw-bold mb-2">Invoice Status</h5>
+                    <div class="plan-dashboard-invoice-chart">
+                        <canvas id="proInvoiceStatusChart" role="img" aria-label="Invoice status"></canvas>
+                    </div>
+                </section>
+                <section>
+                    <h5 class="fw-bold mb-2">Top Customers</h5>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Customer</th>
+                                    <th class="text-end">Invoices</th>
+                                    <th class="text-end">Spend</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse(($topCustomers ?? collect()) as $customer)
+                                    <tr>
+                                        <td>{{ $customer->customer_name }}</td>
+                                        <td class="text-end">{{ number_format($customer->invoices_count) }}</td>
+                                        <td class="text-end">₦{{ \App\Support\CompactNumber::format($customer->total_spend, 2) }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="3" class="text-center text-muted py-3">No customer data yet</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
     </div>
 
     <div class="insight-band mb-4">
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-            <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Profitability Insight Strip</h5>
+            <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Profitability breakdown</h5>
             <span class="live-chip">Live</span>
         </div>
         <div class="spark-row mb-3">
@@ -594,51 +449,6 @@
         <div><span>Average order</span><strong>₦{{ \App\Support\CompactNumber::format($metrics['avgOrderValue'] ?? 0, 2) }}</strong></div>
         <div><span>Expense ratio</span><strong>{{ number_format($metrics['expenseRatio'] ?? 0, 1) }}%</strong></div>
         <div><span>Month revenue</span><strong>₦{{ \App\Support\CompactNumber::format($currentMonthSales, 2) }}</strong></div>
-    </div>
-
-    <div class="row g-4 mb-5">
-        <div class="col-xl-8">
-            <div class="glass-card-pro p-4">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Revenue vs Expenses vs Profit</h5>
-                    <small class="text-muted">{{ date('Y') }}</small>
-                </div>
-                <div class="pro-finance-chart-frame">
-                    <canvas id="proFinanceChart"></canvas>
-                </div>
-            </div>
-        </div>
-        <div class="col-xl-4">
-            <div class="glass-card-pro p-4 h-100">
-                <h5 class="fw-bold mb-2" style="color: var(--deep-sapphire);">Invoice Status</h5>
-                <div style="height: 165px; margin-bottom: 12px;"><canvas id="proInvoiceStatusChart" aria-label="Invoice status doughnut chart"></canvas></div>
-                <h6 class="fw-bold mb-2" style="color: var(--deep-sapphire);">Top Customers</h6>
-                <div class="table-responsive">
-                    <table class="table table-sm align-middle mb-0">
-                        <thead>
-                            <tr>
-                                <th>Customer</th>
-                                <th class="text-end">Invoices</th>
-                                <th class="text-end">Spend</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse(($topCustomers ?? collect()) as $customer)
-                                <tr>
-                                    <td>{{ $customer->customer_name }}</td>
-                                    <td class="text-end">{{ number_format($customer->invoices_count) }}</td>
-                                    <td class="text-end">₦{{ \App\Support\CompactNumber::format($customer->total_spend, 2) }}</td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="3" class="text-center text-muted py-3">No customer data yet</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
     </div>
 
     <div class="row g-4">
@@ -808,16 +618,16 @@
                     {
                         label: 'Revenue',
                         data: salesSeries,
-                        borderColor: '#16a34a',
-                        backgroundColor: 'rgba(22,163,74,0.78)',
+                        borderColor: '#205997',
+                        backgroundColor: 'rgba(32,89,151,0.78)',
                         borderRadius: 6,
                         borderWidth: 0
                     },
                     {
                         label: 'Expenses',
                         data: expenseSeries,
-                        borderColor: '#dc2626',
-                        backgroundColor: 'rgba(220,38,38,0.74)',
+                        borderColor: '#a5741b',
+                        backgroundColor: 'rgba(186,133,39,0.74)',
                         borderRadius: 6,
                         borderWidth: 0
                     },
@@ -825,7 +635,7 @@
                         label: 'Profit',
                         data: profitSeries,
                         borderColor: '#0f3a8a',
-                        backgroundColor: 'rgba(36,88,189,0.78)',
+                        backgroundColor: 'rgba(13,43,87,0.86)',
                         borderRadius: 6,
                         borderWidth: 0
                     }
@@ -900,8 +710,8 @@
                     labels,
                     datasets: [{
                         data: salesSeries,
-                        borderColor: '#16a34a',
-                        backgroundColor: 'rgba(22,163,74,0.12)',
+                        borderColor: '#205997',
+                        backgroundColor: 'rgba(32,89,151,0.12)',
                         fill: true,
                         tension: 0.3,
                         borderWidth: 2
@@ -918,8 +728,8 @@
                     labels,
                     datasets: [{
                         data: expenseSeries,
-                        borderColor: '#dc2626',
-                        backgroundColor: 'rgba(220,38,38,0.12)',
+                        borderColor: '#a5741b',
+                        backgroundColor: 'rgba(186,133,39,0.12)',
                         fill: true,
                         tension: 0.3,
                         borderWidth: 2

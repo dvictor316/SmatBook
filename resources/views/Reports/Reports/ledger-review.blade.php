@@ -39,6 +39,7 @@
         : ($hasUnresolvedReview ? 'alert-info' : 'alert-success');
 @endphp
 
+@if($hasUnresolvedReview || $recentCorrections->isNotEmpty())
 <section class="alert {{ $panelTone }} no-print mb-3" data-testid="financial-review-panel">
     <div class="fw-semibold">
         @if($ledgerNeedsReview)
@@ -60,8 +61,12 @@
                 Individual posting differences need review, although total debits and credits agree.
             @endif
         @elseif($reportBalanced)
-            Assets equal liabilities plus equity; debits and credits agree.
-        @else
+            @if($reportTitle === 'Balance Sheet')
+                Assets equal liabilities plus equity. Debits and credits agree.
+            @else
+                Debits and credits agree.
+            @endif
+        @elseif($statementGap >= 0.01)
             Statement difference {{ $formatAmount($statementGap) }}.
         @endif
         @if($inventoryNeedsReview)
@@ -390,3 +395,4 @@
         </details>
     @endif
 </section>
+@endif

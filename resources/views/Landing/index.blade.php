@@ -3,6 +3,10 @@
 
 @section('hide_landing_chrome', '1')
 
+@section('style')
+<link rel="stylesheet" href="{{ asset('assets/css/business-registration-guide.css') }}?v={{ filemtime(public_path('assets/css/business-registration-guide.css')) }}">
+@endsection
+
 @section('content')
 @php
     $landingTopProducts = $landingTopProducts ?? $products ?? [
@@ -2520,7 +2524,7 @@ nav.sb-nav .container { height: var(--nav-h); display: flex; align-items: center
                     <h1 class="hero-h1"><span class="hero-title-line">Run Your Business.</span><br><span class="gold-text">Know Your Money.</span></h1>
                     <p class="hero-body">SmartProbook cloud accounting software brings invoicing, POS sales, inventory, expenses, payroll and tax reports into one platform for businesses worldwide.</p>
                     <div class="hero-cta-stack">
-                        <a href="{{ route('membership-plans') }}" class="hero-btn-red"><i class="fas fa-building"></i> Register Your Business Today</a>
+                        <a href="{{ route('membership-plans') }}" class="hero-btn-red" data-registration-guide aria-haspopup="dialog" aria-controls="business-registration-guide"><i class="fas fa-building"></i> Register Your Business Today</a>
                         <a href="{{ route('saas-register', ['type'=>'partner']) }}" class="hero-btn-ghost hero-btn-manager"><i class="fas fa-handshake"></i> Become a Partner</a>
                         <a href="{{ route('demo.request.form') }}" class="hero-btn-ghost"><i class="fas fa-envelope-open-text"></i> Request Demo</a>
                     </div>
@@ -3321,6 +3325,7 @@ nav.sb-nav .container { height: var(--nav-h); display: flex; align-items: center
     </button>
 </div>
 
+@include('Landing.partials.business-registration-guide')
 @include('layout.partials.landing-footer')
 
 <script>

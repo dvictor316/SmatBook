@@ -3,12 +3,13 @@
 @section('dashboard_variant', 'basic')
 
 @section('content')
+
+<link rel="stylesheet" href="{{ asset('assets/css/plan-dashboards.css') }}?v={{ filemtime(public_path('assets/css/plan-dashboards.css')) }}">
 <style>
     :root {
         --deep-sapphire: #061a44;
         --crystal-blue: #f7faff;
         --bubble-color: rgba(6, 26, 68, 0.04);
-        --accent-orange: #d7a928;
     }
 
     .pos-content-area {
@@ -45,13 +46,6 @@
         border-radius: 50%; top: -100px; right: -50px;
     }
 
-    .plan-badge {
-        background: #e2e8f0; color: #475569;
-        font-size: 0.7rem; font-weight: 800;
-        padding: 4px 12px; border-radius: 50px;
-        text-transform: uppercase; letter-spacing: 0.5px;
-    }
-
     .metric-card-basic {
         border: none; border-radius: 20px;
         background: #fff; box-shadow: 0 10px 30px rgba(0,35,71,0.05);
@@ -62,36 +56,6 @@
 
     .metric-card-basic:hover {
         transform: translateY(-5px);
-    }
-
-    .metric-card-basic.metric-sky {
-        background: linear-gradient(135deg, #0f3a8a 0%, #061a44 100%);
-        color: #fff;
-    }
-    .metric-card-basic.metric-violet {
-        background: linear-gradient(135deg, #061a44 0%, #0a2550 100%);
-        color: #fff;
-    }
-    .metric-card-basic.metric-cyan {
-        background: linear-gradient(135deg, #0f3a8a 0%, #1e50a8 100%);
-        color: #fff;
-    }
-    .metric-card-basic.metric-amber {
-        background: linear-gradient(135deg, #d7a928 0%, #b58a1a 100%);
-        color: #fff;
-    }
-    .metric-card-basic.metric-sky .text-muted,
-    .metric-card-basic.metric-violet .text-muted,
-    .metric-card-basic.metric-cyan .text-muted,
-    .metric-card-basic.metric-amber .text-muted {
-        color: rgba(255,255,255,0.72) !important;
-    }
-    .metric-card-basic.metric-sky h3,
-    .metric-card-basic.metric-violet h3,
-    .metric-card-basic.metric-cyan h3,
-    .metric-card-basic.metric-amber h3 {
-        color: #fde68a !important;
-        text-shadow: 0 1px 0 rgba(15, 23, 42, 0.16);
     }
 
     .upgrade-banner {
@@ -241,31 +205,6 @@
             grid-template-columns: 1fr;
         }
 
-        .basic-dashboard-actions {
-            width: 100%;
-            justify-content: flex-start;
-            flex-wrap: wrap;
-        }
-
-        .basic-dashboard-actions .btn,
-        .basic-dashboard-actions .branch-chip {
-            width: 100%;
-            justify-content: center;
-            text-align: center;
-        }
-    }
-
-    .branch-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.45rem;
-        padding: 0.55rem 0.95rem;
-        border-radius: 999px;
-        background: rgba(15, 58, 138, 0.08);
-        color: #0f3a8a;
-        font-size: 0.78rem;
-        font-weight: 800;
-        letter-spacing: 0.02em;
     }
 
     .basic-metric-ribbon {
@@ -306,7 +245,7 @@
     /* Working Domain Reference: env('SESSION_DOMAIN', null) */
 </style>
 
-<div class="pos-content-area">
+<div class="pos-content-area plan-dashboard">
     @include('SuperAdmin.partials._subscription_status_banner')
     @php
         $currentMonthSales = (float) ($metrics['currentMonthSales'] ?? 0);
@@ -318,18 +257,15 @@
         $allBranchesUrl = $dashboardBaseUrl . '?all_branches=1&branch_scope=all';
     @endphp
 
-    <div class="spb-dashboard-heading d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <div class="d-flex align-items-center gap-2 mb-1">
-                <h3 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Business overview</h3>
-                <span class="plan-badge">Basic Plan</span>
-            </div>
-            <p class="text-muted small">Your sales, inventory and financial performance at a glance.</p>
+    <div class="spb-dashboard-heading plan-dashboard-header">
+        <div class="plan-dashboard-title">
+            <span class="plan-dashboard-tier">Basic</span>
+            <h1>Business overview</h1>
         </div>
-        <div class="d-flex gap-2 basic-dashboard-actions">
+        <div class="plan-dashboard-actions">
             <span class="branch-chip">
-                <i class="fas fa-code-branch"></i>
-                Active Branch: {{ $branchLabel }}
+                <i class="fas fa-code-branch" aria-hidden="true"></i>
+                <span>Active Branch: {{ $branchLabel }}</span>
             </span>
             @if($branchScope === 'all')
                 <a href="{{ $dashboardBaseUrl }}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
@@ -346,35 +282,31 @@
             <button onclick="printDashboard()" class="btn btn-outline-primary btn-sm rounded-pill px-3">
                 <i class="fas fa-print me-2"></i> Print Report
             </button>
-            <img src="{{ asset('assets/img/logos.png') }}" style="height: 70px;">
         </div>
     </div>
-    @include('SuperAdmin.partials._sales_reporting_period')
 
-    <div class="row g-4 mb-4">
-        <div class="col-md-3">
-            <div class="metric-card-basic metric-sky">
+    <div class="plan-dashboard-kpis" aria-label="Business summary">
+        <div>
+            <div class="metric-card-basic metric-sky plan-dashboard-kpi">
                 <div class="small fw-bold mb-1">TODAY'S REVENUE</div>
                 <h3 class="fw-bold mb-0">₦{{ \App\Support\CompactNumber::format($metrics['todayRevenue'] ?? 0, 2) }}</h3>
-                <p class="small mb-0 mt-2"><i class="fas fa-arrow-up"></i> Live</p>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="metric-card-basic metric-violet">
+        <div>
+            <div class="metric-card-basic metric-violet plan-dashboard-kpi">
                 <div class="small fw-bold mb-1">TOTAL INVOICES</div>
                 <h3 class="fw-bold mb-0">{{ number_format($metrics['totalInvoices'] ?? 0) }}</h3>
                 <p class="small mb-0 mt-2">Invoices in the selected period</p>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="metric-card-basic metric-cyan">
+        <div>
+            <div class="metric-card-basic metric-cyan plan-dashboard-kpi">
                 <div class="small fw-bold mb-1">ACTIVE CUSTOMERS</div>
                 <h3 class="fw-bold mb-0">{{ number_format($metrics['activeCustomers'] ?? 0) }}</h3>
-                <p class="small mb-0 mt-2">Registered on node</p>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="metric-card-basic metric-amber">
+        <div>
+            <div class="metric-card-basic metric-amber plan-dashboard-kpi">
                 <div class="small fw-bold mb-1">INVENTORY VALUE</div>
                 <h3 class="fw-bold mb-0">₦{{ \App\Support\CompactNumber::format($inventoryValue, 2) }}</h3>
                 <p class="small mb-0 mt-2">{{ number_format($metrics['activeStock'] ?? 0) }} units in inventory</p>
@@ -382,31 +314,40 @@
         </div>
     </div>
 
-    <div class="row g-4 mb-4">
-        <div class="col-lg-6">
-            <div class="card metric-card-basic p-4">
+    @include('SuperAdmin.partials._sales_reporting_period')
+
+    <div class="plan-dashboard-chart-grid" aria-label="Business analytics">
+        <div class="plan-dashboard-chart-wide">
+            <div class="card metric-card-basic plan-dashboard-panel h-100">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Monthly Revenue Trend</h5>
                     <small class="text-muted">{{ date('Y') }}</small>
                 </div>
-                <div style="height: 280px;">
+                <div class="plan-dashboard-chart">
                     <canvas id="basicRevenueChart"></canvas>
                 </div>
             </div>
         </div>
-        <div class="col-lg-3">
-            <div class="card metric-card-basic p-4">
+        <div class="plan-dashboard-chart-column">
+            <div class="card metric-card-basic plan-dashboard-panel h-100">
                 <h5 class="fw-bold mb-3" style="color: var(--deep-sapphire);">Top Products by Quantity</h5>
-                <div style="height: 280px;">
-                    <canvas id="basicTopProductsChart"></canvas>
+                <div class="plan-dashboard-chart">
+                    @if(collect($topProducts ?? [])->isNotEmpty())
+                        <canvas id="basicTopProductsChart" role="img" aria-label="Quantity sold by product"></canvas>
+                    @else
+                        <div class="plan-dashboard-chart-empty">
+                            <i class="fas fa-chart-bar" aria-hidden="true"></i>
+                            <p>No product sales in this period.</p>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
-        <div class="col-lg-3">
-            <div class="card metric-card-basic p-4 h-100">
+        <div class="plan-dashboard-chart-column">
+            <div class="card metric-card-basic plan-dashboard-panel h-100">
                 <h5 class="fw-bold mb-1" style="color: var(--deep-sapphire);">Invoice Status</h5>
                 <p class="text-muted small mb-2">Paid, partial and unpaid invoices</p>
-                <div style="height: 250px;">
+                <div class="plan-dashboard-chart">
                     <canvas id="basicInvoiceStatusChart" aria-label="Invoice status doughnut chart"></canvas>
                 </div>
                 <div class="small text-muted text-center mt-2">{{ number_format($metrics['totalInvoices'] ?? 0) }} invoices in this period</div>
@@ -416,7 +357,7 @@
 
     <div class="insight-band mb-4">
         <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-            <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Node Insight Strip</h5>
+            <h5 class="fw-bold mb-0" style="color: var(--deep-sapphire);">Sales and collections</h5>
             <span class="live-chip">Live</span>
         </div>
         <div class="row g-3">
@@ -704,8 +645,8 @@
                             '#061a44',
                             '#1e50a8',
                             '#d7a928',
-                            '#10b981',
-                            '#ef4444'
+                            '#70a0d9',
+                            '#f1d38a'
                         ],
                         borderRadius: 8
                     }]

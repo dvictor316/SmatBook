@@ -59,10 +59,23 @@ class StockValuation
                 ->groupBy('product_id');
             if ($branchColumn) {
                 $branchValue = $branchColumn === 'branch_id' ? $branchId : $branchName;
-                $branchTotals->selectRaw("SUM(CASE WHEN {$branchColumn} = ? THEN COALESCE(quantity, 0) ELSE 0 END) as quantity", [$branchValue]);
+                $stockMatch = "{$branchColumn} = ?";
+                $stockBindings = [$branchValue];
+                if ($branchColumn === 'branch_id' && $branchName !== '' && Schema::hasColumn('product_branch_stocks', 'branch_name')) {
+                    $stockMatch .= " OR (COALESCE(branch_id, '') = '' AND branch_name = ?)";
+                    $stockBindings[] = $branchName;
+                }
+                $branchTotals->selectRaw("SUM(CASE WHEN {$stockMatch} THEN COALESCE(quantity, 0) ELSE 0 END) as quantity", $stockBindings);
+
                 if (Schema::hasColumn('products', $branchColumn)) {
-                    $stockExpression = "CASE WHEN products.{$branchColumn} IS NULL OR products.{$branchColumn} = '' OR products.{$branchColumn} = ? THEN {$stockExpression} ELSE 0 END";
+                    $productMatch = "products.{$branchColumn} = ? OR COALESCE(products.{$branchColumn}, '') = ''";
                     $bindings[] = $branchValue;
+                    if ($branchColumn === 'branch_id' && Schema::hasColumn('products', 'branch_name')) {
+                        $productMatch = "products.branch_id = ? OR (COALESCE(products.branch_id, '') = ''
+                            AND (COALESCE(products.branch_name, '') = '' OR products.branch_name = ?))";
+                        $bindings[] = $branchName;
+                    }
+                    $stockExpression = "CASE WHEN {$productMatch} THEN {$stockExpression} ELSE 0 END";
                 }
             } else {
                 $branchTotals->selectRaw('SUM(COALESCE(quantity, 0)) as quantity');
