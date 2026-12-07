@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\{CheckPlanAccess, EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, SubscriptionActive, VerifyTenantSession};
-use App\Models\{Company, Product, Purchase, Supplier, User};
+use App\Models\{Company, Product, Purchase, Supplier, Transaction, User, Vendor};
 use App\Support\PurchaseSignature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -42,6 +42,10 @@ class SupplierProfileAndPurchaseSignatureTest extends TestCase
         $this->post(route('suppliers.store'), $payload)->assertSessionHasNoErrors()->assertRedirect(route('suppliers.index'));
         $supplier = Supplier::sole();
         $this->assertDatabaseHas('suppliers', $payload + ['company_id' => $user->company_id]);
+        $opening = Transaction::with('account')->where('related_type', Supplier::class)->where('related_id', $supplier->id)->get();
+        $this->assertCount(2, $opening);
+        $this->assertEquals(5000, $opening->firstWhere('account.name', 'Accounts Payable')->credit);
+        $this->assertEquals(5000, $opening->firstWhere('account.name', 'Opening Balance Equity')->debit);
         $this->get(route('suppliers.edit', $supplier))->assertOk()->assertSee('0012345678')->assertSee('Deliver on Mondays');
         $this->get(route('suppliers.show', $supplier))->assertOk()->assertSee('TIN-0123')->assertSee('0012345678');
         $payload['contact'] = 'Bola';
@@ -58,6 +62,33 @@ class SupplierProfileAndPurchaseSignatureTest extends TestCase
         $this->assertDatabaseCount('suppliers', 0);
         $this->post(route('suppliers.store'), ['name' => 'New Supplier'])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('suppliers', ['name' => 'New Supplier']);
+    }
+
+    public function test_vendor_opening_balance_posts_to_liabilities(): void
+    {
+        $this->workspace();
+        $this->post(route('vendors.store'), ['name' => 'Legacy vendor', 'email' => 'legacy@example.com', 'balance' => 120])
+            ->assertSessionHasNoErrors()->assertRedirect(route('vendors.index'));
+        $vendor = Vendor::sole();
+        $opening = Transaction::with('account')->where('related_type', Vendor::class)->where('related_id', $vendor->id)->get();
+        $this->assertCount(2, $opening);
+        $this->assertEquals(120, $opening->firstWhere('account.name', 'Accounts Payable')->credit);
+    }
+
+    public function test_existing_supplier_opening_can_be_previewed_and_posted_once(): void
+    {
+        $user = $this->workspace();
+        $supplier = Supplier::create([
+            'company_id' => $user->company_id, 'branch_id' => 'hq', 'branch_name' => 'Headquarters',
+            'name' => 'Unposted supplier', 'opening_balance' => 90, 'opening_balance_date' => '2026-10-01',
+        ]);
+        $params = ['company' => $user->company_id, 'source' => 'supplier', 'id' => $supplier->id];
+        $opening = Transaction::where('related_type', Supplier::class)->where('related_id', $supplier->id);
+        $this->artisan('ledger:repair-receiving', $params)->assertSuccessful();
+        $this->assertSame(0, $opening->count());
+        $this->artisan('ledger:repair-receiving', $params + ['--apply' => true])->assertSuccessful();
+        $this->artisan('ledger:repair-receiving', $params + ['--apply' => true])->assertFailed();
+        $this->assertSame(2, $opening->count());
     }
 
     private function purchasePayload(User $user): array

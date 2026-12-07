@@ -7,6 +7,7 @@ use App\Models\Bank;
 use App\Models\Expense;
 use App\Models\FolioItem;
 use App\Models\GuestFolio;
+use App\Models\GoodsReceivedNote;
 use App\Models\HotelProperty;
 use App\Models\Payment;
 use App\Models\Product;
@@ -251,7 +252,12 @@ class LedgerService
 
     private static function writePurchase(Purchase $purchase): void
     {
-        if (!self::isReady() || str_starts_with((string) $purchase->purchase_no, 'AUTO-STK-')) {
+        if (!self::isReady() || $purchase->is_purchase_order || str_starts_with((string) $purchase->purchase_no, 'AUTO-STK-')) {
+            return;
+        }
+
+        if ($purchase->is_purchase_order === null && Schema::hasTable('goods_received_notes')
+            && $purchase->goodsReceivedNotes()->withTrashed()->withoutGlobalScope('tenant')->where('company_id', $purchase->company_id)->exists()) {
             return;
         }
 
@@ -320,6 +326,60 @@ class LedgerService
                 branchName: $branchName
             );
         }
+    }
+
+    public static function postGoodsReceipt(GoodsReceivedNote $receipt, ?string $branchId, ?string $branchName): void
+    {
+        if (!self::isReady() || (int) $receipt->company_id <= 0 || ($amount = $receipt->receivedValue()) <= 0) {
+            return;
+        }
+
+        $companyId = (int) $receipt->company_id;
+        self::$currentCompanyId = $companyId;
+        $inventory = self::resolveAccount('Inventory', 'Asset', ['inventory', 'stock'], 'AUTO-AST-INV');
+        $payable = self::resolveAccount('Accounts Payable', 'Liability', ['payable', 'creditor'], 'AUTO-LIB-AP');
+        self::postDoubleEntry($inventory->id, $payable->id, $amount, self::resolveDate($receipt->received_date),
+            $receipt->grn_number, 'Goods received: '.$receipt->grn_number, Transaction::TYPE_PURCHASE,
+            $receipt->id, GoodsReceivedNote::class, Auth::id(), $branchId, $branchName, $companyId);
+    }
+
+    public static function reverseGoodsReceipt(GoodsReceivedNote $receipt): void
+    {
+        if (!self::isReady()) {
+            return;
+        }
+
+        $original = Transaction::withoutGlobalScopes()->whereNull('deleted_at')->where('company_id', $receipt->company_id)
+            ->where('related_type', GoodsReceivedNote::class)->where('related_id', $receipt->id)
+            ->where('transaction_type', Transaction::TYPE_PURCHASE)->get();
+        if ($original->isEmpty()) {
+            return;
+        }
+
+        $debit = $original->first(fn ($entry) => (float) $entry->debit > 0);
+        $credit = $original->first(fn ($entry) => (float) $entry->credit > 0);
+        if ($original->count() !== 2 || !$debit || !$credit || (float) $debit->debit !== (float) $credit->credit) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['grn' => 'Review the receipt postings in General Ledger before reversing this receipt.']);
+        }
+        self::postDoubleEntry($credit->account_id, $debit->account_id, (float) $debit->debit, max(self::resolveDate(null), self::resolveDate($debit->transaction_date)),
+            'REV-'.$receipt->grn_number, 'Reversed goods receipt: '.$receipt->grn_number, Transaction::TYPE_ADJUSTMENT,
+            $receipt->id, GoodsReceivedNote::class, Auth::id(), $debit->branch_id, $debit->branch_name, (int) $receipt->company_id);
+    }
+
+    public static function postPayableOpening(Model $supplier, float $amount, $date = null): void
+    {
+        if (!self::isReady() || $amount == 0 || !$supplier->company_id) {
+            return;
+        }
+
+        $companyId = (int) $supplier->company_id;
+        self::$currentCompanyId = $companyId;
+        $payable = self::resolveAccount('Accounts Payable', 'Liability', ['payable', 'creditor'], 'AUTO-LIB-AP');
+        $equity = self::resolveAccount('Opening Balance Equity', Account::TYPE_EQUITY, ['opening balance equity'], 'SYS-OPENING-EQUITY');
+        self::postDoubleEntry($amount > 0 ? $equity->id : $payable->id, $amount > 0 ? $payable->id : $equity->id,
+            abs($amount), self::resolveDate($date), 'OB-'.strtoupper(class_basename($supplier)).'-'.$supplier->id,
+            'Opening payable: '.$supplier->name, Transaction::TYPE_OPENING_BALANCE, $supplier->id, $supplier::class,
+            Auth::id(), $supplier->branch_id, $supplier->branch_name, $companyId);
     }
 
     /**
@@ -458,15 +518,15 @@ class LedgerService
         }
 
         self::$currentCompanyId = (int) (
-            Auth::user()?->company_id
-            ?? session('current_tenant_id')
+            session('current_tenant_id')
+            ?? Auth::user()?->company_id
             ?? 0
         ) ?: null;
 
         $payableAccount = self::resolveAccount('Accounts Payable', 'Liability', ['payable', 'creditor'], 'AUTO-LIB-AP');
         $cashAccount = null;
         if ($paymentAccountId && $paymentAccountId > 0) {
-            $cashAccount = Account::withoutGlobalScopes()->find($paymentAccountId);
+            $cashAccount = Account::withoutGlobalScopes()->where('company_id', self::$currentCompanyId)->find($paymentAccountId);
         }
         if (!$cashAccount) {
             $cashAccount = self::resolveCashAccount($paymentMethod, $branchId, $branchName);

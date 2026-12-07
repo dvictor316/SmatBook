@@ -3953,11 +3953,16 @@ public function inventory(Request $request)
      */
     public function destroy($id)
     {
-        $product = Product::findOrFail($id);
-        if ($product->image) { 
-            Storage::disk('public')->delete($product->image); 
+        $image = DB::transaction(function () use ($id) {
+            $product = Product::query()->lockForUpdate()->findOrFail($id);
+            $this->ensureStockIsClearedBeforeDeletion($product);
+            $product->delete();
+
+            return $product->image;
+        }, 3);
+        if ($image) {
+            Storage::disk('public')->delete($image);
         }
-        $product->delete();
         $this->clearDashboardMetricsCache();
 
         return redirect()->route('product-list')->with('success', 'Product purged from ' . env('SESSION_DOMAIN'))
@@ -3983,15 +3988,18 @@ public function inventory(Request $request)
 
         $deleted = 0;
         $deletedIds = [];
+        $images = [];
 
-        DB::transaction(function () use ($ids, &$deleted, &$deletedIds) {
+        DB::transaction(function () use ($ids, &$deleted, &$deletedIds, &$images) {
             Product::query()
                 ->whereIn('id', $ids)
                 ->tap(fn ($query) => $this->applyTenantScope($query, 'products'))
-                ->chunkById(100, function ($products) use (&$deleted, &$deletedIds) {
+                ->lockForUpdate()
+                ->chunkById(100, function ($products) use (&$deleted, &$deletedIds, &$images) {
                     foreach ($products as $product) {
+                        $this->ensureStockIsClearedBeforeDeletion($product);
                         if ($product->image) {
-                            Storage::disk('public')->delete($product->image);
+                            $images[] = $product->image;
                         }
 
                         if (Schema::hasTable('product_branch_stocks')) {
@@ -4008,12 +4016,30 @@ public function inventory(Request $request)
                 });
         });
 
+        Storage::disk('public')->delete($images);
         $this->clearDashboardMetricsCache();
 
         return redirect()
             ->route('product-list')
             ->with('success', "{$deleted} stock item(s) deleted successfully.")
             ->with('inventory_deleted_product_ids', $deletedIds);
+    }
+
+    private function ensureStockIsClearedBeforeDeletion(Product $product): void
+    {
+        if ((float) $product->purchase_price <= 0) {
+            return;
+        }
+
+        $hasStock = max((float) $product->stock, (float) $product->stock_quantity) > 0
+            || (Schema::hasTable('product_branch_stocks') && $product->branchStocks()
+                ->withoutGlobalScope('tenant')->where('quantity', '>', 0)->exists());
+
+        if ($hasStock) {
+            throw ValidationException::withMessages([
+                'product_ids' => "Adjust the remaining stock for {$product->name} to zero in each branch before deleting it so inventory value is recorded correctly.",
+            ]);
+        }
     }
 
     public function bulkUpdate(Request $request)

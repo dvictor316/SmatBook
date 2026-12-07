@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Models\Traits\TenantScoped;
+use Illuminate\Support\Facades\Schema;
 
 class Purchase extends Model
 {
@@ -95,6 +96,40 @@ class Purchase extends Model
     public function goodsReceivedNotes(): HasMany
     {
         return $this->hasMany(GoodsReceivedNote::class, 'purchase_order_id');
+    }
+
+    public function scopeWithPostedPayable($query)
+    {
+        if (!Schema::hasColumn('purchases', 'is_purchase_order')
+            || !Schema::hasTable('goods_received_notes') || !Schema::hasTable('transactions')) {
+            return $query;
+        }
+
+        $receipts = GoodsReceivedNote::withoutGlobalScopes()->whereNull('deleted_at')->select('id')
+            ->whereColumn('goods_received_notes.company_id', 'purchases.company_id')
+            ->whereColumn('goods_received_notes.purchase_order_id', 'purchases.id');
+        $postings = Transaction::withoutGlobalScopes()->selectRaw('COALESCE(SUM(credit), 0)')
+            ->whereNull('deleted_at')->where('transaction_type', Transaction::TYPE_PURCHASE)
+            ->whereColumn('transactions.company_id', 'purchases.company_id')
+            ->where('purchases.is_purchase_order', true)
+            ->where(function ($query) use ($receipts) {
+                $query->where(fn ($grn) => $grn->where('related_type', GoodsReceivedNote::class)->whereIn('related_id', $receipts))
+                    ->orWhere(fn ($legacy) => $legacy->where('related_type', self::class)->whereColumn('related_id', 'purchases.id'));
+            });
+
+        return $query->addSelect(['posted_purchase_payable' => $postings]);
+    }
+
+    public function payableAmount(): float
+    {
+        if (!$this->is_purchase_order || !Schema::hasTable('goods_received_notes') || !Schema::hasTable('transactions')) {
+            return round(abs((float) $this->total_amount), 2);
+        }
+
+        $posted = $this->posted_purchase_payable ?? self::withoutGlobalScope('tenant')->where('company_id', $this->company_id)
+            ->whereKey($this->id)->select('id')->withPostedPayable()->first()?->posted_purchase_payable;
+
+        return round((float) $posted, 2);
     }
 
     public function supplierPayments(): HasMany

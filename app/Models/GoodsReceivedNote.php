@@ -28,5 +28,12 @@ class GoodsReceivedNote extends Model
     public function createdBy(): BelongsTo      { return $this->belongsTo(User::class, 'created_by'); }
     public function items(): HasMany            { return $this->hasMany(GrnItem::class, 'grn_id'); }
 
+    public function receivedValue(): float
+    {
+        return round((float) $this->items->sum(fn (GrnItem $item) =>
+            $item->total_cost ?? round((float) $item->received_quantity * (float) $item->unit_cost, 2)
+        ), 2);
+    }
+
     public function scopeForCompany($query, int $companyId) { return $query->where('company_id', $companyId); }
 }

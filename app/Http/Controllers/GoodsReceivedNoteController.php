@@ -10,7 +10,9 @@ use App\Models\ProductLot;
 use App\Models\Purchase;
 use App\Models\SerialNumber;
 use App\Models\Supplier;
+use App\Models\Transaction;
 use App\Support\BranchInventoryService;
+use App\Support\LedgerService;
 use App\Support\ReceivingPurchaseCost;
 use App\Support\ReceivingSellingPrice;
 use Illuminate\Http\Request;
@@ -166,6 +168,18 @@ class GoodsReceivedNoteController extends Controller
                 if ((int) $purchaseOrder->supplier_id !== (int) $supplier->id) {
                     throw new \RuntimeException('Selected supplier does not match the selected purchase order.');
                 }
+                if (Schema::hasColumn('purchases', 'is_purchase_order') && $purchaseOrder->is_purchase_order !== null
+                    && !$purchaseOrder->is_purchase_order) {
+                    throw ValidationException::withMessages(['purchase_order_id' => 'Select a purchase order. A direct bill already records its own stock and liability.']);
+                }
+                if (in_array($purchaseOrder->status, ['closed', 'cancelled', 'canceled', 'returned'], true)) {
+                    throw ValidationException::withMessages(['purchase_order_id' => 'This purchase order is closed for receiving.']);
+                }
+                if (Schema::hasTable('transactions') && Transaction::withoutGlobalScopes()->whereNull('deleted_at')->where('company_id', $companyId)
+                    ->where('related_type', Purchase::class)->where('related_id', $purchaseOrder->id)
+                    ->where('transaction_type', Transaction::TYPE_PURCHASE)->exists()) {
+                    throw ValidationException::withMessages(['purchase_order_id' => 'This order already has a purchase journal. Review its postings in General Ledger before receiving it to avoid counting inventory and payables twice.']);
+                }
             }
 
             $grn = GoodsReceivedNote::create([
@@ -223,6 +237,7 @@ class GoodsReceivedNoteController extends Controller
                     }
                 }
 
+                $unitCost = (float) ($item['unit_cost'] ?? $purchaseItem?->unit_price ?? 0);
                 $grn->items()->create([
                     'product_id'          => $product->id,
                     'purchase_item_id'    => $purchaseItem?->id,
@@ -233,11 +248,11 @@ class GoodsReceivedNoteController extends Controller
                     'received_quantity'   => $receivedQuantity,
                     'accepted_quantity'   => Schema::hasColumn('grn_items', 'accepted_quantity') ? $receivedQuantity : null,
                     'rejected_quantity'   => 0,
-                    'unit_cost'           => $item['unit_cost'] ?? 0,
+                    'unit_cost'           => $unitCost,
                     'lot_number'          => $item['lot_number'] ?? null,
                     'serial_numbers'      => $item['serial_number'] ?? null,
                     'expiry_date'         => $item['expiry_date'] ?? null,
-                    'total_cost'          => round($receivedQuantity * (float) ($item['unit_cost'] ?? 0), 2),
+                    'total_cost'          => round($receivedQuantity * $unitCost, 2),
                 ]);
 
                 $product->inventoryMovementBranch = ['id' => $branchId, 'name' => session('active_branch_name')];
@@ -258,13 +273,14 @@ class GoodsReceivedNoteController extends Controller
                     ],
                     (int) ($product->company_id ?? $companyId)
                 );
-                if (isset($item['unit_cost'])) {
-                    ReceivingPurchaseCost::apply($product, (float) $item['unit_cost'], $stockQuantity / $receivedQuantity,
+                if (isset($item['unit_cost']) || $unitCost > 0) {
+                    ReceivingPurchaseCost::apply($product, $unitCost, $stockQuantity / $receivedQuantity,
                         $product->purchaseUnit?->symbol ?? '');
                 }
                 ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
             }
 
+            LedgerService::postGoodsReceipt($grn, $branchId === null ? null : (string) $branchId, session('active_branch_name'));
             if ($purchaseOrder) {
                 $hasOutstanding = $purchaseOrder->items->contains(function ($item) {
                     $ordered = (float) ($item->qty ?? 0);
@@ -312,6 +328,7 @@ class GoodsReceivedNoteController extends Controller
                 $this->reverseReceipt($grn, $items);
             }
 
+            LedgerService::reverseGoodsReceipt($grn);
             $grn->delete();
         }, 3);
 
@@ -327,9 +344,11 @@ class GoodsReceivedNoteController extends Controller
                 ->with(['items' => fn ($query) => $query->withoutGlobalScope('tenant')
                     ->where(fn ($query) => $query->where('company_id', $companyId)->orWhereNull('company_id'))])
                 ->lockForUpdate()->find($grn->purchase_order_id);
-            if (!$purchaseOrder) {
-                throw ValidationException::withMessages(['grn' => 'The linked purchase order could not be found.']);
-            }
+        }
+
+        if ($purchaseOrder && ((float) $purchaseOrder->paid_amount > 0
+            || (Schema::hasTable('supplier_payments') && $purchaseOrder->supplierPayments()->exists()))) {
+            throw ValidationException::withMessages(['grn' => 'Reverse the linked supplier payments before reversing this receipt.']);
         }
 
         $products = Product::withoutGlobalScope('company_id')->where('company_id', $companyId)
@@ -353,8 +372,16 @@ class GoodsReceivedNoteController extends Controller
             ? $branchStocks->where('branch_id', $branchId)->orderBy('id')->lockForUpdate()->get()->keyBy('product_id')
             : collect();
 
+        $orphanWithoutJournal = $grn->purchase_order_id && !$purchaseOrder
+            && (!Schema::hasTable('transactions') || !Transaction::withoutGlobalScopes()->whereNull('deleted_at')
+                ->where('company_id', $companyId)->where('related_type', GoodsReceivedNote::class)
+                ->where('related_id', $grn->id)->exists());
+
         foreach ($items as $line) {
             $product = $products->get($line->product_id);
+            if (!$product && $orphanWithoutJournal && $line->product_id && !Product::withoutGlobalScopes()->whereKey($line->product_id)->exists()) {
+                continue;
+            }
             if (!$product) {
                 throw ValidationException::withMessages(['grn' => "The product {$line->product_name} could not be found."]);
             }

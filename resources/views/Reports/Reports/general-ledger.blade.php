@@ -138,7 +138,27 @@
                                 <td>{{ $entry->description ?? '-' }}</td>
                                 <td class="text-end">{{ \App\Support\CompactNumber::format((float)$entry->debit, 2) }}</td>
                                 <td class="text-end">{{ \App\Support\CompactNumber::format((float)$entry->credit, 2) }}</td>
-                                <td>{{ $entry->transaction_type ?? '-' }}</td>
+                                <td>
+                                    {{ $entry->transaction_type ?? '-' }}
+                                    @if(isset($reversibleEntries[$entry->id]))
+                                        <details class="mt-2">
+                                            <summary class="text-primary text-nowrap">Reverse posting</summary>
+                                            <form method="POST" action="{{ route('general-ledger.reverse', ['entryId' => $entry->id] + array_filter($ledgerContext)) }}" class="mt-2">
+                                                @csrf
+                                                <p class="small mb-2">This posts a permanent reversal of the complete journal and records your name and reason. Check the source before continuing.</p>
+                                                <label class="d-block small mb-2">
+                                                    Reason
+                                                    <input name="reason" class="form-control form-control-sm" maxlength="150" required>
+                                                </label>
+                                                <label class="d-block small mb-2">
+                                                    Your login password
+                                                    <input name="password" type="password" class="form-control form-control-sm" autocomplete="current-password" required>
+                                                </label>
+                                                <button class="btn btn-outline-danger btn-sm text-nowrap" type="submit">Confirm reversal</button>
+                                            </form>
+                                        </details>
+                                    @endif
+                                </td>
                             </tr>
                         @empty
                             <tr><td colspan="7" class="text-center text-muted py-4">No ledger entries found.</td></tr>

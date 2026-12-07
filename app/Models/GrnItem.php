@@ -9,7 +9,7 @@ class GrnItem extends Model
     protected $fillable = [
         'grn_id', 'product_id', 'product_name',
         'ordered_quantity', 'received_quantity', 'rejected_quantity',
-        'unit_cost', 'lot_number', 'serial_number', 'serial_numbers', 'expiry_date',
+        'unit_cost', 'total_cost', 'lot_number', 'serial_number', 'serial_numbers', 'expiry_date',
         'purchase_item_id', 'stock_units',
     ];
 
@@ -17,7 +17,8 @@ class GrnItem extends Model
         'ordered_quantity'  => 'decimal:4',
         'received_quantity' => 'decimal:4',
         'rejected_quantity' => 'decimal:4',
-        'unit_cost'         => 'decimal:2',
+        'unit_cost'         => 'decimal:4',
+        'total_cost'        => 'decimal:2',
         'expiry_date'       => 'date',
     ];
 

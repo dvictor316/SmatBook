@@ -228,6 +228,7 @@
                             Confirm the same date and branch, then correct the source receipts, stock adjustments, or returns.
                             Use a journal only after a verified stock count.
                             <a href="{{ route('reports.stock-valuation') }}">Review stock valuation</a>
+                            · <a href="{{ route('grn.index') }}">Review goods received</a>
                             @if(!($consolidate ?? false))
                                 · <a href="{{ route('general-ledger', $ledgerContext) }}">Review inventory postings</a>
                             @endif

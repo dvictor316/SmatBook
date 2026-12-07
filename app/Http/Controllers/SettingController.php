@@ -1072,8 +1072,7 @@ class SettingController extends Controller
                 'string',
                 'max:50',
                 Rule::unique('accounts', 'code')
-                    ->where('company_id', $companyId ?: null)
-                    ->whereNull('deleted_at'),
+                    ->where('company_id', $companyId ?: null),
             ],
             'name' => 'required|string|max:191',
             'type' => ['required', Rule::in(Account::typeOptions())],
@@ -2031,7 +2030,7 @@ class SettingController extends Controller
             $reference = 'JRNL-' . now()->format('Ymd-His');
         }
 
-        $companyId = (int) ($request->user()?->company_id ?? session('current_tenant_id') ?? 0);
+        $companyId = (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0);
         $branchId = trim((string) session('active_branch_id', ''));
         $branchName = trim((string) session('active_branch_name', ''));
         if ($branchId === '' && $branchName === '') {
@@ -2041,6 +2040,13 @@ class SettingController extends Controller
         DB::transaction(function () use ($validated, $lines, $reference, $request, $companyId, $branchId, $branchName) {
             $transactionColumns = Schema::getColumnListing('transactions');
 
+            $accountIds = $lines->pluck('account_id')->unique();
+            if ($companyId <= 0 || Account::withoutGlobalScopes()->whereNull('deleted_at')->where('company_id', $companyId)
+                ->whereIn('id', $accountIds)->count() !== $accountIds->count()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['lines' => 'Select accounts from the active business.']);
+            }
+
+            $journalId = null;
             foreach ($lines as $line) {
                 $payload = [
                     'account_id' => $line['account_id'],
@@ -2051,15 +2057,19 @@ class SettingController extends Controller
                     'credit' => $line['credit'],
                     'balance' => 0,
                     'transaction_type' => Transaction::TYPE_JOURNAL,
-                    'related_id' => null,
-                    'related_type' => null,
+                    'related_id' => $journalId,
+                    'related_type' => Transaction::class,
                     'user_id' => $request->user()?->id,
                     'company_id' => $companyId ?: null,
                     'branch_id' => $branchId !== '' ? $branchId : null,
                     'branch_name' => $branchName !== '' ? $branchName : null,
                 ];
 
-                Transaction::create(array_intersect_key($payload, array_flip($transactionColumns)));
+                $transaction = Transaction::create(array_intersect_key($payload, array_flip($transactionColumns)));
+                if ($journalId === null) {
+                    $journalId = $transaction->id;
+                    $transaction->update(['related_id' => $journalId]);
+                }
             }
         });
 

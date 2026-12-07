@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\{CheckPlanAccess, EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, SubscriptionActive, VerifyTenantSession};
-use App\Models\{Company, Customer, GoodsReceivedNote, Product, ProductUnit, Purchase, Supplier, Unit, User};
+use App\Models\{Company, Customer, GoodsReceivedNote, Product, ProductUnit, Purchase, Supplier, Transaction, Unit, User};
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -64,7 +64,18 @@ class PurchaseOrderReportTest extends TestCase
             'received_date' => '2026-11-05',
             'items' => [['product_id' => $product->id, 'product_name' => $product->name, 'received_quantity' => 2]],
         ];
-        $this->post(route('grn.store'), $receipt)->assertRedirect(route('grn.index'));
+        $this->assertSame(0.0, $order->payableAmount());
+        $this->post(route('grn.store'), $receipt)->assertSessionHasNoErrors()->assertRedirect(route('grn.index'));
+        $firstReceipt = GoodsReceivedNote::where('purchase_order_id', $order->id)->sole();
+        $postings = Transaction::with('account')->where('related_type', GoodsReceivedNote::class)->where('related_id', $firstReceipt->id)->get();
+        $this->assertCount(2, $postings);
+        $this->assertEquals(200, $postings->firstWhere('account.name', 'Inventory')->debit);
+        $this->assertEquals(200, $postings->firstWhere('account.name', 'Accounts Payable')->credit);
+        $this->assertSame(200.0, $order->payableAmount());
+        $this->get(route('balance-sheet', ['date' => '2026-11-05']))
+            ->assertOk()->assertViewHas('totalAssets', 200.0)->assertViewHas('totalLiabilities', 200.0);
+        $this->delete(route('purchase-orders.destroy', $order))->assertSessionHas('error', fn ($message) => str_contains($message, 'linked Goods Received Note'));
+        $this->assertDatabaseHas('purchases', ['id' => $order->id]);
         $order->update(['status' => 'paid']);
         $this->get($outstanding)->assertOk()->assertSee('SUNRISE-ORDER-001')
             ->assertSee('Rice')->assertSee('Outstanding: 3');
@@ -85,6 +96,14 @@ class PurchaseOrderReportTest extends TestCase
         $this->assertEquals(2, $product->fresh()->stock);
         $this->get($outstanding)->assertOk()->assertSee('SUNRISE-ORDER-001')->assertSee('Outstanding: 3');
         $this->get($received)->assertOk()->assertSee('Partially received')->assertSee('05 Nov 2026')->assertDontSee('06 Nov 2026');
+        $this->assertDatabaseHas('transactions', ['related_type' => GoodsReceivedNote::class, 'related_id' => $latestReceipt->id,
+            'reference' => 'REV-'.$latestReceipt->grn_number, 'debit' => 300]);
+        $this->assertSame(200.0, $order->payableAmount());
+
+        // Reproduce an old receipt whose order was removed before the deletion guard existed.
+        $order->delete();
+        $this->delete(route('grn.destroy', $firstReceipt))->assertSessionHasNoErrors()->assertRedirect(route('grn.index'));
+        $this->assertEquals(0, $product->fresh()->stock);
     }
 
     public function test_receiving_updates_only_an_explicit_and_authorized_stock_unit_selling_price(): void

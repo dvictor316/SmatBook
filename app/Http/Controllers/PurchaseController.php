@@ -818,6 +818,10 @@ public function show($id)
         $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->findOrFail($id);
         
+        if ($purchase->is_purchase_order) {
+            return back()->with('error', 'Use Purchase Orders to update this order.');
+        }
+
         $validated = $request->validate([
             'vendor_id' => 'nullable|exists:vendors,id',
             'supplier_id' => 'nullable|integer',
@@ -979,6 +983,10 @@ public function show($id)
             return redirect()->route('purchases.index')->with('error', 'Purchase not found for the active branch.');
         }
 
+        if ($purchase->is_purchase_order) {
+            return back()->with('error', 'Record a supplier payment against the received goods for this purchase order.');
+        }
+
         $purchase->status = 'paid';
         if (Schema::hasColumn('purchases', 'paid_amount')) {
             $purchase->paid_amount = abs((float) ($purchase->total_amount ?? 0));
@@ -1009,61 +1017,64 @@ public function show($id)
             'notes' => 'nullable|string|max:500',
         ]);
 
-        $total = abs((float) ($purchase->total_amount ?? 0));
-        $currentPaid = $this->resolvePurchasePaidAmount($purchase);
-        $amount = (float) $validated['amount'];
-        $remaining = max(0, $total - $currentPaid);
-        if ($amount > $remaining) {
-            $amount = $remaining;
-        }
-        if ($amount <= 0) {
-            return back()->withInput()->with('error', 'Payment amount exceeds the outstanding balance.');
-        }
+        return DB::transaction(function () use ($request, $purchaseQuery, $purchase, $validated) {
+            $purchase = $purchaseQuery->lockForUpdate()->findOrFail($purchase->id);
+            $total = $purchase->payableAmount();
+            $currentPaid = $this->resolvePurchasePaidAmount($purchase);
+            $amount = (float) $validated['amount'];
+            $remaining = max(0, $total - $currentPaid);
+            if ($amount > $remaining) {
+                $amount = $remaining;
+            }
+            if ($amount <= 0) {
+                return back()->withInput()->with('error', 'Payment amount exceeds the outstanding balance.');
+            }
 
-        $bank = null;
-        if (!empty($validated['payment_account_id'])) {
-            $bank = Bank::find((int) $validated['payment_account_id']);
-        }
+            $bank = null;
+            if (!empty($validated['payment_account_id'])) {
+                $bank = Bank::find((int) $validated['payment_account_id']);
+            }
 
-        if (Schema::hasColumn('purchases', 'bank_id') && $bank) {
-            $purchase->bank_id = $bank->id;
-        }
+            if (Schema::hasColumn('purchases', 'bank_id') && $bank) {
+                $purchase->bank_id = $bank->id;
+            }
 
-        if (Schema::hasColumn('purchases', 'paid_amount')) {
-            $purchase->paid_amount = round($currentPaid + $amount, 2);
-        }
-        if (Schema::hasColumn('purchases', 'paid_at')) {
-            $purchase->paid_at = $request->input('payment_date', now());
-        }
-        $newBalance = max(0, $total - ($purchase->paid_amount ?? ($currentPaid + $amount)));
-        $purchase->status = $newBalance <= 0 ? 'paid' : 'partial';
-        $purchase->save();
+            if (Schema::hasColumn('purchases', 'paid_amount')) {
+                $purchase->paid_amount = round($currentPaid + $amount, 2);
+            }
+            if (Schema::hasColumn('purchases', 'paid_at')) {
+                $purchase->paid_at = $request->input('payment_date', now());
+            }
+            $newBalance = max(0, $total - ($purchase->paid_amount ?? ($currentPaid + $amount)));
+            $purchase->status = $newBalance <= 0 ? 'paid' : 'partial';
+            $purchase->save();
 
-        $reference = $validated['reference'] ?: ($purchase->purchase_no ?: ('PUR-' . $purchase->id)) . '-PAY';
-        if (Schema::hasTable('supplier_payments') && !empty($purchase->supplier_id)) {
-            $activeBranch = $this->getActiveBranchContext();
-            SupplierPayment::create([
-                'supplier_id' => $purchase->supplier_id,
-                'purchase_id' => $purchase->id,
-                'company_id' => session('current_tenant_id') ?? auth()->user()?->company_id,
-                'user_id' => auth()->id(),
-                'branch_id' => $purchase->branch_id ?? $activeBranch['id'],
-                'branch_name' => $purchase->branch_name ?? $activeBranch['name'],
-                'bank_id' => $bank?->id,
-                'payment_group' => $reference,
-                'reference' => $reference,
-                'amount' => $amount,
-                'method' => $bank ? 'Bank Transfer' : 'Manual Payment',
-                'note' => $validated['notes'] ?? null,
-                'payment_date' => $request->input('payment_date', now()->toDateString()),
-                'created_by' => auth()->id(),
-            ]);
-        }
-        LedgerService::postPurchasePayment($purchase, $amount, $bank?->name, $reference);
+            $reference = $validated['reference'] ?: ($purchase->purchase_no ?: ('PUR-' . $purchase->id)) . '-PAY';
+            if (Schema::hasTable('supplier_payments') && !empty($purchase->supplier_id)) {
+                $activeBranch = $this->getActiveBranchContext();
+                SupplierPayment::create([
+                    'supplier_id' => $purchase->supplier_id,
+                    'purchase_id' => $purchase->id,
+                    'company_id' => session('current_tenant_id') ?? auth()->user()?->company_id,
+                    'user_id' => auth()->id(),
+                    'branch_id' => $purchase->branch_id ?? $activeBranch['id'],
+                    'branch_name' => $purchase->branch_name ?? $activeBranch['name'],
+                    'bank_id' => $bank?->id,
+                    'payment_group' => $reference,
+                    'reference' => $reference,
+                    'amount' => $amount,
+                    'method' => $bank ? 'Bank Transfer' : 'Manual Payment',
+                    'note' => $validated['notes'] ?? null,
+                    'payment_date' => $request->input('payment_date', now()->toDateString()),
+                    'created_by' => auth()->id(),
+                ]);
+            }
+            LedgerService::postPurchasePayment($purchase, $amount, $bank?->name, $reference);
 
-        return redirect()
-            ->route('purchases.show', $purchase->id)
-            ->with('success', 'Purchase payment recorded.');
+            return redirect()
+                ->route('purchases.show', $purchase->id)
+                ->with('success', 'Purchase payment recorded.');
+        }, 3);
     }
 
     public function destroyPayment($purchaseId, $paymentId)
@@ -1152,6 +1163,12 @@ public function show($id)
         DB::beginTransaction();
         
         try {
+            $purchase = $purchaseQuery->lockForUpdate()->findOrFail($id);
+            if ($purchase->is_purchase_order || $this->hasLinkedGoodsReceipts($purchase)) {
+                DB::rollBack();
+
+                return back()->with('error', 'Use Purchase Orders to delete this order. Reverse any linked Goods Received Notes first.');
+            }
             // Signature files can also belong to the business default or other purchases.
 
             $activeBranch = $this->getActiveBranchContext();
@@ -1507,33 +1524,47 @@ public function show($id)
         ]);
     }
 
+    private function hasLinkedGoodsReceipts(Purchase $order): bool
+    {
+        return Schema::hasTable('goods_received_notes')
+            && $order->goodsReceivedNotes()->withoutGlobalScope('tenant')->where('company_id', $order->company_id)
+                ->lockForUpdate()->first(['id']) !== null;
+    }
+
     public function destroyOrder(int $id)
     {
-        $order = $this->findScopedPurchase($id, ['items']);
-        abort_if(!$order, 404);
+        return DB::transaction(function () use ($id) {
+            $order = $this->findScopedPurchase($id);
+            abort_if(!$order, 404);
+            $order = Purchase::withoutGlobalScope('tenant')->where('company_id', $order->company_id)
+                ->lockForUpdate()->findOrFail($id);
 
-        $purchaseNo = (string) ($order->purchase_no ?? '');
-        if (str_starts_with($purchaseNo, 'AUTO-STK-') || str_starts_with($purchaseNo, 'HIST-INV-')) {
-            return back()->with('error', 'Inventory stock receipts cannot be deleted as purchase orders.');
-        }
+            if ($order->is_purchase_order !== null && !$order->is_purchase_order) {
+                return back()->with('error', 'Use Bills to reverse this purchase and its stock and ledger postings.');
+            }
 
-        $hasReceivedItems = Schema::hasColumn('purchase_items', 'received_qty')
-            && $order->items->contains(fn ($item) => (float) ($item->received_qty ?? 0) > 0);
-        $hasGoodsReceipts = Schema::hasTable('goods_received_notes')
-            && $order->goodsReceivedNotes()->withoutGlobalScope('tenant')->exists();
-        $hasSupplierPayments = Schema::hasTable('supplier_payments')
-            && $order->supplierPayments()->exists();
+            $purchaseNo = (string) ($order->purchase_no ?? '');
+            if (str_starts_with($purchaseNo, 'AUTO-STK-') || str_starts_with($purchaseNo, 'HIST-INV-')) {
+                return back()->with('error', 'Inventory stock receipts cannot be deleted as purchase orders.');
+            }
 
-        if ($hasReceivedItems || $hasGoodsReceipts || $hasSupplierPayments) {
-            return back()->with('error', 'This purchase order cannot be deleted after goods have been received or payments recorded.');
-        }
+            $hasReceivedItems = Schema::hasColumn('purchase_items', 'received_qty')
+                && $order->items->contains(fn ($item) => (float) ($item->received_qty ?? 0) > 0);
+            if ($this->hasLinkedGoodsReceipts($order)) {
+                return back()->with('error', 'Reverse the linked Goods Received Note before deleting this purchase order.');
+            }
+            $hasSupplierPayments = Schema::hasTable('supplier_payments')
+                && $order->supplierPayments()->exists();
 
-        DB::transaction(function () use ($order) {
+            if ($hasReceivedItems || $hasSupplierPayments) {
+                return back()->with('error', 'This purchase order cannot be deleted after goods have been received or payments recorded.');
+            }
+
             $order->items()->delete();
             $order->delete();
-        });
 
-        return redirect()->route('purchase-orders')->with('success', 'Purchase order deleted successfully.');
+            return redirect()->route('purchase-orders')->with('success', 'Purchase order deleted successfully.');
+        }, 3);
     }
 
     /**
@@ -1781,6 +1812,14 @@ public function show($id)
 
         try {
             DB::transaction(function () use ($validated, $order, $total) {
+                $order = Purchase::withoutGlobalScope('tenant')->where('company_id', $order->company_id)
+                    ->lockForUpdate()->findOrFail($order->id);
+                if ($this->hasLinkedGoodsReceipts($order)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'items' => 'Reverse the linked Goods Received Notes before changing this purchase order.',
+                    ]);
+                }
+
                 if (Schema::hasColumn('purchases', 'purchase_no')) {
                     $order->purchase_no = $validated['purchase_id'];
                 }

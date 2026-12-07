@@ -8,6 +8,7 @@ use App\Models\PurchaseItem;
 use App\Models\SupplierPayment;
 use App\Models\Bank;
 use App\Models\Account;
+use App\Models\Transaction;
 use App\Support\LedgerService;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +21,7 @@ class SupplierController extends Controller
 {
     private function purchaseGrossTotal($purchase): float
     {
-        return round(abs((float) ($purchase->total_amount ?? 0)), 2);
+        return $purchase->payableAmount();
     }
 
     private function supplierPaymentQueryForSupplier(int $supplierId)
@@ -314,7 +315,12 @@ class SupplierController extends Controller
 
         $nameColumn = $this->resolveNameColumn();
         $payload[$nameColumn] = $request->input('name');
-        $supplier = Supplier::create($payload);
+        $supplier = DB::transaction(function () use ($payload) {
+            $supplier = Supplier::create($payload);
+            LedgerService::postPayableOpening($supplier, (float) $supplier->opening_balance, $supplier->opening_balance_date ?: $supplier->created_at);
+
+            return $supplier;
+        });
 
         if ($request->expectsJson()) {
             return response()->json(['supplier' => ['id' => $supplier->id, 'name' => $supplier->{$nameColumn}]], 201);
@@ -761,11 +767,14 @@ class SupplierController extends Controller
                         $purchase->fresh(),
                         $amount,
                         $request->input('method') ?: ($bank?->name ?: 'Bank Transfer'),
-                        $paymentGroup
+                        $paymentGroup,
+                        (int) ($account?->id ?? $bank?->account_id) ?: null,
+                        $paymentDate
                     );
                 }
 
                 if ($openingBalancePayment > 0) {
+                    $supplier = $this->applyTenantScope(Supplier::query())->whereKey($supplier->id)->lockForUpdate()->firstOrFail();
                     $currentOpeningBalance = (float) ($supplier->opening_balance ?? 0);
                     $amount = min($currentOpeningBalance, $openingBalancePayment);
 
@@ -790,6 +799,11 @@ class SupplierController extends Controller
                                 'created_by' => auth()->id(),
                             ], $this->supplierPaymentSourcePayload($bank, $account, $sourceBalanceCursor, $amount)));
                         }
+                        LedgerService::postSupplierOpeningBalancePayment(
+                            (int) $supplier->id, $amount, $request->input('method') ?: $bank?->name,
+                            $paymentGroup, (int) ($account?->id ?? $bank?->account_id) ?: null, $paymentDate,
+                            auth()->id(), $activeBranch['id'], $activeBranch['name']
+                        );
                     }
                 }
             });
@@ -811,7 +825,28 @@ class SupplierController extends Controller
         $nameColumn = $this->resolveNameColumn();
         $payload[$nameColumn] = $request->input('name');
 
-        $supplier->update($payload);
+        DB::transaction(function () use ($supplier, $payload) {
+            $supplier = $supplier->newQuery()->whereKey($supplier->id)->lockForUpdate()->firstOrFail();
+            $supplier->fill($payload);
+            $amountChanged = round((float) $supplier->opening_balance, 2) !== round((float) $supplier->getRawOriginal('opening_balance'), 2);
+            $dateChanged = $supplier->isDirty('opening_balance_date') && (float) $supplier->opening_balance !== 0.0;
+            if ($amountChanged || $dateChanged) {
+                $hasOpening = Schema::hasTable('transactions') && Transaction::withoutGlobalScope('tenant')
+                    ->where('company_id', $supplier->company_id)
+                    ->where('related_type', Supplier::class)->where('related_id', $supplier->id)
+                    ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)->exists();
+                if ($hasOpening || $this->openingBalancePaidTotal($supplier->id) > 0) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'opening_balance' => 'This opening balance has ledger activity. Review its postings in General Ledger before making a correction.',
+                    ]);
+                }
+                $supplier->save();
+                LedgerService::postPayableOpening($supplier, (float) $supplier->opening_balance, $supplier->opening_balance_date ?: $supplier->created_at);
+
+                return;
+            }
+            $supplier->save();
+        });
         return redirect()->route('suppliers.index')->with('success', 'Supplier updated successfully.');
     }
 
@@ -1031,7 +1066,10 @@ class SupplierController extends Controller
             return 0.0;
         }
 
-        $purchaseColumns = ['id', 'supplier_id', 'total_amount'];
+        $purchaseColumns = array_filter([
+            'id', 'supplier_id', 'company_id', 'total_amount',
+            Schema::hasColumn('purchases', 'is_purchase_order') ? 'is_purchase_order' : null,
+        ]);
         if (Schema::hasColumn('purchases', 'paid_amount')) {
             $purchaseColumns[] = 'paid_amount';
         }
@@ -1039,7 +1077,7 @@ class SupplierController extends Controller
         $query = Purchase::query()->where('supplier_id', $supplierId);
         $this->applyTenantScope($query, 'purchases');
         $this->applyBranchScopeToPurchases($query);
-        $purchases = $query->get($purchaseColumns);
+        $purchases = $query->select($purchaseColumns)->withPostedPayable()->get();
 
         return round((float) $purchases->sum(fn ($purchase) => $this->resolvePurchaseOutstandingAmount($purchase)), 2);
     }
@@ -1060,14 +1098,16 @@ class SupplierController extends Controller
             ->select(array_values(array_filter([
                 'id',
                 'supplier_id',
+                'company_id',
                 'total_amount',
+                Schema::hasColumn('purchases', 'is_purchase_order') ? 'is_purchase_order' : null,
                 Schema::hasColumn('purchases', 'paid_amount') ? 'paid_amount' : null,
             ])));
 
         $this->applyTenantScope($query, 'purchases');
         $this->applyBranchScopeToPurchases($query);
 
-        return $query->get()
+        return $query->withPostedPayable()->get()
             ->groupBy('supplier_id')
             ->map(fn ($purchases) => round((float) collect($purchases)->sum(fn ($purchase) => $this->resolvePurchaseOutstandingAmount($purchase)), 2))
             ->all();
@@ -1088,12 +1128,14 @@ class SupplierController extends Controller
             $query = Purchase::query()->select(array_values(array_filter([
                 'id',
                 'supplier_id',
+                'company_id',
                 'total_amount',
+                Schema::hasColumn('purchases', 'is_purchase_order') ? 'is_purchase_order' : null,
                 Schema::hasColumn('purchases', 'paid_amount') ? 'paid_amount' : null,
             ])));
             $this->applyTenantScope($query, 'purchases');
             $this->applyBranchScopeToPurchases($query);
-            $purchaseBalances = round((float) $query->get()->sum(fn ($purchase) => $this->resolvePurchaseOutstandingAmount($purchase)), 2);
+            $purchaseBalances = round((float) $query->withPostedPayable()->get()->sum(fn ($purchase) => $this->resolvePurchaseOutstandingAmount($purchase)), 2);
         }
 
         return $openingBalances + $purchaseBalances;

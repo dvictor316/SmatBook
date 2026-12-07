@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\Product;
 use App\Models\Transaction;
 use App\Support\ScopesFinancialStatements;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class GeneralLedgerController extends Controller
 {
@@ -126,6 +129,111 @@ class GeneralLedgerController extends Controller
             'activeBranch' => $activeBranch,
             'source' => $source,
             'unmappedOnly' => $unmappedOnly,
+            'reversibleEntries' => $request->user()?->canManageRoles()
+                ? $this->reversibleEntries($entries->getCollection())
+                : [],
         ]);
+    }
+
+    private function isProductOpening(Transaction $entry): bool
+    {
+        return $entry->transaction_type === Transaction::TYPE_OPENING_BALANCE
+            && $entry->related_type === Product::class
+            && $entry->reference === 'PROD-OB-'.$entry->related_id;
+    }
+
+    private function isManualJournal(Transaction $entry): bool
+    {
+        return $entry->transaction_type === Transaction::TYPE_JOURNAL
+            && $entry->related_type === Transaction::class
+            && (int) $entry->related_id === (int) $entry->id;
+    }
+
+    private function reversibleEntries($entries): array
+    {
+        $candidates = $entries->filter(fn ($entry) => $this->isManualJournal($entry)
+            || ($this->isProductOpening($entry) && (float) $entry->debit > 0));
+        if ($candidates->isEmpty()) {
+            return [];
+        }
+
+        $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id);
+        $productIds = $candidates->filter(fn ($entry) => $this->isProductOpening($entry))->pluck('related_id');
+        $existingProducts = Product::withoutGlobalScopes()->where('company_id', $companyId)->whereKey($productIds)->pluck('id')->flip();
+        $reversed = Transaction::withoutGlobalScopes()->where('company_id', $companyId)
+            ->where('related_type', Transaction::class)->where('transaction_type', Transaction::TYPE_ADJUSTMENT)
+            ->whereIn('related_id', $candidates->modelKeys())->pluck('related_id')->flip();
+
+        return $candidates->filter(fn ($entry) => !$reversed->has($entry->id)
+            && ($this->isManualJournal($entry) || !$existingProducts->has($entry->related_id)))
+            ->pluck('id')->flip()->all();
+    }
+
+    public function reverse(Request $request, int $entryId)
+    {
+        abort_unless($request->user()?->canManageRoles(), 403);
+        $validated = $request->validate([
+            'password' => ['bail', 'required', 'string', 'current_password'],
+            'reason' => ['required', 'string', 'max:150'],
+        ]);
+
+        $companyId = (int) (session('current_tenant_id') ?? $request->user()->company_id);
+        abort_unless($companyId > 0, 403);
+        $branch = $this->resolveActiveBranch($request);
+
+        DB::transaction(function () use ($request, $entryId, $validated, $companyId, $branch) {
+            $tenantEntries = Transaction::withoutGlobalScopes()->where('company_id', $companyId);
+            $entry = $this->statementLedger($request, now(), $branch)->lockForUpdate()->findOrFail($entryId);
+            $original = (clone $tenantEntries)->whereNull('deleted_at')
+                ->where('transaction_type', $entry->transaction_type)
+                ->where('related_type', $entry->related_type)->where('related_id', $entry->related_id);
+            if ($this->isProductOpening($entry) && (float) $entry->debit > 0) {
+                if (Product::withoutGlobalScopes()->where('company_id', $companyId)->whereKey($entry->related_id)->exists()
+                    || (clone $tenantEntries)->whereNull('deleted_at')->where('related_type', Product::class)
+                        ->where('related_id', $entry->related_id)->where('transaction_type', '!=', Transaction::TYPE_OPENING_BALANCE)->exists()) {
+                    throw ValidationException::withMessages(['reason' => 'Review the product and its stock movements before correcting this opening balance.']);
+                }
+            } elseif (!$this->isManualJournal($entry)) {
+                throw ValidationException::withMessages(['reason' => 'Correct this transaction from the original document or through Ledger Review.']);
+            }
+
+            $reference = 'REV-GL-'.$entry->id;
+            if ((clone $tenantEntries)->where('related_type', Transaction::class)->where('related_id', $entry->id)
+                ->where('reference', $reference)->exists()) {
+                throw ValidationException::withMessages(['reason' => 'This journal already has a reversal.']);
+            }
+
+            $lines = $original->orderBy('id')->lockForUpdate()->get();
+            $accountIds = $lines->pluck('account_id')->unique();
+            $validAccounts = Account::withoutGlobalScopes()->where('company_id', $companyId)->whereIn('id', $accountIds)->count();
+            if ($lines->count() < 2 || ($this->isProductOpening($entry) && $lines->count() !== 2)
+                || round($lines->sum('debit'), 2) <= 0 || round($lines->sum('debit') - $lines->sum('credit'), 2) !== 0.0
+                || $validAccounts !== $accountIds->count()
+                || $lines->contains(fn ($line) => $line->branch_id !== $entry->branch_id || $line->branch_name !== $entry->branch_name)) {
+                throw ValidationException::withMessages(['reason' => 'This posting needs reconciliation in Ledger Review before it can be reversed.']);
+            }
+
+            foreach ($lines as $line) {
+                Transaction::create([
+                    'company_id' => $companyId,
+                    'branch_id' => $line->branch_id,
+                    'branch_name' => $line->branch_name,
+                    'account_id' => $line->account_id,
+                    'transaction_date' => now()->toDateString(),
+                    'reference' => $reference,
+                    'description' => 'Reversal of '.$entry->reference.' by '.$request->user()->name.' — '.$validated['reason'],
+                    'debit' => $line->credit,
+                    'credit' => $line->debit,
+                    'balance' => 0,
+                    'transaction_type' => Transaction::TYPE_ADJUSTMENT,
+                    'related_type' => Transaction::class,
+                    'related_id' => $entry->id,
+                    'user_id' => $request->user()->id,
+                ]);
+            }
+        }, 3);
+
+        return redirect()->route('general-ledger', ['reference' => 'REV-GL-'.$entryId])
+            ->with('success', 'Journal reversed. The original posting and reversal are retained in General Ledger.');
     }
 }

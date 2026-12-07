@@ -17,9 +17,9 @@
             </div>
             @can('delete-goods-received-notes')
             <div class="col-auto d-flex gap-2">
-                <form action="{{ route('grn.destroy', $grn) }}" method="POST" onsubmit="return confirm('Delete this goods received note and reverse any stock received?')">
+                <form action="{{ route('grn.destroy', $grn) }}" method="POST" onsubmit="return confirm('Reverse this receipt? This will remove its received stock and reverse any posted ledger entry.')">
                     @csrf @method('DELETE')
-                    <button class="btn btn-sm btn-outline-danger">Delete</button>
+                    <button class="btn btn-sm btn-outline-danger">Reverse receipt</button>
                 </form>
             </div>
             @endcan
@@ -28,6 +28,9 @@
 
     @if(session('success'))
         <div class="alert alert-success">{{ session('success') }}</div>
+    @endif
+    @if($grn->purchase_order_id && !$grn->purchaseOrder)
+        <div class="alert alert-warning">The original purchase order is missing. Any remaining stock from this receipt must be available in the receiving branch to reverse it.</div>
     @endif
     @error('grn')
         <div class="alert alert-danger" role="alert">{{ $message }}</div>

@@ -1441,6 +1441,10 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
     Route::get('/general-ledger', [GeneralLedgerController::class, 'index'])
         ->middleware('plan.access:pro,enterprise')
         ->name('general-ledger');
+    Route::post('/general-ledger/{entryId}/reverse', [GeneralLedgerController::class, 'reverse'])
+        ->whereNumber('entryId')
+        ->middleware(['plan.access:pro,enterprise', 'throttle:6,1,ledger-reversal'])
+        ->name('general-ledger.reverse');
     Route::post('/reports/ledger-corrections/{proposal}/approve', [\App\Http\Controllers\LedgerCorrectionController::class, 'approve'])
         ->whereNumber('proposal')
         ->name('reports.ledger-corrections.approve');

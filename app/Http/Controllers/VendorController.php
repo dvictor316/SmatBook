@@ -11,6 +11,7 @@ use Illuminate\Routing\Redirector;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Log;
+use App\Support\LedgerService;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
@@ -151,25 +152,27 @@ class VendorController extends Controller
             $validated['branch_name'] = $this->getActiveBranchContext()['name'];
         }
 
-        // 1. Create the Vendor account
-        $vendor = Vendor::create($validated);
+        DB::transaction(function () use ($validated, $request) {
+            $vendor = Vendor::create($validated);
 
-        // 2. Create the initial ledger transaction regardless of the balance amount
-        $initialAmount = (float) $request->input('balance', 0.00);
+            $initialAmount = (float) $request->input('balance', 0.00);
 
-        VendorLedgerTransaction::create([
-            'vendor_id' => $vendor->id,
-            'name' => 'Initial Balance on Creation',
-            'reference' => 'SYS-INIT',
-            'mode' => 'System',
-            'amount' => $initialAmount,
-            'company_id' => Schema::hasColumn('vendor_ledger_transactions', 'company_id')
-                ? (session('current_tenant_id') ?? auth()->user()?->company_id)
-                : null,
-            'user_id' => Schema::hasColumn('vendor_ledger_transactions', 'user_id') ? auth()->id() : null,
-            'branch_id' => Schema::hasColumn('vendor_ledger_transactions', 'branch_id') ? ($this->getActiveBranchContext()['id'] ?? null) : null,
-            'branch_name' => Schema::hasColumn('vendor_ledger_transactions', 'branch_name') ? ($this->getActiveBranchContext()['name'] ?? null) : null,
-        ]);
+            VendorLedgerTransaction::create([
+                'vendor_id' => $vendor->id,
+                'name' => 'Initial Balance on Creation',
+                'reference' => 'SYS-INIT',
+                'mode' => 'System',
+                'amount' => $initialAmount,
+                'company_id' => Schema::hasColumn('vendor_ledger_transactions', 'company_id')
+                    ? (session('current_tenant_id') ?? auth()->user()?->company_id)
+                    : null,
+                'user_id' => Schema::hasColumn('vendor_ledger_transactions', 'user_id') ? auth()->id() : null,
+                'branch_id' => Schema::hasColumn('vendor_ledger_transactions', 'branch_id') ? ($this->getActiveBranchContext()['id'] ?? null) : null,
+                'branch_name' => Schema::hasColumn('vendor_ledger_transactions', 'branch_name') ? ($this->getActiveBranchContext()['name'] ?? null) : null,
+            ]);
+
+            LedgerService::postPayableOpening($vendor, $initialAmount, $vendor->created_at);
+        });
 
         return redirect()->route('vendors.index')->with('success', 'Vendor added successfully!');
     }
@@ -279,6 +282,9 @@ class VendorController extends Controller
     {
         $vendor = $this->applyTenantScope(Vendor::query())->findOrFail($id);
         $transaction = $this->vendorLedgerQuery((int) $vendor->id)->findOrFail($transactionId);
+        if ($transaction->reference === 'SYS-INIT' && (float) $transaction->amount !== 0.0) {
+            return back()->with('error', 'Review the vendor opening balance in General Ledger before correcting it.');
+        }
 
         $validated = $request->validate([
             'name' => 'required|string|max:191',
@@ -298,6 +304,9 @@ class VendorController extends Controller
     {
         $vendor = $this->applyTenantScope(Vendor::query())->findOrFail($id);
         $transaction = $this->vendorLedgerQuery((int) $vendor->id)->findOrFail($transactionId);
+        if ($transaction->reference === 'SYS-INIT' && (float) $transaction->amount !== 0.0) {
+            return back()->with('error', 'Review the vendor opening balance in General Ledger before correcting it.');
+        }
         $transaction->delete();
 
         return redirect()

@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\{CheckPlanAccess, EnforceDeviceSessionLimit, ForceLogoutExpiredSession, RequireActiveBranch, SubscriptionActive, VerifyTenantSession};
+use App\Models\{Account, Company, Product, Transaction, User};
+use App\Support\LedgerService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+class LedgerReversalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function workspace(): User
+    {
+        $company = Company::create(['name' => 'Ledger workspace']);
+        $admin = User::factory()->create([
+            'company_id' => $company->id, 'role' => 'admin', 'password' => Hash::make('ledger-password'),
+        ]);
+        $this->withoutMiddleware([
+            CheckPlanAccess::class, EnforceDeviceSessionLimit::class, ForceLogoutExpiredSession::class,
+            RequireActiveBranch::class, SubscriptionActive::class, VerifyTenantSession::class,
+        ])->actingAs($admin)->withSession([
+            'current_tenant_id' => $company->id, 'active_branch_id' => 'hq', 'active_branch_name' => 'Headquarters',
+        ]);
+
+        return $admin;
+    }
+
+    public function test_account_codes_can_repeat_in_another_company_only(): void
+    {
+        $first = $this->workspace();
+        $payload = ['code' => '001', 'name' => 'Cash', 'type' => 'Asset'];
+        $this->post(route('settings.chart-of-accounts.store'), $payload)->assertSessionHasNoErrors();
+        $this->post(route('settings.chart-of-accounts.store'), $payload)->assertSessionHasErrors('code');
+
+        $second = $this->workspace();
+        $this->post(route('settings.chart-of-accounts.store'), $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('accounts', ['company_id' => $first->company_id, 'code' => '001']);
+        $this->assertDatabaseHas('accounts', ['company_id' => $second->company_id, 'code' => '001']);
+    }
+
+    public function test_manual_journal_reversal_keeps_other_journals_with_the_same_reference(): void
+    {
+        $admin = $this->workspace();
+        $cash = Account::create(['company_id' => $admin->company_id, 'name' => 'Bank', 'code' => '100', 'type' => 'Asset']);
+        $equity = Account::create(['company_id' => $admin->company_id, 'name' => 'Equity', 'code' => '300', 'type' => 'Equity']);
+        $payload = [
+            'transaction_date' => now()->toDateString(), 'reference' => 'REUSED',
+            'lines' => [
+                ['account_id' => $cash->id, 'debit' => 10],
+                ['account_id' => $equity->id, 'credit' => 10],
+            ],
+        ];
+        $this->post(route('settings.manual-journal.store'), $payload)->assertSessionHas('success');
+        $this->post(route('settings.manual-journal.store'), $payload)->assertSessionHas('success');
+        $journals = Transaction::where('reference', 'REUSED')->orderBy('id')->get()->groupBy('related_id');
+        $this->assertCount(2, $journals);
+        $first = $journals->first()->first();
+        $this->post(route('general-ledger.reverse', $first), ['password' => 'ledger-password', 'reason' => 'Duplicate journal'])
+            ->assertSessionHas('success');
+        $this->assertEquals(10, Transaction::where('account_id', $cash->id)->sum('debit')
+            - Transaction::where('account_id', $cash->id)->sum('credit'));
+    }
+
+    public function test_deleted_product_opening_requires_an_admin_password_and_reverses_the_whole_journal_once(): void
+    {
+        $admin = $this->workspace();
+        $product = Product::create([
+            'company_id' => $admin->company_id, 'user_id' => $admin->id, 'branch_id' => 'hq',
+            'name' => 'Rice', 'sku' => 'REV-RICE', 'stock' => 10, 'purchase_price' => 30, 'price' => 40,
+        ]);
+        LedgerService::postProductOpeningStock($product, 10, 'hq', 'Headquarters');
+        $original = Transaction::where('related_type', Product::class)->where('related_id', $product->id)
+            ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE);
+        $debit = (clone $original)->where('debit', '>', 0)->sole();
+
+        $this->delete(route('inventory.Products.destroy', $product))->assertSessionHasErrors('product_ids');
+        $this->post(route('general-ledger.reverse', $debit), ['password' => 'ledger-password', 'reason' => 'Deleted stock confirmed'])
+            ->assertSessionHasErrors('reason');
+        DB::table('products')->where('id', $product->id)->delete();
+
+        $cashier = User::factory()->create(['company_id' => $admin->company_id, 'role' => 'cashier']);
+        $this->actingAs($cashier)->postJson(route('general-ledger.reverse', $debit), [
+            'password' => 'ledger-password', 'reason' => 'Deleted stock confirmed',
+        ])->assertForbidden();
+
+        $this->actingAs($admin)->get(route('general-ledger'))->assertOk()->assertSee('Reverse posting');
+        $this->post(route('general-ledger.reverse', $debit), ['password' => 'incorrect', 'reason' => 'Deleted stock confirmed'])
+            ->assertSessionHasErrors('password');
+
+        $this->post(route('general-ledger.reverse', $debit), ['password' => 'ledger-password', 'reason' => 'Deleted stock confirmed'])
+            ->assertSessionHas('success');
+        $this->post(route('general-ledger.reverse', $debit), ['password' => 'ledger-password', 'reason' => 'Duplicate'])
+            ->assertSessionHasErrors('reason');
+
+        $reversal = Transaction::where('reference', 'REV-GL-'.$debit->id);
+        $this->assertSame(2, $original->count());
+        $this->assertSame(2, $reversal->count());
+        $this->assertEquals(300, (clone $reversal)->where('account_id', $debit->account_id)->sole()->credit);
+        $inventory = Account::whereKey($debit->account_id)->sole();
+        $this->assertEquals(0, Transaction::where('account_id', $inventory->id)->sum('debit')
+            - Transaction::where('account_id', $inventory->id)->sum('credit'));
+        $this->assertEquals($admin->id, (clone $reversal)->firstOrFail()->user_id);
+    }
+}
