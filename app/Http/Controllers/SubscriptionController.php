@@ -722,11 +722,22 @@ class SubscriptionController extends Controller
                     ->with('info', 'Demo workspace is already active. Checkout is skipped for demo users.');
             }
 
-            // Already paid / active -> keep users out of checkout/payment pages
+            $isTrialPaymentCheckout = (int) session('trial_payment_subscription_id', 0) === (int) $subscription->id
+                && $subscription->isTrial();
+
+            // Already paid / active -> keep users out of checkout/payment pages.
+            // A manager-authorized early trial payment is the only exception.
             if (in_array(strtolower((string) $subscription->payment_status), ['paid', 'free'], true)
                 || strtolower((string) $subscription->status) === 'active') {
+                if (! $isTrialPaymentCheckout) {
+                    return redirect()->route('home')
+                        ->with('info', 'Your subscription is already active.');
+                }
+            }
+
+            if ($isTrialPaymentCheckout && ! $subscription->isValid()) {
                 return redirect()->route('home')
-                    ->with('info', 'Your subscription is already active.');
+                    ->with('error', 'This trial is no longer active and cannot be paid through this link.');
             }
 
             $isDeploymentCheckout = $this->isDeploymentCheckout($subscription);
@@ -891,12 +902,18 @@ class SubscriptionController extends Controller
                 : redirect()->route('saas.checkout', $subscription->id)->with('error', $message);
         }
 
+        $isTrialPaymentCheckout = (int) session('trial_payment_subscription_id', 0) === (int) $subscription->id
+            && $subscription->isTrial()
+            && $subscription->isValid();
+
         if (
             in_array(strtolower((string) $subscription->payment_status), ['paid', 'free'], true)
             || in_array(strtolower((string) $subscription->status), ['active', 'trial'], true)
         ) {
-            return redirect()->route('home')
-                ->with('info', 'Your subscription is already active.');
+            if (! $isTrialPaymentCheckout) {
+                return redirect()->route('home')
+                    ->with('info', 'Your subscription is already active.');
+            }
         }
 
         $availableGateways = $this->availableCheckoutGateways();
@@ -1480,7 +1497,7 @@ class SubscriptionController extends Controller
 
             $managerId = $this->resolveDeploymentManagerId($subscription);
 
-            if ($this->subscriptionIsAlreadyPaid($subscription)) {
+            if ($this->subscriptionIsAlreadyPaid($subscription) && ! $subscription->isTrial()) {
                 DB::commit();
                 session([
                     'last_paid_subscription_id' => $subscription->id,
@@ -1623,6 +1640,7 @@ class SubscriptionController extends Controller
                 'deployment_commission_rate',
                 'deployment_plan_name',
                 'deployment_subscription_id',
+                'trial_payment_subscription_id',
                 'current_tenant_id',
                 'current_tenant_name',
             ]);

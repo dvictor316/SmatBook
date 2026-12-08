@@ -1862,6 +1862,23 @@ private function formatDeploymentAmount(float $amount): string
         return view('deployment.companies.view', compact('company'));
     }
 
+    public function payForTrialCompany($id)
+    {
+        $company = $this->managedCompanies()
+            ->with(['subscription' => fn ($q) => $q->withoutGlobalScope('tenant')])
+            ->findOrFail($id);
+        $subscription = $company->subscription;
+
+        if (! $subscription || ! $subscription->isTrial() || ! $subscription->isValid()) {
+            return redirect()->route('deployment.companies.view', $company->id)
+                ->with('error', 'Only an active trial subscription can be paid early.');
+        }
+
+        session(['trial_payment_subscription_id' => (int) $subscription->id]);
+
+        return redirect()->route('saas.checkout', $subscription->id);
+    }
+
     public function editCompany($id) {
         $company = $this->managedCompanies()->findOrFail($id);
         return view('deployment.companies.edit', compact('company'));

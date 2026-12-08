@@ -380,6 +380,7 @@ Route::middleware(['auth', 'manager.verified'])
         Route::get('/create',     [DeploymentManagerController::class, 'createCompany'])    ->name('create');  // ← was missing
         Route::get('/active',     [DeploymentManagerController::class, 'activeCompanies'])  ->name('active');
         Route::get('/pending',    [DeploymentManagerController::class, 'pendingCompanies']) ->name('pending');
+        Route::post('/{id}/pay-trial', [DeploymentManagerController::class, 'payForTrialCompany'])->name('pay-trial');
         Route::get('/{id}',       [DeploymentManagerController::class, 'viewCompany'])      ->name('view');
         Route::get('/{id}/edit',  [DeploymentManagerController::class, 'editCompany'])      ->name('edit');
         Route::put('/{id}',       [DeploymentManagerController::class, 'updateCompany'])    ->name('update');

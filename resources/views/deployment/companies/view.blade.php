@@ -30,6 +30,12 @@
                 @else
                     <span class="btn btn-light border disabled">Deployment Locked</span>
                 @endif
+                @if($company->subscription?->isTrial() && $company->subscription->isValid())
+                    <form method="POST" action="{{ route('deployment.companies.pay-trial', $company->id) }}">
+                        @csrf
+                        <button type="submit" class="btn btn-success">Pay Now</button>
+                    </form>
+                @endif
             </div>
         </div>
     </div>

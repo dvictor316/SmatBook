@@ -1,0 +1,142 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Company;
+use App\Models\Subscription;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class DeploymentTrialPaymentTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_managed_active_trial_can_be_paid_without_losing_access_before_confirmation(): void
+    {
+        config(['services.paystack.secretKey' => 'sk_test_12345678901234567890']);
+        Http::fake([
+            'api.paystack.co/transaction/initialize' => Http::response([
+                'status' => true,
+                'data' => ['authorization_url' => 'https://paystack.test/checkout'],
+            ]),
+        ]);
+
+        [$manager, $company, $subscription] = $this->createManagedTrial();
+        $this->withoutMiddleware()->actingAs($manager);
+
+        $this->get(route('deployment.companies.index'))
+            ->assertOk()
+            ->assertSee('Pay Now');
+        $this->get(route('deployment.companies.view', $company->id))
+            ->assertOk()
+            ->assertSee('Pay Now');
+        $this->post(route('deployment.companies.pay-trial', $company->id))
+            ->assertRedirect(route('saas.checkout', $subscription->id));
+        $this->get(route('saas.checkout', $subscription->id))->assertOk();
+
+        $this->post(route('saas.payment.process.checkout', $subscription->id), ['gateway' => 'paystack'])
+            ->assertRedirect('https://paystack.test/checkout');
+
+        $this->assertSame('trial', strtolower((string) $subscription->fresh()->status));
+        $this->assertSame('free', strtolower((string) $subscription->fresh()->payment_status));
+        $this->assertTrue($subscription->fresh()->isValid());
+
+        $subscription->refresh();
+        Http::fake([
+            'api.paystack.co/transaction/verify/*' => Http::response([
+                'status' => true,
+                'data' => [
+                    'reference' => (string) $subscription->transaction_reference,
+                    'status' => 'success',
+                    'amount' => 2000000,
+                    'currency' => 'NGN',
+                    'metadata' => [
+                        'subscription_id' => (string) $subscription->id,
+                        'product' => 'smartprobook',
+                    ],
+                ],
+            ]),
+        ]);
+
+        $this->get(route('saas.payment.callback', [
+            'sub_id' => $subscription->id,
+            'gateway' => 'paystack',
+            'reference' => $subscription->transaction_reference,
+        ]))->assertRedirect(route('deployment.dashboard'));
+
+        $this->assertSame('active', strtolower((string) $subscription->fresh()->status));
+        $this->assertSame('paid', strtolower((string) $subscription->fresh()->payment_status));
+        $this->assertTrue($subscription->fresh()->end_date->isAfter(now()->addMonths(11)));
+        $this->assertSame('active', strtolower((string) $company->fresh()->status));
+    }
+
+    public function test_trial_checkout_is_blocked_without_the_manager_payment_handoff(): void
+    {
+        [$manager, , $subscription] = $this->createManagedTrial();
+        $this->withoutMiddleware()->actingAs($manager);
+
+        $this->get(route('saas.checkout', $subscription->id))
+            ->assertRedirect(route('home'));
+        $this->post(route('saas.payment.process.checkout', $subscription->id), ['gateway' => 'paystack'])
+            ->assertRedirect(route('home'));
+        $this->assertSame('trial', strtolower((string) $subscription->fresh()->status));
+        $this->assertSame('free', strtolower((string) $subscription->fresh()->payment_status));
+    }
+
+    public function test_manager_cannot_start_payment_for_an_unmanaged_trial_company(): void
+    {
+        [, $company, $subscription] = $this->createManagedTrial();
+        $otherManager = User::factory()->create(['role' => 'agent', 'is_verified' => 1, 'status' => 'active']);
+        $this->withoutMiddleware()->actingAs($otherManager);
+
+        $response = $this->post(route('deployment.companies.pay-trial', $company->id));
+        $this->assertNotSame(
+            route('saas.checkout', $subscription->id),
+            $response->headers->get('Location'),
+            'An unrelated manager must not be sent to a client trial checkout.'
+        );
+        $response->assertSessionMissing('trial_payment_subscription_id');
+    }
+
+    private function createManagedTrial(): array
+    {
+        $manager = User::factory()->create(['role' => 'agent', 'is_verified' => 1, 'status' => 'active']);
+        $owner = User::factory()->create(['role' => 'admin', 'is_verified' => 1, 'status' => 'active']);
+        $company = Company::create([
+            'user_id' => $owner->id,
+            'owner_id' => $owner->id,
+            'name' => 'Trial Payment Business',
+            'email' => $owner->email,
+            'status' => 'active',
+            'plan' => 'Starter',
+            'domain_prefix' => 'trial-payment-business',
+        ]);
+        $owner->forceFill(['company_id' => $company->id])->save();
+        DB::table('deployment_companies')->insert([
+            'manager_id' => $manager->id,
+            'company_id' => $company->id,
+            'deployment_status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $subscription = Subscription::create([
+            'user_id' => $owner->id,
+            'company_id' => $company->id,
+            'deployed_by' => $manager->id,
+            'plan' => 'Starter',
+            'subscriber_name' => $owner->name,
+            'domain_prefix' => 'trial-payment-business',
+            'amount' => 20000,
+            'billing_cycle' => 'yearly',
+            'status' => 'Trial',
+            'payment_status' => 'free',
+            'start_date' => now()->subDays(5),
+            'end_date' => now()->addDays(25),
+        ]);
+
+        return [$manager, $company, $subscription];
+    }
+}
