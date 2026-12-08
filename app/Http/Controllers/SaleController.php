@@ -1169,7 +1169,7 @@ class SaleController extends Controller
 
     private function visibleSaleDocument(int|string $id, array $relations): Sale
     {
-        $query = Sale::with($relations);
+        $query = Sale::with(array_filter($relations, fn ($relation) => ! str_starts_with($relation, 'items.')));
         $this->applyTenantScope($query, 'sales');
         $user = auth()->user();
         if ($user && !$user->isSuperAdmin() && $user->hasPermissionTo('sales.pos.view')
@@ -1180,7 +1180,7 @@ class SaleController extends Controller
             $this->applyBranchScope($query, 'sales');
         }
 
-        return $query->findOrFail($id);
+        return $query->findOrFail($id)->loadDocumentItems();
     }
 
 
@@ -2936,8 +2936,9 @@ public function create()
 
     public function edit($id)
     {
-        $sale = $this->findScopedSale($id, ['items.product']);
+        $sale = $this->findScopedSale($id);
         abort_if(!$sale, 404);
+        $sale->loadDocumentItems();
 
         $customers = $this->scopedCustomers()->get();
         if ($sale->customer_id && !$customers->contains('id', $sale->customer_id)) {
@@ -2979,12 +2980,22 @@ public function create()
             }
             $sale = Sale::query()->whereKey($sale->id)->lockForUpdate()->firstOrFail();
 
-            $lines = collect($request->items)->map(function ($item) {
+            $branch = ($sale->branch_id || $sale->branch_name)
+                ? ['id' => $sale->branch_id, 'name' => $sale->branch_name]
+                : $this->getActiveBranchContext();
+            $schema = app(SchemaColumnCache::class);
+            $lineScope = $schema->filterPayload('sale_items', [
+                'company_id' => $companyId ?: null,
+                'branch_id' => $branch['id'],
+                'branch_name' => $branch['name'],
+            ]);
+            $lines = collect($request->items)->map(function ($item) use ($lineScope) {
                 $subtotal = round((float) $item['quantity'] * (float) $item['rate'], 2);
                 $discount = (float) ($item['discount'] ?? 0);
 
-                return [
+                return $lineScope + [
                     'product_id' => $item['product_id'],
+                    'price_level' => $item['price_level'] ?? 'retail',
                     'qty' => $item['quantity'],
                     'unit_price' => $item['rate'],
                     'discount' => $discount,
@@ -3013,7 +3024,7 @@ public function create()
                 'payment_status' => $balance <= 0 ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid'),
             ]);
 
-            $sale->items()->delete();
+            $sale->documentItems()->delete();
             $sale->items()->createMany($lines->all());
 
             LedgerService::postSale($sale->fresh());

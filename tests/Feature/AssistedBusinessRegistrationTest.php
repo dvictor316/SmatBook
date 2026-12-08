@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\RegistrationEmailApprovalMail;
+use App\Mail\EmailVerificationCodeMail;
 use App\Models\DeploymentManager;
 use App\Models\Plan;
 use App\Models\Subscription;
@@ -37,6 +38,14 @@ class AssistedBusinessRegistrationTest extends TestCase
         $token = basename(parse_url($mail->verificationUrl, PHP_URL_PATH));
         $this->post(route('registration-verification.verify', $token), ['code' => $mail->code])
             ->assertOk()->assertSee('Email confirmed');
+    }
+
+    private function verifyAssistedOwnerEmail()
+    {
+        $mail = Mail::sent(EmailVerificationCodeMail::class)->last();
+        $this->assertNotNull($mail);
+        $this->get($mail->verificationUrl)->assertOk();
+        return $this->post(route('email-verification.verify'), ['code' => $mail->code]);
     }
 
     public function test_payment_gateway_receives_the_email_of_the_person_initiating_checkout(): void
@@ -194,18 +203,13 @@ class AssistedBusinessRegistrationTest extends TestCase
             ];
 
             $this->actingAs($registrar);
-            $this->approveRegistrationEmail($email, 'assisted');
             $response = $this->post(route($registration['route']), $registrationPayload);
 
             $subscription = \DB::table('subscriptions')->where('deployed_by', $registrar->id)->first();
             $customer = User::where('email', $email)->first();
             $company = \DB::table('companies')->where('domain_prefix', $slug)->first();
             $this->assertNotNull($subscription, "{$role} registration did not create a subscription.");
-            $response->assertRedirect(route(match ($role) {
-                'agent' => 'agent.dashboard',
-                'state_manager' => 'deployment.dashboard',
-                default => 'super_admin.dashboard',
-            }));
+            $response->assertRedirect(route('email-verification.notice'));
             $response->assertSessionHasNoErrors();
             $this->assertNotNull($customer);
             $this->assertNotNull($company);
@@ -213,7 +217,7 @@ class AssistedBusinessRegistrationTest extends TestCase
             $this->assertSame((int) $company->id, (int) $customer->company_id);
             $this->assertSame('active', strtolower((string) $customer->status));
             $this->assertSame(1, (int) $customer->is_verified);
-            $this->assertNotNull($customer->email_verified_at);
+            $this->assertNull($customer->email_verified_at);
             $this->assertSame('active', strtolower((string) $company->status));
             $this->assertSame('trial', strtolower((string) $subscription->status));
             $this->assertSame('free', strtolower((string) $subscription->payment_status));
@@ -231,6 +235,10 @@ class AssistedBusinessRegistrationTest extends TestCase
                 'company_id' => $company->id,
                 'deployment_status' => 'active',
             ]);
+
+            $this->get(route('email-verification.notice'))->assertOk()->assertSee('Verify your email');
+            $this->verifyAssistedOwnerEmail()->assertRedirect(route('home'));
+            $this->assertNotNull($customer->fresh()->email_verified_at);
 
             $retryResponse = $this->actingAs($registrar)->post(route($registration['route']), $registrationPayload);
             $retryResponse->assertSessionHasErrors('email');
@@ -278,6 +286,44 @@ class AssistedBusinessRegistrationTest extends TestCase
         $this->assertSame(1, $planCatalogQueries);
     }
 
+    public function test_deployment_user_registration_shows_payment_choice_and_checks_subdomain_early(): void
+    {
+        $manager = User::factory()->create([
+            'role' => 'state_manager',
+            'is_verified' => 1,
+            'status' => 'active',
+        ]);
+        DeploymentManager::withoutGlobalScopes()->create([
+            'user_id' => $manager->id,
+            'business_name' => 'State Manager Office',
+            'status' => 'active',
+            'deployment_limit' => 100,
+            'commission_rate' => 35,
+        ]);
+        DB::table('companies')->insert([
+            'name' => 'Existing Workspace',
+            'domain_prefix' => 'already-used',
+            'subdomain' => 'already-used',
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($manager)
+            ->get(route('deployment.users.create'))
+            ->assertOk()
+            ->assertSee('name="registration_type"', false)
+            ->assertSee('Standard registration', false)
+            ->assertDontSee('Send verification code');
+
+        $this->postJson(route('registration.subdomain.check'), ['subdomain' => 'already-used'])
+            ->assertOk()
+            ->assertJsonPath('available', false);
+        $this->postJson(route('registration.subdomain.check'), ['subdomain' => 'new-workspace'])
+            ->assertOk()
+            ->assertJsonPath('available', true);
+    }
+
     public function test_assisted_registrars_can_register_customers_without_a_trial(): void
     {
         $registrars = [
@@ -321,7 +367,6 @@ class AssistedBusinessRegistrationTest extends TestCase
                 ->assertSee('id="btnPaidRegistration"', false)
                 ->assertSee('Standard registration', false);
 
-            $this->approveRegistrationEmail($email, 'assisted');
             $response = $this->post(route($routes['store_route']), [
                 'company_name' => ucfirst($slug).' Limited',
                 'subdomain' => $slug,
@@ -345,7 +390,7 @@ class AssistedBusinessRegistrationTest extends TestCase
                 ->firstOrFail();
             $company = \App\Models\Company::withoutGlobalScopes()->findOrFail($subscription->company_id);
 
-            $response->assertRedirect(route('saas.checkout', $subscription->id));
+            $response->assertRedirect(route('email-verification.notice'));
             $response->assertSessionHasNoErrors();
             $this->assertSame('pending', strtolower((string) $subscription->status));
             $this->assertSame('unpaid', strtolower((string) $subscription->payment_status));
@@ -362,6 +407,10 @@ class AssistedBusinessRegistrationTest extends TestCase
             ]);
 
             $this->get(route('saas.checkout', $subscription->id))->assertOk();
+            $this->get(route('email-verification.notice'))->assertOk();
+            $this->verifyAssistedOwnerEmail()->assertRedirect(route('saas.checkout', $subscription->id));
+            $this->assertNotNull(User::where('email', $email)->firstOrFail()->email_verified_at);
+            $this->assertAuthenticatedAs(User::where('email', $email)->firstOrFail());
         }
     }
 

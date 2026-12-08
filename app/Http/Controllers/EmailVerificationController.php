@@ -189,6 +189,12 @@ class EmailVerificationController extends Controller
             ->latest('id')
             ->first();
 
+        if ($subscription
+            && in_array(strtolower((string) $subscription->status), ['pending', 'awaiting payment', 'awaiting_payment'], true)
+            && in_array(strtolower((string) $subscription->payment_status), ['unpaid', 'failed', 'pending'], true)) {
+            return route('saas.checkout', ['id' => $subscription->id]);
+        }
+
         if ($subscription?->isTrial() && ! $subscription->company_id) {
             return route('saas.setup', ['id' => $subscription->id]);
         }

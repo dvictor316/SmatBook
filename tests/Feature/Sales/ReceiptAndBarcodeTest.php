@@ -127,6 +127,93 @@ class ReceiptAndBarcodeTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $pdfResponse->getContent());
     }
 
+    public function test_editing_invoice_keeps_legacy_items_and_prints_saved_lines(): void
+    {
+        $company = Company::create(['name' => 'Legacy Invoice Company', 'industry' => 'retail', 'plan' => 'Enterprise']);
+        $user = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        $customer = Customer::create([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'customer_name' => 'Legacy Invoice Customer',
+        ]);
+        $sale = Sale::create([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'customer_id' => $customer->id,
+            'customer_name' => $customer->customer_name,
+            'invoice_no' => 'LEGACY-INVOICE-ITEMS',
+            'subtotal' => 1000,
+            'total' => 1000,
+            'paid' => 0,
+            'amount_paid' => 0,
+            'balance' => 1000,
+            'payment_status' => 'unpaid',
+        ]);
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'name' => 'Consultation Service',
+            'sku' => 'LEGACY-INVOICE-ITEMS',
+            'price' => 500,
+            'purchase_price' => 0,
+            'stock' => 10,
+            'stock_quantity' => 10,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('sale_items')->insert([
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'product_name' => 'Consultation Service',
+            'qty' => 2,
+            'unit_price' => 500,
+            'subtotal' => 1000,
+            'total_price' => 1000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::connection()->getPdo()->sqliteCreateFunction(
+            'GREATEST',
+            static fn (...$values) => max($values)
+        );
+
+        $this->actingAs($user)->withoutMiddleware()->withViewErrors([])
+            ->withSession(['current_tenant_id' => $company->id])
+            ->get(route('invoices.edit', $sale->id))
+            ->assertOk()
+            ->assertSee('Consultation Service')
+            ->assertSee('name="items[0][qty]" class="form-control qty-input" value="2"', false);
+
+        $updateResponse = $this->from(route('invoices.edit', $sale->id))->put(route('invoices.update', $sale->id), [
+            'customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'items' => [[
+                'product_id' => $productId,
+                'name' => 'Consultation Service',
+                'qty' => 2,
+                'rate' => 500,
+                'discount' => 0,
+                'tax' => 0,
+            ]],
+            'total_amount' => 1000,
+            'expenses' => 0,
+        ]);
+        if ($updateResponse->getSession()->has('error')) {
+            $this->fail((string) $updateResponse->getSession()->get('error'));
+        }
+        $updateResponse->assertRedirect(route('invoices.index'));
+
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $sale->id,
+            'product_name' => 'Consultation Service',
+            'qty' => 2,
+        ]);
+        $this->get(route('invoice-details.print', ['id' => $sale->id]))
+            ->assertOk()
+            ->assertSee('Consultation Service');
+    }
+
     public function test_sale_details_preserve_trailing_zero_quantities_and_show_saved_cost_price(): void
     {
         $company = Company::create(['name' => 'Sale Details Company', 'industry' => 'retail', 'plan' => 'Enterprise']);

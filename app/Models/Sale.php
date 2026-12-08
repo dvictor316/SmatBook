@@ -106,6 +106,24 @@ class Sale extends Model
         return $this->hasMany(SaleItem::class);
     }
 
+    public function documentItems(): HasMany
+    {
+        // Call only on a sale that has already passed the workspace and branch checks.
+        $items = $this->items()->withoutGlobalScope('tenant');
+        if (app(\App\Support\SchemaColumnCache::class)->hasColumn('sale_items', 'company_id')) {
+            $companyId = $this->company_id ?: session('current_tenant_id') ?: auth()->user()?->company_id;
+            $items->where(fn ($query) => $query->whereNull('sale_items.company_id')
+                ->when($companyId, fn ($query) => $query->orWhere('sale_items.company_id', $companyId)));
+        }
+
+        return $items;
+    }
+
+    public function loadDocumentItems(): static
+    {
+        return $this->setRelation('items', $this->documentItems()->with('product')->get());
+    }
+
     public function getPaymentModeLabelAttribute(): string
     {
         $method = strtolower(trim((string) $this->payment_method));

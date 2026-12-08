@@ -475,6 +475,7 @@
                                     </span>
                                 </div>
                                 <small class="text-muted">Lowercase letters, numbers and hyphens only.</small>
+                                <small class="d-block mt-1" id="subdomainAvailability" role="status" aria-live="polite"></small>
                                 @error('subdomain')
                                     <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
                                 @enderror
@@ -979,10 +980,8 @@
                                 @error('email')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
-                                <small class="text-muted">Used for the business owner's login and email verification.</small>
+                                <small class="text-muted">Used for the business owner's login. A verification email is sent after you submit registration.</small>
                             </div>
-
-                            @include('Pages.Authentication.registration-email-control', ['purpose' => 'assisted'])
 
                             <div class="mb-3">
                                 <label class="form-label">Password <span class="text-danger">*</span></label>
@@ -1342,7 +1341,46 @@ document.querySelectorAll('input[name="registration_type"]').forEach(input => {
 });
 
 /* ── Step navigation ─────────────────────── */
-window.toStep = function(n) {
+async function checkSubdomainAvailability() {
+    const input = document.getElementById('subdomainPrefix');
+    const status = document.getElementById('subdomainAvailability');
+    const subdomain = input.value.trim().toLowerCase();
+    status.textContent = 'Checking subdomain availability…';
+    status.className = 'd-block mt-1 text-muted small';
+
+    try {
+        const response = await fetch(@json(route('registration.subdomain.check')), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('#regForm [name="_token"]').value,
+            },
+            body: JSON.stringify({subdomain}),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+            throw new Error(Object.values(result.errors || {}).flat()[0] || result.message || 'Unable to check this subdomain.');
+        }
+
+        status.textContent = result.message;
+        status.className = `d-block mt-1 small ${result.available ? 'text-success' : 'text-danger'}`;
+        return result.available;
+    } catch (error) {
+        status.textContent = error.message || 'Unable to check this subdomain. Please retry.';
+        status.className = 'd-block mt-1 text-danger small';
+        return false;
+    }
+}
+
+document.getElementById('subdomainPrefix').addEventListener('blur', checkSubdomainAvailability);
+document.getElementById('subdomainPrefix').addEventListener('input', function() {
+    const status = document.getElementById('subdomainAvailability');
+    status.textContent = '';
+    status.className = 'd-block mt-1 small';
+});
+
+window.toStep = async function(n) {
     // Validate before moving forward
     if (n === 2) {
         const co = document.getElementById('companyName').value.trim();
@@ -1356,6 +1394,10 @@ window.toStep = function(n) {
         }
         if (!/^[a-z0-9-]+$/.test(sd)) {
             alert('Subdomain: lowercase letters, numbers and hyphens only.'); return;
+        }
+        if (!await checkSubdomainAvailability()) {
+            document.getElementById('subdomainPrefix').focus();
+            return;
         }
     }
     if (n === 3) {
@@ -1459,7 +1501,12 @@ document.getElementById('regForm').addEventListener('submit', function(e) {
 @if($errors->any())
     syncHotelPlanCards();
     updateSummary();
-    toStep('{{ old('email') || old('name') || old('password') ? 3 : (old('plan_id') ? 2 : 1) }}');
+    @php
+        $registrationRestoreStep = $errors->hasAny(['company_name', 'subdomain', 'company_email', 'phone', 'industry'])
+            ? 1
+            : ($errors->hasAny(['plan_id', 'plan_name', 'plan_price', 'billing_cycle', 'custom_user_limit']) ? 2 : 3);
+    @endphp
+    toStep({{ $registrationRestoreStep }});
 @endif
 @if(old('plan_id'))
     syncHotelPlanCards();

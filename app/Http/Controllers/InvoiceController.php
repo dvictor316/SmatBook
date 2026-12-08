@@ -979,13 +979,13 @@ class InvoiceController extends Controller
     {
         $invoice = $this->applyTenantScope(
             Sale::with([
-                'items.product',
                 'payments' => function ($paymentQuery) {
                     $paymentQuery->select('id', 'sale_id', 'amount', 'status', 'method');
                 },
             ]),
             'sales'
         )->findOrFail($id);
+        $invoice->loadDocumentItems();
         $invoice = $this->applyComputedInvoiceState($invoice);
         $customers = $this->applyTenantScope(Customer::query(), 'customers')->get();
         $productsQuery = $this->applyTenantScope(Product::query(), 'products');
@@ -1013,7 +1013,7 @@ class InvoiceController extends Controller
             },
             'description' => data_get($invoice->payment_details, 'description', ''),
             'expenses' => (float) ($invoice->shipping_cost ?? 0),
-            'items' => $invoice->items->map(function ($item) {
+            'items' => $invoice->items->map(function ($item) use ($invoice) {
                 $product = $item->product;
                 $qty = (float) ($item->qty ?? $item->quantity ?? 1);
                 $rate = (float) ($item->unit_price ?? 0);
@@ -1026,6 +1026,7 @@ class InvoiceController extends Controller
                     'product_id' => $item->product_id,
                     'name' => $item->product_name ?? $product?->name ?? ($item->product_id ? 'Product #'.$item->product_id : 'Custom Item'),
                     'price_level' => $item->price_level ?? 'retail',
+                    'unit_type' => $item->unit_type ?? $product?->unit_type ?? 'unit',
                     'qty' => $qty,
                     'rate' => number_format($rate, 2, '.', ''),
                     'price_list_id' => $item->price_list_id ?? data_get($invoice->payment_details, 'price_list_id'),
@@ -1137,11 +1138,6 @@ class InvoiceController extends Controller
         ]);
 
         try {
-            DB::beginTransaction();
-
-            $invoiceDate = $request->invoice_date ? Carbon::parse($request->invoice_date)->toDateString() : now()->toDateString();
-            $dueDate = $request->filled('due_date') ? Carbon::parse($request->due_date)->toDateString() : null;
-
             $items = collect($request->input('items', []))
                 ->filter(fn ($item) => filled($item['name'] ?? null) || filled($item['product_id'] ?? null))
                 ->values();
@@ -1150,19 +1146,28 @@ class InvoiceController extends Controller
                 return back()->withInput()->with('error', 'Add at least one invoice item before saving.');
             }
 
+            DB::beginTransaction();
+
+            $invoiceDate = $request->invoice_date ? Carbon::parse($request->invoice_date)->toDateString() : now()->toDateString();
+            $dueDate = $request->filled('due_date') ? Carbon::parse($request->due_date)->toDateString() : null;
+            $sale = $this->applyTenantScope(Sale::query(), 'sales')->lockForUpdate()->findOrFail($id);
+
             $customer = $this->applyTenantScope(Customer::query(), 'customers')
                 ->lockForUpdate()
                 ->findOrFail((int) $request->customer_id);
             $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
-            $activeBranch = $this->getActiveBranchContext();
+            $activeBranch = ($sale->branch_id || $sale->branch_name)
+                ? ['id' => $sale->branch_id, 'name' => $sale->branch_name]
+                : $this->resolveInvoicePostingBranchContext();
             $branchId = $activeBranch['id'];
             $branchName = $activeBranch['name'];
             $action = trim((string) $request->input('action', 'update'));
             $requestedStatus = strtolower(trim((string) $request->input('status', 'unpaid')));
-            $isDraft = $action === 'save' || $requestedStatus === 'draft';
+            $isDraft = $requestedStatus === 'draft'
+                || (in_array($action, ['save', 'update'], true) && $sale->order_status === 'draft');
             $isPaid = $requestedStatus === 'paid' && !$isDraft;
 
-            $existingItems = $sale->items()->get();
+            $existingItems = $sale->documentItems()->get();
             foreach ($existingItems as $existingItem) {
                 $productId = (int) ($existingItem->product_id ?? 0);
                 if ($productId <= 0) {
@@ -1216,6 +1221,7 @@ class InvoiceController extends Controller
                 $taxTotal += $tax;
             }
 
+            $requestedStock = [];
             foreach ($items as $item) {
                 $productId = (int) ($item['product_id'] ?? 0);
                 if ($productId <= 0) {
@@ -1246,8 +1252,9 @@ class InvoiceController extends Controller
                     throw new \Exception("{$product->name} is out of stock and cannot be invoiced.");
                 }
 
-                if ($requestedStockUnits > $availableStock) {
-                    throw new \Exception("Insufficient stock for {$product->name}. Available: {$availableStock}, requested: {$requestedStockUnits}.");
+                $requestedStock[$productId] = ($requestedStock[$productId] ?? 0) + $requestedStockUnits;
+                if ($requestedStock[$productId] > $availableStock) {
+                    throw new \Exception("Insufficient stock for {$product->name}. Available: {$availableStock}, requested: {$requestedStock[$productId]}.");
                 }
             }
 
@@ -1256,7 +1263,7 @@ class InvoiceController extends Controller
             $paidAmount = $isPaid ? $totalAmount : min($totalAmount, $recordedPaid);
             $balanceAmount = max(0, $totalAmount - $paidAmount);
             $paymentStatus = $balanceAmount <= 0 ? 'paid' : ($paidAmount > 0 ? 'partial' : 'unpaid');
-            $orderStatus = $isDraft ? 'draft' : ($action === 'send' ? 'sent' : 'pending');
+            $orderStatus = $isDraft ? 'draft' : ($action === 'send' ? 'sent' : ($sale->order_status ?: 'pending'));
 
             $newCredit = $balanceAmount - $this->invoiceWalletAmount($customer, $balanceAmount);
             if (!$isDraft && $creditLimitResponse = $this->creditLimitWarningResponse($request, $customer, $newCredit, (int) $sale->id)) {
@@ -1312,7 +1319,7 @@ class InvoiceController extends Controller
             }
 
             $sale->update($this->onlyExistingColumns('sales', $salePayload));
-            $sale->items()->delete();
+            $sale->documentItems()->delete();
 
             foreach ($items as $item) {
                 $qty = (float) ($item['qty'] ?? 0);
@@ -1423,14 +1430,13 @@ class InvoiceController extends Controller
         $sale = $this->applyTenantScope(
             Sale::with([
                 'customer',
-                'items.product',
                 'payments' => function ($paymentQuery) {
                     $paymentQuery->select('id', 'sale_id', 'amount', 'status', 'method');
                 },
             ]),
             'sales'
         )->findOrFail($id);
-        $sale = $this->applyComputedInvoiceState($sale);
+        $sale = $this->applyComputedInvoiceState($sale->loadDocumentItems());
         $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
         return view('Sales.Invoices.invoice-details-admin', compact('sale', 'previousCustomerBalance'));
     }
@@ -1445,14 +1451,13 @@ class InvoiceController extends Controller
         $sale = $this->applyTenantScope(
             Sale::with([
                 'customer',
-                'items.product',
                 'payments' => function ($paymentQuery) {
                     $paymentQuery->select('id', 'sale_id', 'amount', 'status', 'method');
                 },
             ]),
             'sales'
         )->findOrFail($id);
-        $sale = $this->applyComputedInvoiceState($sale);
+        $sale = $this->applyComputedInvoiceState($sale->loadDocumentItems());
         $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
 
         return view('Sales.Invoices.print', [
@@ -1467,14 +1472,13 @@ class InvoiceController extends Controller
         $sale = $this->applyTenantScope(
             Sale::with([
                 'customer',
-                'items.product',
                 'payments' => function ($paymentQuery) {
                     $paymentQuery->select('id', 'sale_id', 'amount', 'status', 'method');
                 },
             ]),
             'sales'
         )->findOrFail($id);
-        $sale = $this->applyComputedInvoiceState($sale);
+        $sale = $this->applyComputedInvoiceState($sale->loadDocumentItems());
         $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
         return view('Sales.Invoices.invoice-details', compact('sale', 'previousCustomerBalance'));
     }
@@ -1484,14 +1488,13 @@ class InvoiceController extends Controller
         $sale = $this->applyTenantScope(
             Sale::with([
                 'customer',
-                'items.product',
                 'payments' => function ($paymentQuery) {
                     $paymentQuery->select('id', 'sale_id', 'amount', 'status', 'method');
                 },
             ]),
             'sales'
         )->findOrFail($id);
-        $sale = $this->applyComputedInvoiceState($sale);
+        $sale = $this->applyComputedInvoiceState($sale->loadDocumentItems());
         $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
 
         return view('Sales.Invoices.print', [

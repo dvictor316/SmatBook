@@ -38,9 +38,14 @@ class EmailVerificationService
 
     public function hasPending(User $user): bool
     {
-        $socialRegistration = ! $user->email_verified_at
-            && (filled($user->google_id) || filled($user->facebook_id) || filled($user->linkedin_id));
-        if (! $socialRegistration && ! $this->isEnabled()) {
+        if ($user->email_verified_at) {
+            return false;
+        }
+
+        $socialRegistration = filled($user->google_id) || filled($user->facebook_id) || filled($user->linkedin_id);
+        $assistedRegistration = strtolower((string) $user->role) === 'admin'
+            && filled($user->company_id);
+        if (! $socialRegistration && ! $assistedRegistration && ! $this->isEnabled()) {
             return false;
         }
 

@@ -711,8 +711,7 @@ class DeploymentManagerController extends Controller
 
         $deploymentPlans = $this->deploymentPlanOptions();
         $isAgentRegistration = request()->routeIs('agent.registration.create');
-        $supportsTrialChoice = $isAgentRegistration || $isSuperAdminAssistedRegistration
-            || request()->routeIs('deployment.customers.create');
+        $supportsTrialChoice = !$isSuperAdminDeployment;
         $dashboardRoute = ($isSuperAdminDeployment || $isSuperAdminAssistedRegistration)
             ? 'super_admin.dashboard'
             : ($isAgentRegistration ? 'agent.dashboard' : 'deployment.dashboard');
@@ -747,6 +746,30 @@ class DeploymentManagerController extends Controller
             'isSuperAdminDeployment',
             'supportsTrialChoice'
         ));
+    }
+
+    public function checkSubdomain(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user && (
+            $user->isSuperAdmin()
+            || $user->hasRole('agent')
+            || $user->hasRole('state_manager')
+            || DeploymentManager::where('user_id', $user->id)->whereRaw('LOWER(status) = ?', ['active'])->exists()
+        ), 403);
+
+        $data = $request->validate([
+            'subdomain' => ['required', 'string', 'max:50', 'regex:/^[a-z0-9-]+$/'],
+        ]);
+        $subdomain = strtolower(trim($data['subdomain']));
+        $available = $this->isSubdomainAvailable($subdomain);
+
+        return response()->json([
+            'available' => $available,
+            'message' => !$available
+                ? 'This workspace subdomain is already in use. Choose another one.'
+                : 'This workspace subdomain is available.',
+        ])->header('Cache-Control', 'no-store');
     }
 
     public function customDeploymentsIndex(Request $request)
@@ -1002,6 +1025,7 @@ public function store(Request $request)
 {
     $request->merge([
         'email' => strtolower(trim((string) $request->input('email'))),
+        'subdomain' => strtolower(trim((string) $request->input('subdomain'))),
         'phone' => $this->normalizePhoneForStorage($request->input('phone')),
         'customer_phone' => $this->normalizePhoneForStorage($request->input('customer_phone')),
     ]);
@@ -1018,6 +1042,9 @@ public function store(Request $request)
             $slugRule->ignore($retryableRegistration['company']->id);
         }
         $subdomainRules[] = $slugRule;
+    }
+    if (Schema::hasTable('domains') && Schema::hasColumn('domains', 'domain_name')) {
+        $subdomainRules[] = Rule::unique('domains', 'domain_name');
     }
 
     $emailRules = ['required', 'email'];
@@ -1054,6 +1081,15 @@ public function store(Request $request)
         'phone.regex' => 'Company phone format is invalid. Use digits with optional leading +.',
         'customer_phone.regex' => 'Customer phone format is invalid. Use digits with optional leading +.',
     ]);
+
+    if (!$this->isSubdomainAvailable(
+        $validated['subdomain'],
+        $retryableRegistration ? (int) $retryableRegistration['company']->id : null
+    )) {
+        throw ValidationException::withMessages([
+            'subdomain' => ['This workspace subdomain is already in use. Choose another one.'],
+        ]);
+    }
 
     // Server-side guard: never trust client-submitted plan values.
     // Canonicalize plan fields from allowed map / DB, and reject tampered payloads.
@@ -1094,9 +1130,10 @@ public function store(Request $request)
     $isSuperAdminDeployment = $request->routeIs('super_admin.custom_deployments.store')
         && $manager?->isSuperAdmin();
     $isFreeUnlimited = $isSuperAdminDeployment && $request->boolean('free_unlimited');
-    $supportsTrialChoice = $request->routeIs(
+    $supportsTrialChoice = !$isFreeUnlimited && $request->routeIs(
         'agent.registration.store',
         'deployment.customers.store',
+        'deployment.users.store',
         'super_admin.assisted_registrations.store'
     );
     $isTrialRegistration = !$isFreeUnlimited
@@ -1115,8 +1152,6 @@ public function store(Request $request)
     // session() is NOT called inside — that was causing the bug
     try {
         $result = DB::transaction(function () use ($validated, $manager, $request, $isFreeUnlimited, $isTrialRegistration, $trialPayload, $customUserLimit, $licenseUnitAmount, $retryableRegistration) {
-            app(\App\Services\RegistrationEmailApproval::class)->consume($request, $validated['email'], 'assisted');
-
             // 1. Create customer user
             $customer = $retryableRegistration
                 ? User::withTrashed()->whereKey($retryableRegistration['user']->id)->lockForUpdate()->firstOrFail()
@@ -1137,7 +1172,7 @@ public function store(Request $request)
                 'is_verified'       => 1,
                 'status'            => 'active',
                 'phone'             => $validated['customer_phone'] ?? null,
-                'email_verified_at' => now(),
+                'email_verified_at' => $isFreeUnlimited ? now() : $customer->email_verified_at,
             ]));
             $customer->save();
 
@@ -1294,39 +1329,47 @@ public function store(Request $request)
     }
 
     $customer = User::withoutGlobalScopes()->findOrFail($result['customer_id']);
-    $verificationStatus = $customer->email_verified_at
-        ? 'verified'
-        : app(\App\Services\EmailVerificationService::class)->sendCode($customer);
-    $accountStatusMessage = ($isTrialRegistration || $isFreeUnlimited)
-        ? 'Customer workspace is ready.'
-        : 'Customer account is created; payment is required before workspace activation.';
-    [$verificationMessage, $verificationFlash] = match ($verificationStatus) {
-        'disabled' => ['Email verification is disabled; the customer can sign in without a code.', 'success'],
-        'verified' => ['Customer email is already verified.', 'success'],
-        'sent' => [$accountStatusMessage.' A six-digit email code was sent; the customer must verify it before signing in.', 'success'],
-        'cooldown' => [$accountStatusMessage.' The verification code was sent recently; the customer should check their email.', 'warning'],
-        default => [$accountStatusMessage.' The verification code could not be sent. Ask the customer to use Resend code after signing in.', 'error'],
-    };
-
     if ($isFreeUnlimited) {
         return redirect()
             ->route('super_admin.dashboard')
-            ->with($verificationFlash, 'Custom unlimited workspace created without payment. '.$verificationMessage);
+            ->with('success', 'Custom unlimited workspace created without payment.');
     }
 
-    $dashboardRoute = match (strtolower((string) $manager->role)) {
-        'agent' => 'agent.dashboard',
-        'state_manager', 'deployment_manager' => 'deployment.dashboard',
-        default => 'super_admin.dashboard',
+    $verificationStatus = $customer->email_verified_at
+        ? 'verified'
+        : app(\App\Services\EmailVerificationService::class)->sendCode($customer, true);
+    if ($verificationStatus === 'verified') {
+        return $isTrialRegistration
+            ? redirect()->route(match (strtolower((string) $manager->role)) {
+                'agent' => 'agent.dashboard',
+                'state_manager', 'deployment_manager' => 'deployment.dashboard',
+                default => 'super_admin.dashboard',
+            })->with('success', 'Customer workspace activated. The email address is already verified.')
+            : redirect()->route('saas.checkout', $result['subscription_id'])
+                ->with('success', 'Customer registered without a free trial. Payment is required now to activate the workspace.');
+    }
+
+    $request->session()->put([
+        'email_verification_pending_user_id' => (int) $customer->id,
+        'email_verification_remember' => false,
+        'email_verification_redirect' => $isTrialRegistration
+            ? route('home')
+            : route('saas.checkout', $result['subscription_id']),
+    ]);
+
+    $accountStatusMessage = $isTrialRegistration
+        ? 'The customer workspace is ready.'
+        : 'The customer account is created; payment is required before workspace activation.';
+    [$verificationMessage, $verificationFlash] = match ($verificationStatus) {
+        'disabled' => [$accountStatusMessage.' Email verification is unavailable; contact support before the customer signs in.', 'error'],
+        'verified' => [$accountStatusMessage.' The customer email is already verified.', 'success'],
+        'sent' => [$accountStatusMessage.' A verification code was sent; the customer must confirm their email to complete registration.', 'success'],
+        'cooldown' => [$accountStatusMessage.' The verification code was sent recently; the customer should check their email.', 'warning'],
+        default => [$accountStatusMessage.' The verification email could not be sent. Use the resend option to try again.', 'error'],
     };
 
-    if (!$isTrialRegistration) {
-        return redirect()->route('saas.checkout', $result['subscription_id'])
-            ->with($verificationFlash, 'Customer registered without a free trial. Payment is required now to activate the workspace. '.$verificationMessage);
-    }
-
-    return redirect()->route($dashboardRoute)
-        ->with($verificationFlash, 'Customer workspace activated. Payment is due after the one-month free trial. '.$verificationMessage);
+    return redirect()->route('email-verification.notice')
+        ->with($verificationFlash, $verificationMessage);
 }
 
 private function resolveCustomUserLimit(array $validated): int
@@ -1459,6 +1502,7 @@ private function findRetryableAssistedRegistration(Request $request, User $manag
     if (!$request->routeIs(
         'agent.registration.store',
         'deployment.customers.store',
+        'deployment.users.store',
         'super_admin.assisted_registrations.store'
     )) {
         return null;
@@ -1467,7 +1511,7 @@ private function findRetryableAssistedRegistration(Request $request, User $manag
     $role = strtolower((string) $manager->role);
     $allowedRoles = match ($request->route()->getName()) {
         'agent.registration.store' => ['agent'],
-        'deployment.customers.store' => ['state_manager', 'deployment_manager'],
+        'deployment.customers.store', 'deployment.users.store' => ['state_manager', 'deployment_manager'],
         'super_admin.assisted_registrations.store' => ['super_admin', 'superadmin'],
         default => [],
     };
@@ -1564,6 +1608,37 @@ private function resolveCompanySlugColumn(): ?string
     }
 
     return null;
+}
+
+private function isSubdomainAvailable(string $subdomain, ?int $ignoreCompanyId = null): bool
+{
+    $subdomain = strtolower(trim($subdomain));
+    $companyColumns = array_values(array_filter(
+        ['domain_prefix', 'subdomain', 'domain'],
+        fn ($column) => Schema::hasColumn('companies', $column)
+    ));
+
+    if ($companyColumns !== []) {
+        $companyQuery = Company::withoutGlobalScopes();
+        if ($ignoreCompanyId !== null) {
+            $companyQuery->where('id', '!=', $ignoreCompanyId);
+        }
+
+        $companyTaken = $companyQuery
+            ->where(function ($query) use ($companyColumns, $subdomain) {
+                foreach ($companyColumns as $column) {
+                    $query->orWhereRaw('LOWER('.$column.') = ?', [$subdomain]);
+                }
+            })
+            ->exists();
+        if ($companyTaken) {
+            return false;
+        }
+    }
+
+    return !Schema::hasTable('domains')
+        || !Schema::hasColumn('domains', 'domain_name')
+        || !Domain::withoutGlobalScopes()->whereRaw('LOWER(domain_name) = ?', [$subdomain])->exists();
 }
 
 private function companySubscriptionColumnsPayload(array $validated, $trialEndDate = null, bool $hasActiveTerm = true): array

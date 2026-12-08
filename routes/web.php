@@ -136,6 +136,9 @@ Route::get('/workspace-not-found', function () {
 Route::get('/membership-plans/upgrade', [SubscriptionController::class, 'redirectToUpgradeCheckout'])->name('subscription.upgrade.redirect');
 
 Route::middleware(['auth'])->group(function () {
+    Route::post('/registration/subdomain/check', [DeploymentManagerController::class, 'checkSubdomain'])
+        ->middleware('throttle:30,1')
+        ->name('registration.subdomain.check');
     Route::post('/workspace/businesses/{companyId}/activate', [BusinessWorkspaceController::class, 'activate'])->name('workspace.businesses.activate');
     Route::get('/workspace/businesses/new', [BusinessWorkspaceController::class, 'create'])->name('workspace.businesses.create');
     Route::get('/workspace/business/dashboard', [DashboardController::class, 'businessDashboard'])->middleware('subscription.active')->name('workspace.business.dashboard');
