@@ -695,6 +695,10 @@ class InvoiceController extends Controller
             'items.*.tax' => 'nullable|numeric|min:0',
             'expenses' => 'nullable|numeric|min:0',
         ]);
+        \App\Support\SalesPriceLevelAccess::assertItemsSelectable(
+            $request->input('items', []),
+            auth()->user()
+        );
 
         try {
             DB::beginTransaction();
@@ -1136,6 +1140,13 @@ class InvoiceController extends Controller
             'items.*.tax' => 'nullable|numeric|min:0',
             'expenses' => 'nullable|numeric|min:0',
         ]);
+
+        $sale->loadDocumentItems();
+        \App\Support\SalesPriceLevelAccess::assertItemsSelectable(
+            $request->input('items', []),
+            auth()->user(),
+            $sale->items->toArray()
+        );
 
         try {
             $items = collect($request->input('items', []))

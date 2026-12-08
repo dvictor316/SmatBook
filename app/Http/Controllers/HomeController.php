@@ -1127,11 +1127,16 @@ class HomeController extends Controller
             'items' => 'required|array|min:1',
             'items.*.qty' => 'required|numeric|min:1',
             'items.*.rate' => 'required|numeric|min:0',
+            'items.*.price_level' => 'nullable|in:retail,wholesale,special',
             'total' => 'required|numeric|min:0',
             'status' => 'nullable|string|max:50',
             'description' => 'nullable|string|max:5000',
             'note' => 'nullable|string|max:5000',
         ]);
+        \App\Support\SalesPriceLevelAccess::assertItemsSelectable(
+            $request->input('items', []),
+            Auth::user()
+        );
 
         $items = collect($request->input('items', []))
             ->filter(fn ($item) => filled($item['name'] ?? null) || filled($item['product_id'] ?? null))
@@ -1224,11 +1229,18 @@ class HomeController extends Controller
             'items' => 'required|array|min:1',
             'items.*.qty' => 'required|numeric|min:1',
             'items.*.rate' => 'required|numeric|min:0',
+            'items.*.price_level' => 'nullable|in:retail,wholesale,special',
             'total' => 'required|numeric|min:0',
             'status' => 'nullable|string|max:50',
             'description' => 'nullable|string|max:5000',
             'note' => 'nullable|string|max:5000',
         ]);
+        $existingItems = json_decode((string) ($quotation->items_json ?? '[]'), true);
+        \App\Support\SalesPriceLevelAccess::assertItemsSelectable(
+            $request->input('items', []),
+            Auth::user(),
+            is_array($existingItems) ? $existingItems : []
+        );
 
         $items = collect($request->input('items', []))
             ->filter(fn ($item) => filled($item['name'] ?? null) || filled($item['product_id'] ?? null))

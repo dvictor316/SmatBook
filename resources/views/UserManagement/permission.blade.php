@@ -413,6 +413,11 @@
              ['t'=>'cb','p'=>'sales.pos.view',  'l'=>'View POS'],
              ['t'=>'cb','p'=>'sales.pos.create','l'=>'Create POS Sale'],
          ]],
+        ['group'=>'Sales Price Groups',   'section'=>'sales_pricing',          'icon'=>'fa-tags',                'ic'=>'pal-green',  'cat'=>'Sales & CRM',
+         'items'=>[
+             ['t'=>'cb','p'=>'sales.pricing.select_wholesale','l'=>'Choose Wholesale Price'],
+             ['t'=>'cb','p'=>'sales.pricing.select_special','l'=>'Choose Special Discount Price'],
+         ]],
         ['group'=>'Quotations',           'section'=>'quotations',             'icon'=>'fa-file-alt',            'ic'=>'pal-sky',    'cat'=>'Sales & CRM',
          'items'=>[
              ['t'=>'rd','rn'=>'perm_radio[quotations_view]','p'=>'sales.quotations.view_all','l'=>'View All Quotations'],

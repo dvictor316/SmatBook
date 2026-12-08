@@ -75,6 +75,20 @@ class InvoiceCreditPaymentModeTest extends TestCase
         $this->assertDatabaseCount('payments', 0);
     }
 
+    public function test_invoice_rejects_restricted_price_level_for_staff_without_role_permission(): void
+    {
+        [$company, $owner, $customer] = $this->workspace();
+        $cashier = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']);
+        $payload = $this->invoicePayload($customer, $this->product($company, $owner));
+        $payload['items'][0]['price_level'] = 'special';
+
+        $this->actingAs($cashier)
+            ->post(route('invoices.store'), $payload)
+            ->assertSessionHasErrors(['items.0.price_level']);
+
+        $this->assertDatabaseCount('sales', 0);
+    }
+
     public function test_invoice_at_the_customer_credit_limit_is_allowed(): void
     {
         [$company, $user, $customer] = $this->workspace();
@@ -210,7 +224,11 @@ class InvoiceCreditPaymentModeTest extends TestCase
             'unit_name' => 'pcs', 'unit_symbol' => 'pcs', 'conversion_factor' => 1,
             'selling_price' => 1000, 'wholesale_price' => 0, 'status' => 'active',
         ]);
-        $this->actingAs(User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']));
+        $this->actingAs(User::factory()->create([
+            'company_id' => $company->id,
+            'role' => 'cashier',
+            'permissions_override' => ['sales.pricing.select_wholesale'],
+        ]));
 
         $response = $this->postJson(route('sales.store'), [
             'customer_id' => $customer->id,
@@ -234,6 +252,32 @@ class InvoiceCreditPaymentModeTest extends TestCase
             'unit_price' => 750,
             'price_level' => 'wholesale',
         ]);
+    }
+
+    public function test_pos_rejects_restricted_price_level_for_staff_without_role_permission(): void
+    {
+        [$company, $owner, $customer] = $this->workspace();
+        $customer->forceFill(['branch_id' => 'hq', 'branch_name' => 'Headquarters'])->save();
+        $productId = $this->product($company, $owner);
+        $cashier = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']);
+
+        $this->actingAs($cashier)->postJson(route('sales.store'), [
+            'customer_id' => $customer->id,
+            'payment_method' => 'Credit',
+            'total' => 1000,
+            'paid' => 0,
+            'items' => [[
+                'id' => $productId,
+                'qty' => 1,
+                'price' => 1000,
+                'unitType' => 'unit',
+                'stockUnits' => 1,
+                'priceLevel' => 'special',
+            ]],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.0.priceLevel']);
+
+        $this->assertDatabaseCount('sales', 0);
     }
 
     public function test_pos_checkout_uses_the_catalog_price_for_the_selected_product_and_quantity(): void

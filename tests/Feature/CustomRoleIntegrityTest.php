@@ -75,6 +75,34 @@ class CustomRoleIntegrityTest extends TestCase
         $this->get(route('users.index', ['category' => 'front_counter_supervisor']))->assertOk()->assertSee('Front Counter Supervisor');
     }
 
+    public function test_role_permissions_include_owner_controlled_sales_price_groups(): void
+    {
+        [$company] = $this->workspace();
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Counter Staff']);
+
+        $this->get(route('roles.permissions', $role))->assertOk()
+            ->assertSee('Choose Wholesale Price')
+            ->assertSee('Choose Special Discount Price');
+
+        $this->assertDatabaseHas('permissions', ['name' => 'sales.pricing.select_wholesale']);
+        $this->assertDatabaseHas('permissions', ['name' => 'sales.pricing.select_special']);
+        $role->permissions()->attach(Permission::where('name', 'sales.pricing.select_wholesale')->firstOrFail());
+        $staff = User::factory()->create([
+            'company_id' => $company->id,
+            'role_id' => $role->id,
+            'role' => 'counter_staff',
+        ]);
+        $this->assertTrue(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'wholesale'));
+        $this->assertFalse(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'special'));
+        $this->assertSame(
+            [],
+            \App\Support\DefaultRolePermissions::forRole('cashier', [
+                'sales.pricing.select_wholesale',
+                'sales.pricing.select_special',
+            ])
+        );
+    }
+
     public function test_user_list_categories_and_search_are_scoped_to_the_business(): void
     {
         [$company] = $this->workspace();

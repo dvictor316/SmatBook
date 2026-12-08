@@ -6155,8 +6155,12 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                         <select id="price-tier" class="form-select">
                             <option value="list">Selected Price List</option>
                             <option value="retail" selected>Retail / Default</option>
-                            <option value="wholesale">Wholesale</option>
-                            <option value="special">Special Discount</option>
+                            @if($posCanSelectWholesale)
+                                <option value="wholesale">Wholesale</option>
+                            @endif
+                            @if($posCanSelectSpecial)
+                                <option value="special">Special Discount</option>
+                            @endif
                         </select>
                     </div>
                     <div class="col-6">
@@ -7053,7 +7057,9 @@ $(document).ready(function() {
             { value: 'wholesale', label: 'Wholesale' },
             { value: 'special', label: 'Special Discount' },
         ];
-        const options = standardLevels.map(({ value, label }) => {
+        const options = standardLevels.filter(({ value }) => (
+            value === 'retail' || selectablePriceLevels[value]
+        )).map(({ value, label }) => {
             const resolved = resolveCartPriceLevel(item, value);
             return {
                 value,
@@ -8598,6 +8604,10 @@ window.POS_ENABLE_FALLBACK = function () {
         addProduct: @json((bool) $posCanAddProduct),
         editPrice: @json((bool) $posCanEditPrice),
     };
+    const selectablePriceLevels = {
+        wholesale: @json((bool) $posCanSelectWholesale),
+        special: @json((bool) $posCanSelectSpecial),
+    };
 
     function requirePosPermission(flag, message) {
         if (posPermissions[flag]) {
@@ -9537,7 +9547,9 @@ window.POS_ENABLE_FALLBACK = function () {
             { value: 'wholesale', label: 'Wholesale' },
             { value: 'special', label: 'Special Discount' },
         ];
-        const options = standardLevels.map(({ value, label }) => {
+        const options = standardLevels.filter(({ value }) => (
+            value === 'retail' || selectablePriceLevels[value]
+        )).map(({ value, label }) => {
             const resolved = resolveCartPriceLevel(item, value);
             return {
                 value,

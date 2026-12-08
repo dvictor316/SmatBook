@@ -1,6 +1,10 @@
 <?php $page = 'add-quotations'; ?>
 @extends('layout.mainlayout')
 @section('content')
+@php
+    $quotationCanSelectWholesale = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'wholesale');
+    $quotationCanSelectSpecial = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'special');
+@endphp
 <div class="page-wrapper">
     <div class="content container-fluid">
         <div class="card mb-0">
@@ -115,8 +119,8 @@
                                                     <td>
                                                         <select name="items[0][price_level]" class="form-control price-level-select" onchange="syncQuotationProduct(this)">
                                                             <option value="retail">Retail / Default</option>
-                                                            <option value="wholesale">Wholesale</option>
-                                                            <option value="special">Special Discount</option>
+                                                            @if($quotationCanSelectWholesale)<option value="wholesale">Wholesale</option>@endif
+                                                            @if($quotationCanSelectSpecial)<option value="special">Special Discount</option>@endif
                                                         </select>
                                                     </td>
                                                     <td><input type="number" name="items[0][qty]" class="form-control qty-input" value="1" min="1" oninput="calculateQuotationRow(this)"></td>
@@ -174,6 +178,11 @@
 </div>
 
 <script>
+    const quotationPriceLevelAccess = {
+        wholesale: @json($quotationCanSelectWholesale),
+        special: @json($quotationCanSelectSpecial),
+    };
+
     let quotationRowIndex = 1;
 
     function initQuotationSelect2(scope) {
@@ -307,8 +316,8 @@
                     <td>
                         <select name="items[${quotationRowIndex}][price_level]" class="form-control price-level-select" onchange="syncQuotationProduct(this)">
                             <option value="retail">Retail / Default</option>
-                            <option value="wholesale">Wholesale</option>
-                            <option value="special">Special Discount</option>
+                            <option value="wholesale" ${quotationPriceLevelAccess.wholesale ? '' : 'disabled'}>Wholesale</option>
+                            <option value="special" ${quotationPriceLevelAccess.special ? '' : 'disabled'}>Special Discount</option>
                         </select>
                     </td>
                     <td><input type="number" name="items[${quotationRowIndex}][qty]" class="form-control qty-input" value="1" min="1" oninput="calculateQuotationRow(this)"></td>

@@ -28,6 +28,7 @@ final class PermissionCatalog
             'sales' => [
                 'invoices' => ['view', 'view_all', 'view_own', 'create', 'edit', 'delete'],
                 'pos' => ['view', 'create'],
+                'pricing' => ['select_wholesale', 'select_special'],
                 'quotations' => ['view', 'view_all', 'view_own', 'create', 'edit', 'delete'],
             ],
             'purchases' => [

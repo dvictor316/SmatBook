@@ -255,6 +255,8 @@ class SaleController extends Controller
             'posExpiryAlertMonths' => in_array($expiryAlertMonths, [1, 2, 6], true) ? $expiryAlertMonths : 1,
             'posAllowStaffPriceEdit' => $allowStaffPriceEdit,
             'posCanManagePriceEditSetting' => $this->userIsPosAdmin(),
+            'posCanSelectWholesale' => \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'wholesale'),
+            'posCanSelectSpecial' => \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'special'),
             'posCanManageSuspense' => true,
         ]);
     }
@@ -1944,6 +1946,11 @@ public function store(Request $request)
             $invoiceDiscountValue = min(100, $invoiceDiscountValue);
         }
         $saleItems = $this->mergeMatchingPosSaleItems($request->input('items', []));
+        \App\Support\SalesPriceLevelAccess::assertItemsSelectable(
+            $saleItems,
+            auth()->user(),
+            levelField: 'priceLevel'
+        );
         $posCanEditPrices = $this->userCanEditPosPrices();
         $activePriceListsForPos = $this->priceListUsage
             ->toFrontend($this->priceListUsage->activeForCurrentContext($this->tenantCompanyId()));
@@ -2967,6 +2974,13 @@ public function create()
             'items.*.discount' => 'nullable|numeric|min:0|max:100',
             'items.*.price_level' => 'nullable|in:list,retail,wholesale,special',
         ]);
+
+        $sale->loadDocumentItems();
+        \App\Support\SalesPriceLevelAccess::assertItemsSelectable(
+            $request->input('items', []),
+            auth()->user(),
+            $sale->items->toArray()
+        );
 
         DB::transaction(function () use ($request, $sale) {
             $companyId = (int) (session('current_tenant_id') ?? $sale->company_id ?? auth()->user()?->company_id ?? 0);

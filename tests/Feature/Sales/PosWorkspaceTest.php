@@ -96,6 +96,42 @@ class PosWorkspaceTest extends TestCase
         }
     }
 
+    public function test_cashier_can_select_only_price_levels_granted_by_the_role(): void
+    {
+        $company = Company::create(['name' => 'Price Group Access', 'industry' => 'retail', 'plan' => 'Enterprise']);
+        $cashier = User::factory()->create(['company_id' => $company->id, 'role' => 'cashier']);
+        $this->actingAs($cashier)->withoutMiddleware()->withSession([
+            'current_tenant_id' => $company->id,
+            'active_branch_id' => 'hq',
+            'active_branch_name' => 'Headquarters',
+        ]);
+
+        $readPriceLevels = static function (string $html): array {
+            $dom = new \DOMDocument();
+            @$dom->loadHTML($html);
+            $xpath = new \DOMXPath($dom);
+
+            return array_map(
+                static fn ($option) => $option->getAttribute('value'),
+                iterator_to_array($xpath->query('//*[@id="price-tier"]/option'))
+            );
+        };
+
+        $deniedLevels = $readPriceLevels($this->get(route('sales.showPos'))->assertOk()->getContent());
+        $this->assertNotContains('wholesale', $deniedLevels);
+        $this->assertNotContains('special', $deniedLevels);
+
+        $cashier->update([
+            'permissions_override' => [
+                'sales.pricing.select_wholesale',
+                'sales.pricing.select_special',
+            ],
+        ]);
+        $grantedLevels = $readPriceLevels($this->get(route('sales.showPos'))->assertOk()->getContent());
+        $this->assertContains('wholesale', $grantedLevels);
+        $this->assertContains('special', $grantedLevels);
+    }
+
     public function test_staff_cart_price_editor_uses_the_company_price_edit_setting(): void
     {
         $company = Company::create(['name' => 'Staff POS Pricing', 'industry' => 'retail', 'plan' => 'Enterprise']);

@@ -1,5 +1,10 @@
 @extends('layout.mainlayout')
 
+@php
+    $saleCanSelectWholesale = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'wholesale');
+    $saleCanSelectSpecial = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'special');
+@endphp
+
 @section('content')
 <style>
     .pos-content-area {
@@ -100,19 +105,21 @@
                                     <td>
                                         @php
                                             $matchedProduct = $products->firstWhere('id', $item->product_id);
-                                            $selectedPriceLevel = 'retail';
+                                            $selectedPriceLevel = in_array($item->price_level ?? '', ['retail', 'wholesale', 'special'], true)
+                                                ? $item->price_level
+                                                : 'retail';
                                             if ($matchedProduct) {
-                                                if (!is_null($matchedProduct->special_price) && (float) $item->unit_price == (float) $matchedProduct->special_price) {
+                                                if (empty($item->price_level) && !is_null($matchedProduct->special_price) && (float) $item->unit_price == (float) $matchedProduct->special_price) {
                                                     $selectedPriceLevel = 'special';
-                                                } elseif (!is_null($matchedProduct->wholesale_price) && (float) $item->unit_price == (float) $matchedProduct->wholesale_price) {
+                                                } elseif (empty($item->price_level) && !is_null($matchedProduct->wholesale_price) && (float) $item->unit_price == (float) $matchedProduct->wholesale_price) {
                                                     $selectedPriceLevel = 'wholesale';
                                                 }
                                             }
                                         @endphp
                                         <select name="items[{{ $index }}][price_level]" class="form-select form-select-sm price-level-select">
                                             <option value="retail" {{ $selectedPriceLevel === 'retail' ? 'selected' : '' }}>Retail</option>
-                                            <option value="wholesale" {{ $selectedPriceLevel === 'wholesale' ? 'selected' : '' }}>Wholesale</option>
-                                            <option value="special" {{ $selectedPriceLevel === 'special' ? 'selected' : '' }}>Special</option>
+                                            <option value="wholesale" {{ $selectedPriceLevel === 'wholesale' ? 'selected' : '' }} @disabled(!$saleCanSelectWholesale && $selectedPriceLevel !== 'wholesale')>Wholesale</option>
+                                            <option value="special" {{ $selectedPriceLevel === 'special' ? 'selected' : '' }} @disabled(!$saleCanSelectSpecial && $selectedPriceLevel !== 'special')>Special</option>
                                         </select>
                                     </td>
                                     <td><input type="number" name="items[{{ $index }}][quantity]" class="form-control form-control-sm qty" value="{{ $item->qty }}" min="1"></td>
@@ -152,6 +159,10 @@
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
+const salePriceLevelAccess = {
+    wholesale: @json($saleCanSelectWholesale),
+    special: @json($saleCanSelectSpecial),
+};
 $(document).ready(function() {
     let rowCount = {{ $sale->items->count() }};
 
@@ -176,8 +187,8 @@ $(document).ready(function() {
             <td>
                 <select name="items[${rowCount}][price_level]" class="form-select form-select-sm price-level-select">
                     <option value="retail">Retail</option>
-                    <option value="wholesale">Wholesale</option>
-                    <option value="special">Special</option>
+                    <option value="wholesale" ${salePriceLevelAccess.wholesale ? '' : 'disabled'}>Wholesale</option>
+                    <option value="special" ${salePriceLevelAccess.special ? '' : 'disabled'}>Special</option>
                 </select>
             </td>
             <td><input type="number" name="items[${rowCount}][quantity]" class="form-control form-control-sm qty" value="1" min="1"></td>
