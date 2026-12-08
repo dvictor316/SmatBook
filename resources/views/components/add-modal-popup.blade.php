@@ -6489,20 +6489,20 @@
                         </div>
                         <div class="col-lg-12 col-md-12">
                             <div class="input-block mb-3">
-                                <label>Account Number <span class="text-danger">*</span></label>
-                                <input type="text" name="account_number" class="form-control js-bank-code-source" data-bank-code-part="account" placeholder="Enter Account Number" required>
+                                <label>Account Number</label>
+                                <input type="text" name="account_number" class="form-control js-bank-code-source" data-bank-code-part="account" placeholder="Enter Account Number">
                             </div>
                         </div>
                         <div class="col-lg-12 col-md-12">
                             <div class="input-block mb-3">
-                                <label>Account Holder Name <span class="text-danger">*</span></label>
+                                <label>Account Holder Name</label>
                                 <input type="text" name="account_holder_name" class="form-control"
                                     placeholder="Enter Account Holder Name">
                             </div>
                         </div>
                         <div class="col-lg-12 col-md-12">
                             <div class="input-block mb-3">
-                                <label>Branch Name <span class="text-danger">*</span></label>
+                                <label>Branch Name</label>
                                 <input type="text" name="branch" class="form-control js-bank-code-source" data-bank-code-part="branch" placeholder="Enter Branch Name">
                             </div>
                         </div>

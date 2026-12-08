@@ -2229,6 +2229,30 @@ class SettingController extends Controller
         return Account::forceCreate($data);
     }
 
+    private function bankAccountNumberRules(Request $request, ?Bank $bank = null): array
+    {
+        $rules = ['nullable', 'string', 'max:100'];
+        $unique = Rule::unique('banks', 'account_number');
+
+        if (Schema::hasColumn('banks', 'company_id')) {
+            $companyId = $bank
+                ? (int) ($bank->company_id ?? 0)
+                : (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0);
+
+            $unique->where(fn ($query) => $companyId > 0
+                ? $query->where('company_id', $companyId)
+                : $query->whereNull('company_id'));
+        }
+
+        if ($bank) {
+            $unique->ignore($bank->id);
+        }
+
+        $rules[] = $unique;
+
+        return $rules;
+    }
+
     public function storeBankAccount(Request $request)
     {
         $request->merge([
@@ -2237,7 +2261,7 @@ class SettingController extends Controller
 
         $validated = $request->validate([
             'bank_name' => 'required|string|max:191',
-            'account_number' => 'required|string|max:100|unique:banks,account_number',
+            'account_number' => $this->bankAccountNumberRules($request),
             'account_holder_name' => 'nullable|string|max:191',
             'branch' => 'nullable|string|max:191',
             'ifsc_code' => 'nullable|string|max:100',
@@ -2246,7 +2270,7 @@ class SettingController extends Controller
 
         $payload = [
             'name' => $validated['bank_name'],
-            'account_number' => $validated['account_number'],
+            'account_number' => $validated['account_number'] ?? null,
             'branch' => $validated['branch'] ?? null,
             'balance' => (float) ($validated['opening_balance'] ?? 0),
         ];
@@ -2288,12 +2312,7 @@ class SettingController extends Controller
 
         $validated = $request->validate([
             'bank_name' => 'required|string|max:191',
-            'account_number' => [
-                'required',
-                'string',
-                'max:100',
-                Rule::unique('banks', 'account_number')->ignore($bank->id),
-            ],
+            'account_number' => $this->bankAccountNumberRules($request, $bank),
             'account_holder_name' => 'nullable|string|max:191',
             'branch' => 'nullable|string|max:191',
             'ifsc_code' => 'nullable|string|max:100',
@@ -2302,7 +2321,7 @@ class SettingController extends Controller
 
         $payload = [
             'name' => $validated['bank_name'],
-            'account_number' => $validated['account_number'],
+            'account_number' => $validated['account_number'] ?? null,
             'branch' => $validated['branch'] ?? null,
             'balance' => (float) ($validated['opening_balance'] ?? 0),
         ];

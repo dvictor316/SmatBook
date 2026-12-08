@@ -168,7 +168,7 @@
                                                                 </td>
                                                                 <td><span class="badge bg-soft-info text-info">{{ $account->name }}</span></td>
                                                                 <td>{{ $account->branch ?? 'N/A' }}</td>
-                                                                <td class="fw-bold">{{ $account->account_number }}</td>
+                                                                <td class="fw-bold">{{ $account->account_number ?: 'N/A' }}</td>
                                                                 <td><code>{{ $account->swift_code ?? ($account->ifsc_code ?? 'N/A') }}</code></td>
                                                                 <td class="text-end">
                                                                     <div class="bank-action-group">
@@ -247,7 +247,7 @@
                     <div class="modal-body">
                         <div class="mb-2"><strong>Bank Name:</strong> {{ $account->name }}</div>
                         <div class="mb-2"><strong>Account Holder:</strong> {{ $account->account_holder_name ?? 'N/A' }}</div>
-                        <div class="mb-2"><strong>Account Number:</strong> {{ $account->account_number }}</div>
+                        <div class="mb-2"><strong>Account Number:</strong> {{ $account->account_number ?: 'N/A' }}</div>
                         <div class="mb-2"><strong>Branch:</strong> {{ $account->branch ?? 'N/A' }}</div>
                         <div class="mb-2"><strong>IFSC/SWIFT:</strong> {{ $account->ifsc_code ?? ($account->swift_code ?? 'N/A') }}</div>
                         <div class="mb-0"><strong>Opening Balance:</strong> {{ \App\Support\CompactNumber::format((float) ($account->balance ?? 0), 2) }}</div>
@@ -276,7 +276,7 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Account Number</label>
-                                <input type="text" class="form-control js-bank-code-source" data-bank-code-part="account" name="account_number" value="{{ old('account_number', $account->account_number) }}" required>
+                                <input type="text" class="form-control js-bank-code-source" data-bank-code-part="account" name="account_number" value="{{ old('account_number', $account->account_number) }}">
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Branch</label>
