@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\{Auth, DB, Hash, Http, Mail, Log, Storage, Schema
 use Illuminate\Support\{Str, Carbon};
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use App\Models\{Company, User, Subscription, ActivityLog, DeploymentManager, DeploymentCompany, Domain, Plan, Setting};
+use App\Models\{AgentLead, Company, User, Subscription, ActivityLog, DeploymentManager, DeploymentCompany, Domain, Plan, Setting};
 use App\Models\DeploymentManagerPayout;
 use App\Models\Role;
 use App\Support\{AppMailer, SystemEventMailer, DeploymentCommissionPayoutService, SchemaColumnCache};
@@ -1896,7 +1896,43 @@ private function formatDeploymentAmount(float $amount): string
             : route('deployment.companies.view', $id);
         $company = $this->managedCompanies()
             ->with(['subscription' => fn ($q) => $q->withoutGlobalScope('tenant')])
-            ->findOrFail($id);
+            ->find($id);
+
+        if (! $company && in_array(strtolower((string) Auth::user()?->role), ['state_manager', 'deployment_manager'], true)) {
+            $agentIds = [];
+            if (Schema::hasTable('agent_zone_assignments')) {
+                $agentIds = DB::table('agent_zone_assignments')
+                    ->where('state_manager_id', Auth::id())
+                    ->pluck('agent_id')
+                    ->all();
+            }
+            if (Schema::hasColumn('users', 'state_manager_id')) {
+                $autoAssignedIds = User::query()
+                    ->whereRaw("LOWER(COALESCE(role, '')) = 'agent'")
+                    ->where('state_manager_id', Auth::id())
+                    ->pluck('id')
+                    ->all();
+                $agentIds = array_values(array_unique(array_merge($agentIds, $autoAssignedIds)));
+            }
+
+            $companyIds = collect();
+            if (Schema::hasTable('agent_leads')) {
+                $companyIds = AgentLead::whereIn('agent_id', $agentIds)->whereNotNull('company_id')->pluck('company_id');
+            }
+            if (Schema::hasTable('subscriptions')) {
+                $companyIds = $companyIds->merge(
+                    DB::table('subscriptions')->whereIn('deployed_by', array_values(array_unique(array_merge($agentIds, [Auth::id()]))))
+                        ->whereNotNull('company_id')->pluck('company_id')
+                )->unique();
+            }
+
+            $company = Company::withoutGlobalScope('tenant')
+                ->with(['subscription' => fn ($q) => $q->withoutGlobalScope('tenant')])
+                ->whereIn('id', $companyIds)
+                ->find($id);
+        }
+
+        abort_if(! $company, 404);
         $subscription = $company->subscription;
 
         if (! $subscription || ! $subscription->isTrial() || ! $subscription->isValid()) {

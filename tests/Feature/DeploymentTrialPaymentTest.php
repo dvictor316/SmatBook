@@ -115,6 +115,26 @@ class DeploymentTrialPaymentTest extends TestCase
             ->assertSessionHas('trial_payment_subscription_id', $subscription->id);
     }
 
+    public function test_state_manager_crm_shows_and_starts_early_payment_for_managed_agent_trial(): void
+    {
+        [$agent, $company, $subscription] = $this->createManagedTrial();
+        $stateManager = User::factory()->create([
+            'role' => 'state_manager',
+            'is_verified' => 1,
+            'status' => 'active',
+        ]);
+        $agent->forceFill(['state_manager_id' => $stateManager->id])->save();
+
+        $this->withoutMiddleware()->actingAs($stateManager);
+        $this->get(route('deployment.crm.overview'))
+            ->assertOk()
+            ->assertSee($company->name)
+            ->assertSee('Pay now');
+        $this->post(route('deployment.companies.pay-trial', $company->id))
+            ->assertRedirect(route('saas.checkout', $subscription->id))
+            ->assertSessionHas('trial_payment_subscription_id', $subscription->id);
+    }
+
     private function createManagedTrial(): array
     {
         $manager = User::factory()->create(['role' => 'agent', 'is_verified' => 1, 'status' => 'active']);

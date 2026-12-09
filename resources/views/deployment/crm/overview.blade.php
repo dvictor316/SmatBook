@@ -123,6 +123,49 @@
                 <small style="color:var(--agent-red);">Monitor expiries</small>
             </section>
 
+            @if(($trialSubscriptions ?? collect())->isNotEmpty())
+                <section class="agent-card span-12">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h4>Active Trials Ready for Payment</h4>
+                            <p class="agent-muted mb-0">Customers can pay now before their trial expires.</p>
+                        </div>
+                        <span class="agent-pill">{{ $trialSubscriptions->count() }} ready</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Customer</th>
+                                    <th>Plan</th>
+                                    <th>Trial ends</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($trialSubscriptions as $trial)
+                                    <tr>
+                                        <td><strong>{{ $trial->company->name ?? $trial->subscriber_name ?? 'Customer' }}</strong></td>
+                                        <td>{{ $trial->planLabel() }}</td>
+                                        <td>{{ $trial->end_date ? $trial->end_date->format('d M Y') : 'Not set' }}</td>
+                                        <td class="text-end">
+                                            @if($trial->company_id)
+                                                <form method="POST" action="{{ route('deployment.companies.pay-trial', $trial->company_id) }}" class="d-inline">
+                                                    @csrf
+                                                    <button type="submit" class="agent-button">
+                                                        <i class="fa-solid fa-credit-card"></i> Pay now
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            @endif
+
             <section class="agent-card span-3 agent-tone-blue">
                 <small class="fw-bold text-uppercase">Agent Activation Rate</small>
                 <div class="d-flex justify-content-between align-items-end">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AgentLead;
+use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,8 +25,41 @@ class StateManagerCrmController extends Controller
         $stats = $this->managerStats($agentIds);
         $agentRows = $this->agentPerformanceRows($agents);
         $underperformingAgents = $agentRows->filter(fn ($row) => $row['sales'] <= 0 || $row['last_seen_days'] >= 30)->take(5);
+        $trialSubscriptions = collect();
 
-        return view('deployment.crm.overview', compact('manager', 'agents', 'stats', 'agentRows', 'underperformingAgents'));
+        if (Schema::hasTable('subscriptions')) {
+            $companyIds = Schema::hasTable('agent_leads')
+                ? AgentLead::whereIn('agent_id', $agentIds)->whereNotNull('company_id')->pluck('company_id')
+                : collect();
+            $deployedByIds = array_values(array_unique(array_merge($agentIds, [Auth::id()])));
+
+            $trialSubscriptions = Subscription::withoutGlobalScope('tenant')
+                ->with(['company' => fn ($query) => $query->withoutGlobalScope('tenant')])
+                ->whereRaw("LOWER(COALESCE(status, '')) = 'trial'")
+                ->whereRaw("LOWER(COALESCE(payment_status, '')) = 'free'")
+                ->where(function ($query) use ($deployedByIds, $companyIds) {
+                    $query->whereIn('deployed_by', $deployedByIds);
+                    if ($companyIds->isNotEmpty()) {
+                        $query->orWhereIn('company_id', $companyIds);
+                    }
+                })
+                ->where(function ($query) {
+                    $query->whereNull('end_date')->orWhereDate('end_date', '>=', now()->toDateString());
+                })
+                ->latest()
+                ->get()
+                ->filter(fn ($subscription) => $subscription->isTrial() && $subscription->isValid())
+                ->values();
+        }
+
+        return view('deployment.crm.overview', compact(
+            'manager',
+            'agents',
+            'stats',
+            'agentRows',
+            'underperformingAgents',
+            'trialSubscriptions'
+        ));
     }
 
     public function agents(Request $request): View
