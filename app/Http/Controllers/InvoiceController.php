@@ -1476,7 +1476,7 @@ class InvoiceController extends Controller
                 $hasBranchContext = ! empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks');
                 if ($hasBranchContext) {
                     $this->branchInventory->adjustBranchStock(
-                        $product,
+                        $product->fresh(),
                         $stockDelta,
                         $activeBranch,
                         $companyId > 0 ? $companyId : (int) ($product->company_id ?? 0)

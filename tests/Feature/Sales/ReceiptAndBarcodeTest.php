@@ -230,11 +230,11 @@ class ReceiptAndBarcodeTest extends TestCase
             'customer_id' => $customer->id,
             'customer_name' => $customer->customer_name,
             'invoice_no' => 'INVOICE-STOCK-EDIT',
-            'subtotal' => 1000,
-            'total' => 1000,
+            'subtotal' => 4500,
+            'total' => 4500,
             'paid' => 0,
             'amount_paid' => 0,
-            'balance' => 1000,
+            'balance' => 4500,
             'payment_status' => 'unpaid',
         ]);
         $productId = DB::table('products')->insertGetId([
@@ -244,17 +244,8 @@ class ReceiptAndBarcodeTest extends TestCase
             'sku' => 'INVOICE-STOCK-EDIT',
             'price' => 500,
             'purchase_price' => 200,
-            'stock' => 8,
-            'stock_quantity' => 8,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        DB::table('product_branch_stocks')->insert([
-            'product_id' => $productId,
-            'company_id' => $company->id,
-            'branch_id' => $branch['id'],
-            'branch_name' => $branch['name'],
-            'quantity' => 8,
+            'stock' => 40,
+            'stock_quantity' => 40,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -262,10 +253,11 @@ class ReceiptAndBarcodeTest extends TestCase
             'sale_id' => $sale->id,
             'product_id' => $productId,
             'product_name' => 'Invoice Stock Product',
-            'qty' => 2,
+            'qty' => 9,
+            'stock_units' => 9,
             'unit_price' => 500,
-            'subtotal' => 1000,
-            'total_price' => 1000,
+            'subtotal' => 4500,
+            'total_price' => 4500,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -273,7 +265,7 @@ class ReceiptAndBarcodeTest extends TestCase
             'company_id' => $company->id,
             'product_id' => $productId,
             'user_id' => $user->id,
-            'quantity' => 2,
+            'quantity' => 9,
             'type' => 'out',
             'reference' => 'Sales',
             'remarks' => json_encode(['sale_id' => $sale->id, 'invoice_no' => $sale->invoice_no]),
@@ -300,12 +292,12 @@ class ReceiptAndBarcodeTest extends TestCase
                 'items' => [[
                     'product_id' => $productId,
                     'name' => 'Invoice Stock Product',
-                    'qty' => 3,
+                    'qty' => 4,
                     'rate' => 500,
                     'discount' => 0,
                     'tax' => 0,
                 ]],
-                'total_amount' => 1500,
+                'total_amount' => 2000,
                 'expenses' => 0,
             ])->assertRedirect(route('invoices.index'))->assertSessionHas('success');
 
@@ -313,18 +305,31 @@ class ReceiptAndBarcodeTest extends TestCase
             'sale_id' => $sale->id,
             'product_id' => $productId,
             'product_name' => 'Invoice Stock Product',
-            'qty' => 3,
+            'qty' => 4,
         ]);
         $this->assertDatabaseHas('inventory_history', [
             'company_id' => $company->id,
             'product_id' => $productId,
-            'quantity' => 1,
-            'type' => 'out',
+            'quantity' => 5,
+            'type' => 'in',
             'reference' => 'Invoice Edit',
         ]);
-        $this->assertDatabaseHas('products', ['id' => $productId, 'stock' => 7, 'stock_quantity' => 7]);
+        $this->assertDatabaseHas('products', ['id' => $productId, 'stock' => 45, 'stock_quantity' => 45]);
+        $this->assertDatabaseHas('product_branch_stocks', [
+            'company_id' => $company->id,
+            'product_id' => $productId,
+            'branch_id' => $branch['id'],
+            'quantity' => 45,
+        ]);
         $this->assertSame(
-            3.0,
+            45.0,
+            app(\App\Support\BranchInventoryService::class)->getAvailableStock(
+                \App\Models\Product::findOrFail($productId),
+                $branch
+            )
+        );
+        $this->assertSame(
+            4.0,
             (float) DB::table('inventory_history')
                 ->where('product_id', $productId)
                 ->selectRaw("SUM(CASE WHEN type = 'in' THEN quantity ELSE -quantity END) as net_movement")
@@ -339,23 +344,23 @@ class ReceiptAndBarcodeTest extends TestCase
             'items' => [[
                 'product_id' => $productId,
                 'name' => 'Invoice Stock Product',
-                'qty' => 3,
+                'qty' => 4,
                 'rate' => 500,
                 'discount' => 0,
                 'tax' => 0,
             ]],
-            'total_amount' => 1500,
+            'total_amount' => 2000,
             'expenses' => 0,
         ])->assertRedirect(route('invoices.index'))->assertSessionHas('success');
         $this->assertSame(1, DB::table('inventory_history')
             ->where('product_id', $productId)
             ->where('reference', 'Invoice Edit')
             ->count());
-        $this->assertDatabaseHas('products', ['id' => $productId, 'stock' => 7, 'stock_quantity' => 7]);
+        $this->assertDatabaseHas('products', ['id' => $productId, 'stock' => 45, 'stock_quantity' => 45]);
         $this->get(route('sales.invoice.print', ['id' => $sale->id, 'format' => 'thermal', 'paper' => 80]))
             ->assertOk()
             ->assertSee('Invoice Stock Product')
-            ->assertSee('3 pcs');
+            ->assertSee('4 pcs');
     }
 
     public function test_sale_details_preserve_trailing_zero_quantities_and_show_saved_cost_price(): void
