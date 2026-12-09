@@ -71,7 +71,8 @@ $equityCapitalLines     = $visibleOnly($equityCapital ?? []);
 $equityRetainedLines    = $visibleOnly($equityRetained ?? []);
 $isOpeningBalanceEquityLine = fn ($account) =>
     strtolower(trim((string) ($account->_bs_group ?? ''))) === 'opening balance equity'
-    || strtolower(trim((string) ($account->name ?? ''))) === 'opening balance equity';
+    || strtolower(trim((string) ($account->name ?? ''))) === 'opening balance equity'
+    || str_starts_with(strtoupper(trim((string) ($account->code ?? ''))), 'SYS-OPENING-EQUITY');
 $equityPresentationLines = collect($equityReserves ?? []);
 $equityOpeningBalanceLines = $visibleOnly($equityPresentationLines->filter($isOpeningBalanceEquityLine));
 $equityReserveLines = $visibleOnly($equityPresentationLines->reject($isOpeningBalanceEquityLine));
@@ -1068,7 +1069,7 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                             @php $cv = $cmpAmt($account); $bal = (float)($account->balance ?? 0); @endphp
                             <tr class="bs-line">
                                 <td>
-                                    {{ $account->name }}
+                                    {{ $account->_display_name ?? $account->name }}
                                     @if($url = $accountLedgerUrl($account))
                                         <a href="{{ $url }}" class="ms-1 small no-print">Ledger</a>
                                     @endif

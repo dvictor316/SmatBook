@@ -96,7 +96,7 @@ class BalanceSheetController extends Controller
         $name = strtolower(trim((string) ($account->name ?? '')));
         $code = strtoupper(trim((string) ($account->code ?? '')));
 
-        return $code === 'SYS-OPENING-EQUITY'
+        return str_starts_with($code, 'SYS-OPENING-EQUITY')
             || str_contains($name, 'opening balance equity');
     }
 
@@ -200,7 +200,7 @@ class BalanceSheetController extends Controller
         $name = strtolower(trim((string) ($account->name ?? '')));
 
         if ($this->isOpeningBalanceEquityAccount($account)) {
-            return ['group' => 'Opening Balance Equity', 'display' => (string) ($account->name ?? 'Opening Balance Equity')];
+            return ['group' => 'Opening Balance Equity', 'display' => 'Opening Balance Equity'];
         }
         if (str_contains($name, 'drawing') || str_contains($name, 'dividend')) {
             return ['group' => 'Drawings / Dividends', 'display' => (string) ($account->name ?? 'Drawings / Dividends')];

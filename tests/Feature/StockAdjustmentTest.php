@@ -613,9 +613,14 @@ class StockAdjustmentTest extends TestCase
             'reference' => 'STK-ADJ-'.$movement->id,
             'transaction_type' => Transaction::TYPE_ADJUSTMENT,
         ]);
+        $equityAccountId = $journal->firstWhere('credit', 200.0)->account_id;
+        $equityCode = DB::table('accounts')->where('id', $equityAccountId)->value('code');
+        $this->assertStringStartsWith('SYS-OPENING-EQUITY-', $equityCode);
+        DB::table('accounts')->where('id', $equityAccountId)->update(['name' => 'Opening Stock Reserve']);
         $this->get(route('balance-sheet'))->assertOk()
             ->assertViewHas('netIncome', 0.0)
             ->assertSee('Total Opening Balance Equity')
+            ->assertSee('Opening Balance Equity')
             ->assertDontSee('Total Reserves');
     }
 }
