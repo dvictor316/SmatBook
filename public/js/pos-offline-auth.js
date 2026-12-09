@@ -406,15 +406,17 @@
 
     async function initializePos(config) {
         const forcedOffline = new URLSearchParams(root.location.search).has('desktop_offline');
-        if (root.navigator.onLine && !forcedOffline) {
+        if (root.navigator.onLine) {
             const gate = document.getElementById('pos-offline-lock');
-            if (gate) setBackgroundLocked(gate, false);
+            if (!forcedOffline && gate) setBackgroundLocked(gate, false);
             try {
                 await saveOnlineCredential(config);
             } catch (error) {
                 console.error('Could not prepare this POS for offline sign-in.', error);
                 setNotice('Offline sign-in could not be saved. The POS is online, but this device may need internet next time.', 'error');
             }
+            if (!forcedOffline) return;
+            if (gate) setBackgroundLocked(gate, false);
             return;
         }
 

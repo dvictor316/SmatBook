@@ -745,14 +745,9 @@
 
                     const offlineAuth = window.SmartProbookOfflineAuth;
                     if (offlineOptIn && offlineAuth) {
-                        await Promise.race([
-                            offlineAuth.prepareLogin(form).catch(function (error) {
-                                console.error('Could not prepare offline sign-in.', error);
-                            }),
-                            new Promise(function (resolve) {
-                                window.setTimeout(resolve, 3000);
-                            }),
-                        ]);
+                        await offlineAuth.prepareLogin(form).catch(function (error) {
+                            console.error('Could not prepare offline sign-in.', error);
+                        });
                     } else {
                         offlineAuth?.cancelLoginPreparation();
                     }
@@ -901,7 +896,7 @@
                 </div>
 
                 <div class="form-check mb-3">
-                    <input class="form-check-input" type="checkbox" value="1" id="prepare-offline-pos">
+                    <input class="form-check-input" type="checkbox" value="1" id="prepare-offline-pos" @checked($prepareOfflinePos ?? false)>
                     <label class="form-check-label" for="prepare-offline-pos">Prepare this device for offline POS</label>
                     <div class="form-text">Optional. Leave unchecked for faster sign-in; select it when setting up offline sales on this device.</div>
                 </div>

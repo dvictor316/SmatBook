@@ -130,6 +130,17 @@ class LoginIdentifierTest extends TestCase
             ->assertDontSee('wire:navigate');
     }
 
+    public function test_desktop_launcher_prepares_offline_pos_during_login(): void
+    {
+        $this->get(route('desktop.launch'))
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('desktop_offline_login', true);
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('id="prepare-offline-pos" checked', false);
+    }
+
     public function test_combined_icon_stylesheet_contains_the_core_styles(): void
     {
         $core = file_get_contents(public_path('assets/plugins/fontawesome/css/fontawesome.min.css'));

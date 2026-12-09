@@ -694,7 +694,10 @@ class AuthController extends Controller
         }
 
         return $this->applyNoStoreHeaders(response()
-            ->view('Pages.Authentication.saas-login', ['company' => $this->getTenantDetails()])
+            ->view('Pages.Authentication.saas-login', [
+                'company' => $this->getTenantDetails(),
+                'prepareOfflinePos' => (bool) $request->session()->get('desktop_offline_login', false),
+            ])
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
             ->header('Pragma', 'no-cache')
             ->header('Expires', 'Sat, 01 Jan 2000 00:00:00 GMT'));
