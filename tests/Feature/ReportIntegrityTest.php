@@ -619,6 +619,46 @@ class ReportIntegrityTest extends TestCase
             ->assertViewHas('periodA', fn ($period) => $period['retained'] === 1075.0 && $period['netIncome'] === 200.0);
     }
 
+    public function test_balance_sheet_keeps_opening_balance_profit_out_of_current_year_earnings(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $this->withoutReportAccessMiddleware()->actingAs($user)->withSession($this->branchSession($company));
+        $cash = $this->account($company, 'Opening Cash', 'Asset', 'Bank');
+        $revenue = $this->account($company, 'Opening Revenue', 'Revenue', 'Sales');
+        $expense = $this->account($company, 'Opening Expense', 'Expense', 'Operating Expense');
+        $openingEquity = $this->account($company, 'Opening Balance Equity', 'Equity', 'Opening Balance Equity');
+        $date = now()->toDateString();
+        $post = function (Account $account, string $reference, float $debit, float $credit, string $type) use ($company, $date): void {
+            DB::table('transactions')->insert([
+                'account_id' => $account->id,
+                'company_id' => $company->id,
+                'branch_id' => 'hq',
+                'branch_name' => 'Headquarters',
+                'transaction_date' => $date,
+                'reference' => $reference,
+                'description' => $reference,
+                'debit' => $debit,
+                'credit' => $credit,
+                'transaction_type' => $type,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        };
+
+        $post($openingEquity, 'OPENING-REVENUE', 1000, 0, Transaction::TYPE_OPENING_BALANCE);
+        $post($revenue, 'OPENING-REVENUE', 0, 1000, Transaction::TYPE_OPENING_BALANCE);
+        $post($expense, 'OPENING-EXPENSE', 200, 0, Transaction::TYPE_OPENING_BALANCE);
+        $post($openingEquity, 'OPENING-EXPENSE', 0, 200, Transaction::TYPE_OPENING_BALANCE);
+        $post($cash, 'CURRENT-SALE', 50, 0, 'Journal Entry');
+        $post($revenue, 'CURRENT-SALE', 0, 50, 'Journal Entry');
+
+        $this->get(route('balance-sheet', ['date' => $date]))
+            ->assertOk()
+            ->assertViewHas('netIncome', 50.0)
+            ->assertViewHas('retainedEarnings', 800.0)
+            ->assertViewHas('statementDifference', 0.0);
+    }
+
     public function test_review_links_keep_the_report_scope_and_expose_unmapped_postings(): void
     {
         [$user, $company] = $this->businessUser();

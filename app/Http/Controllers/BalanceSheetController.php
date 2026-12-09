@@ -215,13 +215,24 @@ class BalanceSheetController extends Controller
         return ['group' => 'Owner’s Capital / Share Capital', 'display' => (string) ($account->name ?? 'Owner’s Capital / Share Capital')];
     }
 
-    private function computeIncomeExpenseNet(Request $request, Carbon $fromDate, Carbon $toDate, array $activeBranch): float
+    private function computeIncomeExpenseNet(
+        Request $request,
+        Carbon $fromDate,
+        Carbon $toDate,
+        array $activeBranch,
+        bool $openingBalancesOnly = false
+    ): float
     {
         $query = Transaction::withoutGlobalScopes()
             ->join('accounts', 'transactions.account_id', '=', 'accounts.id')
             ->whereNull('transactions.deleted_at')
             ->where('transactions.transaction_date', '>=', $fromDate->toDateString())
             ->where('transactions.transaction_date', '<', $toDate->copy()->addDay()->toDateString());
+        $openingBalanceOperator = $openingBalancesOnly ? '=' : '!=';
+        $query->whereRaw(
+            "LOWER(TRIM(COALESCE(transactions.transaction_type, ''))) {$openingBalanceOperator} ?",
+            [strtolower(Transaction::TYPE_OPENING_BALANCE)]
+        );
 
         $this->applyTransactionScope($query, $request);
 
@@ -258,9 +269,16 @@ class BalanceSheetController extends Controller
         $priorYearEnd = $yearStart->copy()->subDay();
 
         $currentYear = $this->computeIncomeExpenseNet($request, $yearStart, $reportDate, $activeBranch);
-        $priorYears = $priorYearEnd->lt($reportDate->copy()->startOfYear())
+        $priorYears = ($priorYearEnd->lt($reportDate->copy()->startOfYear())
             ? $this->computeIncomeExpenseNet($request, Carbon::create(1000, 1, 1), $priorYearEnd, $activeBranch)
-            : 0.0;
+            : 0.0)
+            + $this->computeIncomeExpenseNet(
+                $request,
+                Carbon::create(1000, 1, 1),
+                $reportDate,
+                $activeBranch,
+                true
+            );
 
         return [
             'current_year' => round($currentYear, 2),
