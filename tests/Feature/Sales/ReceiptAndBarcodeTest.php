@@ -214,6 +214,150 @@ class ReceiptAndBarcodeTest extends TestCase
             ->assertSee('Consultation Service');
     }
 
+    public function test_invoice_edit_updates_stock_history_and_the_printed_receipt_lines(): void
+    {
+        $company = Company::create(['name' => 'Invoice Stock Edit Company', 'industry' => 'retail', 'plan' => 'Enterprise']);
+        $user = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
+        $branch = app(\App\Support\ActiveBranchResolver::class)->resolveDefaultBranch($user);
+        $customer = Customer::create([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'customer_name' => 'Invoice Stock Customer',
+        ]);
+        $sale = Sale::create([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'customer_id' => $customer->id,
+            'customer_name' => $customer->customer_name,
+            'invoice_no' => 'INVOICE-STOCK-EDIT',
+            'subtotal' => 1000,
+            'total' => 1000,
+            'paid' => 0,
+            'amount_paid' => 0,
+            'balance' => 1000,
+            'payment_status' => 'unpaid',
+        ]);
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'name' => 'Invoice Stock Product',
+            'sku' => 'INVOICE-STOCK-EDIT',
+            'price' => 500,
+            'purchase_price' => 200,
+            'stock' => 8,
+            'stock_quantity' => 8,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('product_branch_stocks')->insert([
+            'product_id' => $productId,
+            'company_id' => $company->id,
+            'branch_id' => $branch['id'],
+            'branch_name' => $branch['name'],
+            'quantity' => 8,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('sale_items')->insert([
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'product_name' => 'Invoice Stock Product',
+            'qty' => 2,
+            'unit_price' => 500,
+            'subtotal' => 1000,
+            'total_price' => 1000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('inventory_history')->insert([
+            'company_id' => $company->id,
+            'product_id' => $productId,
+            'user_id' => $user->id,
+            'quantity' => 2,
+            'type' => 'out',
+            'reference' => 'Sales',
+            'remarks' => json_encode(['sale_id' => $sale->id, 'invoice_no' => $sale->invoice_no]),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::connection()->getPdo()->sqliteCreateFunction(
+            'GREATEST',
+            static fn (...$values) => max($values)
+        );
+
+        $this->actingAs($user)->withoutMiddleware()->withViewErrors([])
+            ->withSession([
+                'current_tenant_id' => $company->id,
+                'active_branch_id' => $branch['id'],
+                'active_branch_name' => $branch['name'],
+            ])
+            ->put(route('invoices.update', $sale->id), [
+                'customer_id' => $customer->id,
+                'invoice_date' => now()->toDateString(),
+                'due_date' => now()->addDays(30)->toDateString(),
+                'action' => 'send',
+                'status' => 'Unpaid',
+                'items' => [[
+                    'product_id' => $productId,
+                    'name' => 'Invoice Stock Product',
+                    'qty' => 3,
+                    'rate' => 500,
+                    'discount' => 0,
+                    'tax' => 0,
+                ]],
+                'total_amount' => 1500,
+                'expenses' => 0,
+            ])->assertRedirect(route('invoices.index'))->assertSessionHas('success');
+
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'product_name' => 'Invoice Stock Product',
+            'qty' => 3,
+        ]);
+        $this->assertDatabaseHas('inventory_history', [
+            'company_id' => $company->id,
+            'product_id' => $productId,
+            'quantity' => 1,
+            'type' => 'out',
+            'reference' => 'Invoice Edit',
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $productId, 'stock' => 7, 'stock_quantity' => 7]);
+        $this->assertSame(
+            3.0,
+            (float) DB::table('inventory_history')
+                ->where('product_id', $productId)
+                ->selectRaw("SUM(CASE WHEN type = 'in' THEN quantity ELSE -quantity END) as net_movement")
+                ->value('net_movement') * -1
+        );
+        $this->put(route('invoices.update', $sale->id), [
+            'customer_id' => $customer->id,
+            'invoice_date' => now()->toDateString(),
+            'due_date' => now()->addDays(30)->toDateString(),
+            'action' => 'send',
+            'status' => 'Unpaid',
+            'items' => [[
+                'product_id' => $productId,
+                'name' => 'Invoice Stock Product',
+                'qty' => 3,
+                'rate' => 500,
+                'discount' => 0,
+                'tax' => 0,
+            ]],
+            'total_amount' => 1500,
+            'expenses' => 0,
+        ])->assertRedirect(route('invoices.index'))->assertSessionHas('success');
+        $this->assertSame(1, DB::table('inventory_history')
+            ->where('product_id', $productId)
+            ->where('reference', 'Invoice Edit')
+            ->count());
+        $this->assertDatabaseHas('products', ['id' => $productId, 'stock' => 7, 'stock_quantity' => 7]);
+        $this->get(route('sales.invoice.print', ['id' => $sale->id, 'format' => 'thermal', 'paper' => 80]))
+            ->assertOk()
+            ->assertSee('Invoice Stock Product')
+            ->assertSee('3 pcs');
+    }
+
     public function test_sale_details_preserve_trailing_zero_quantities_and_show_saved_cost_price(): void
     {
         $company = Company::create(['name' => 'Sale Details Company', 'industry' => 'retail', 'plan' => 'Enterprise']);

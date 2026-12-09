@@ -199,6 +199,46 @@ class InvoiceController extends Controller
         }
     }
 
+    private function recordInvoiceEditStockMovement(
+        Product $product,
+        float $quantity,
+        string $type,
+        Sale $sale,
+        int $companyId,
+        ?array $branch
+    ): void {
+        if ($quantity <= 0 || ! Schema::hasTable('inventory_history')) {
+            return;
+        }
+
+        $row = [
+            'product_id' => $product->id,
+            'quantity' => $quantity,
+            'type' => $type,
+            'reference' => 'Invoice Edit',
+            'user_id' => auth()->id(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        if (Schema::hasColumn('inventory_history', 'company_id') && $companyId > 0) {
+            $row['company_id'] = $companyId;
+        }
+        if (! empty($branch['id']) && Schema::hasColumn('inventory_history', 'branch_id')) {
+            $row['branch_id'] = $branch['id'];
+        }
+        if (! empty($branch['name']) && Schema::hasColumn('inventory_history', 'branch_name')) {
+            $row['branch_name'] = $branch['name'];
+        }
+        if (Schema::hasColumn('inventory_history', 'remarks')) {
+            $row['remarks'] = json_encode([
+                'sale_id' => $sale->id,
+                'invoice_no' => $sale->invoice_no,
+            ], JSON_THROW_ON_ERROR);
+        }
+
+        DB::table('inventory_history')->insert($row);
+    }
+
     private function invoicePaymentMethod(float $paidAmount, ?Sale $sale = null): string
     {
         $received = $sale ? (float) ($this->resolveAppliedPaymentAmount($sale) ?? 0) : 0;
@@ -1166,7 +1206,7 @@ class InvoiceController extends Controller
             $customer = $this->applyTenantScope(Customer::query(), 'customers')
                 ->lockForUpdate()
                 ->findOrFail((int) $request->customer_id);
-            $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
+            $companyId = (int) ($sale->company_id ?: session('current_tenant_id') ?: auth()->user()?->company_id ?? 0);
             $activeBranch = ($sale->branch_id || $sale->branch_name)
                 ? ['id' => $sale->branch_id, 'name' => $sale->branch_name]
                 : $this->resolveInvoicePostingBranchContext();
@@ -1179,6 +1219,7 @@ class InvoiceController extends Controller
             $isPaid = $requestedStatus === 'paid' && !$isDraft;
 
             $existingItems = $sale->documentItems()->get();
+            $existingStock = [];
             foreach ($existingItems as $existingItem) {
                 $productId = (int) ($existingItem->product_id ?? 0);
                 if ($productId <= 0) {
@@ -1206,14 +1247,7 @@ class InvoiceController extends Controller
                 }
 
                 if ($existingStockUnits > 0) {
-                    $this->incrementSellableStock($product, $existingStockUnits, $activeBranch);
-                    $this->branchInventory->adjustBranchStock(
-                        $product,
-                        $existingStockUnits,
-                        $activeBranch,
-                        $companyId > 0 ? $companyId : (int) ($product->company_id ?? 0)
-                    );
-                    $this->syncGlobalStockFromBranches($product->fresh());
+                    $existingStock[$productId] = ($existingStock[$productId] ?? 0) + $existingStockUnits;
                 }
             }
 
@@ -1259,13 +1293,14 @@ class InvoiceController extends Controller
                 );
                 $availableStock = (float) $this->branchInventory->getAvailableStock($product, $activeBranch);
 
-                if ($availableStock <= 0) {
+                $availableAfterReturningInvoiceItems = $availableStock + ($existingStock[$productId] ?? 0);
+                if ($availableAfterReturningInvoiceItems <= 0) {
                     throw new \Exception("{$product->name} is out of stock and cannot be invoiced.");
                 }
 
                 $requestedStock[$productId] = ($requestedStock[$productId] ?? 0) + $requestedStockUnits;
-                if ($requestedStock[$productId] > $availableStock) {
-                    throw new \Exception("Insufficient stock for {$product->name}. Available: {$availableStock}, requested: {$requestedStock[$productId]}.");
+                if ($requestedStock[$productId] > $availableAfterReturningInvoiceItems) {
+                    throw new \Exception("Insufficient stock for {$product->name}. Available: {$availableAfterReturningInvoiceItems}, requested: {$requestedStock[$productId]}.");
                 }
             }
 
@@ -1405,16 +1440,58 @@ class InvoiceController extends Controller
 
                 $sale->items()->create($this->onlyExistingColumns('sale_items', $saleItemPayload));
 
-                if ($product && $stockUnits > 0) {
-                    $this->decrementSellableStock($product, $stockUnits, $activeBranch);
+            }
+
+            foreach (array_unique(array_merge(array_keys($existingStock), array_keys($requestedStock))) as $productId) {
+                $stockDelta = (float) ($existingStock[$productId] ?? 0) - (float) ($requestedStock[$productId] ?? 0);
+                if (abs($stockDelta) < 0.0001) {
+                    continue;
+                }
+
+                $productQuery = Product::query()->lockForUpdate()->whereKey((int) $productId);
+                if ($companyId > 0 && Schema::hasColumn('products', 'company_id')) {
+                    $productQuery->where('company_id', $companyId);
+                }
+                $product = $productQuery->first();
+                if (! $product) {
+                    throw new \RuntimeException('A product on this invoice could not be found while updating inventory.');
+                }
+
+                $columnUpdates = [
+                    'stock' => DB::raw('COALESCE(stock, 0) + '.$stockDelta),
+                    'updated_at' => now(),
+                ];
+                if (Schema::hasColumn('products', 'stock_quantity')) {
+                    $columnUpdates['stock_quantity'] = DB::raw('COALESCE(stock_quantity, 0) + '.$stockDelta);
+                }
+
+                $stockUpdate = DB::table('products')->where('id', $product->id);
+                if ($stockDelta < 0) {
+                    $stockUpdate->where('stock', '>=', abs($stockDelta));
+                }
+                if ($stockUpdate->update($columnUpdates) === 0) {
+                    throw new \RuntimeException("Insufficient stock for {$product->name}. Negative stock is not allowed.");
+                }
+
+                $hasBranchContext = ! empty($activeBranch['id']) && Schema::hasTable('product_branch_stocks');
+                if ($hasBranchContext) {
                     $this->branchInventory->adjustBranchStock(
                         $product,
-                        -$stockUnits,
+                        $stockDelta,
                         $activeBranch,
                         $companyId > 0 ? $companyId : (int) ($product->company_id ?? 0)
                     );
                     $this->syncGlobalStockFromBranches($product->fresh());
                 }
+
+                $this->recordInvoiceEditStockMovement(
+                    $product,
+                    abs($stockDelta),
+                    $stockDelta > 0 ? 'in' : 'out',
+                    $sale,
+                    $companyId,
+                    $activeBranch
+                );
             }
 
 	            if ($isDraft) {
