@@ -225,6 +225,12 @@ class ReceiptAndBarcodeTest extends TestCase
         $this->get(route('invoice-details.print', ['id' => $sale->id]))
             ->assertOk()
             ->assertSee('Consultation Service');
+
+        DB::table('sales')->where('id', $sale->id)->update(['deleted_at' => now()]);
+        $this->get(route('invoice-details-admin', $sale->id))->assertNotFound();
+        $this->get(route('inventory.history', $productId))
+            ->assertOk()
+            ->assertDontSee(route('invoice-details-admin', $sale->id).'#activity-timeline', false);
     }
 
     public function test_invoice_edit_paths_update_inventory_and_print_the_saved_receipt_lines(): void

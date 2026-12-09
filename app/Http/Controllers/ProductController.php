@@ -11,6 +11,7 @@ use App\Models\PurchaseItem;
 use App\Models\Setting;
 use App\Models\StockTransfer;
 use App\Models\StockTransferAudit;
+use App\Models\Sale;
 use App\Models\Subscription;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Http\Request;
@@ -4727,6 +4728,17 @@ public function inventory(Request $request)
             ->map(fn ($saleId) => (int) $saleId)
             ->unique()
             ->values();
+        $user = auth()->user();
+        $canViewInvoices = $user && ($user->isSuperAdmin()
+            || collect(['sales.invoices.view_all', 'sales.invoices.view_own', 'sales.invoices.view'])
+                ->contains(fn (string $permission) => $user->hasPermissionTo($permission)));
+        $availableSaleIds = $canViewInvoices && $saleIds->isNotEmpty()
+            ? $this->applyTenantScope(Sale::query(), 'sales')
+                ->whereIn('sales.id', $saleIds)
+                ->pluck('sales.id')
+                ->map(fn ($saleId) => (int) $saleId)
+                ->all()
+            : [];
         $editedSaleIds = Schema::hasTable('activities') && $saleIds->isNotEmpty()
             ? DB::table('activities')
                 ->whereIn('sale_id', $saleIds)
@@ -4737,11 +4749,15 @@ public function inventory(Request $request)
                 ->all()
             : [];
 
-        $inventoryHistories = $inventoryHistories->map(function ($row) use ($stockUnitLabel, $editedSaleIds) {
+        $inventoryHistories = $inventoryHistories->map(function ($row) use ($stockUnitLabel, $editedSaleIds, $availableSaleIds) {
             $row->display_quantity ??= $row->quantity;
             $row->display_unit_label ??= $stockUnitLabel;
             $row->is_edited_invoice = !empty($row->sale_id)
                 && in_array((int) $row->sale_id, $editedSaleIds, true);
+            $row->source_invoice_url = !empty($row->sale_id)
+                && in_array((int) $row->sale_id, $availableSaleIds, true)
+                    ? route('invoice-details-admin', (int) $row->sale_id)
+                    : null;
 
             return $row;
         });

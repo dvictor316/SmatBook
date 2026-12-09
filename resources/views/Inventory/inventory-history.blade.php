@@ -159,9 +159,13 @@
                                             <div>{{ $history->reference ?? 'System Movement' }}</div>
                                             @if(!empty($history->sale_id))
                                                 <div class="d-flex align-items-center gap-2 mt-1">
-                                                    <a class="btn btn-sm btn-outline-primary py-0" href="{{ route('invoice-details-admin', $history->sale_id) }}#activity-timeline">
-                                                        Source
-                                                    </a>
+                                                    @if(!empty($history->source_invoice_url))
+                                                        <a class="btn btn-sm btn-outline-primary py-0" href="{{ $history->source_invoice_url }}#activity-timeline">
+                                                            Source
+                                                        </a>
+                                                    @else
+                                                        <span class="text-muted small">Source unavailable</span>
+                                                    @endif
                                                     @if($history->is_edited_invoice ?? false)
                                                         <span class="badge bg-warning text-dark">Edited invoice</span>
                                                     @endif
