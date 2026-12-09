@@ -561,4 +561,58 @@ class StockAdjustmentTest extends TestCase
 
         $this->assertDatabaseHas('products', ['id' => $productId, 'stock' => 7, 'stock_quantity' => 7]);
     }
+
+    public function test_first_stock_in_through_adjustment_form_posts_to_opening_equity(): void
+    {
+        $user = User::factory()->create(['role' => 'admin']);
+        $company = Company::withoutGlobalScope('tenant')->create([
+            'user_id' => $user->id,
+            'owner_id' => $user->id,
+            'name' => 'Initial Adjustment Stock Company',
+            'status' => 'active',
+        ]);
+        $user->forceFill(['company_id' => $company->id])->save();
+        $productId = DB::table('products')->insertGetId([
+            'user_id' => $user->id,
+            'company_id' => $company->id,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'name' => 'Opening Rice',
+            'sku' => 'OPENING-RICE-ADJUSTMENT',
+            'price' => 20,
+            'purchase_price' => 10,
+            'stock' => 0,
+            'stock_quantity' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($user)->withoutMiddleware()
+            ->withSession([
+                'current_tenant_id' => $company->id,
+                'active_branch_id' => 'hq',
+                'active_branch_name' => 'Headquarters',
+            ])
+            ->post(route('inventory.adjust'), [
+                'product_id' => $productId,
+                'type' => 'in',
+                'quantity' => 20,
+            ])
+            ->assertRedirect();
+
+        $movement = DB::table('inventory_history')->where('product_id', $productId)
+            ->where('reference', 'Initial Stock')->where('quantity', 20)->sole();
+        $journal = DB::table('transactions')->where('related_type', Product::class)
+            ->where('related_id', $productId)->get();
+        $this->assertCount(2, $journal);
+        $this->assertTrue($journal->every(fn ($row) => $row->transaction_type === Transaction::TYPE_OPENING_BALANCE
+            && (int) $row->company_id === $company->id && $row->branch_id === 'hq'));
+        $this->assertSame(200.0, round((float) $journal->sum('debit'), 2));
+        $this->assertSame(200.0, round((float) $journal->sum('credit'), 2));
+        $this->assertDatabaseMissing('transactions', [
+            'reference' => 'STK-ADJ-'.$movement->id,
+            'transaction_type' => Transaction::TYPE_ADJUSTMENT,
+        ]);
+        $this->get(route('balance-sheet'))->assertOk()->assertViewHas('netIncome', 0.0);
+    }
 }

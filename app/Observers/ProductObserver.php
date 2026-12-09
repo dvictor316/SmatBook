@@ -97,7 +97,13 @@ class ProductObserver
     }
 
     /** Record an explicit branch stock count within the product edit transaction. */
-    public function recordManualStockEdit(Product $product, float $delta, array $branch, float $previousBranchStock): void
+    public function recordManualStockEdit(
+        Product $product,
+        float $delta,
+        array $branch,
+        float $previousBranchStock,
+        ?string $adjustmentReference = null
+    ): void
     {
         if (abs($delta) < 0.000001) {
             return;
@@ -108,7 +114,7 @@ class ProductObserver
         $schema = app(SchemaColumnCache::class);
         $payload = $schema->filterPayload('inventory_history', [
             'product_id' => $product->id, 'quantity' => abs($delta), 'type' => $delta > 0 ? 'in' : 'out',
-            'reference' => $isInitialStock ? 'Initial Stock' : 'Product Edit Stock Adjustment',
+            'reference' => $isInitialStock ? 'Initial Stock' : ($adjustmentReference ?: 'Product Edit Stock Adjustment'),
             'company_id' => $product->company_id,
             'user_id' => auth()->id(), 'branch_id' => $branch['id'] ?? null,
             'branch_name' => $branch['name'] ?? null, 'created_at' => now(), 'updated_at' => now(),

@@ -2525,65 +2525,13 @@ public function inventory(Request $request)
                 (int) ($product->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id ?? 0)
             );
 
-            $payload = [
-                'product_id' => $request->product_id,
-                'branch_id'  => $activeBranch['id'],
-                'branch_name'=> $activeBranch['name'],
-                'quantity'   => $quantity,
-                'type'       => $request->type,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ];
-
-            if (Schema::hasColumn('inventory_history', 'user_id')) {
-                $payload['user_id'] = auth()->id() ?? (int) DB::table('users')->min('id');
-            }
-            if (Schema::hasColumn('inventory_history', 'company_id')) {
-                $payload['company_id'] = session('current_tenant_id') ?? auth()->user()?->company_id;
-            }
-            if (Schema::hasColumn('inventory_history', 'reference')) {
-                $payload['reference'] = $activeBranch['name']
-                    ? 'Manual Adjustment - ' . $activeBranch['name']
-                    : 'Manual Adjustment';
-            }
-
-            $historyId = DB::table('inventory_history')->insertGetId($payload);
-            \App\Support\LedgerService::postInventoryCountAdjustment($product, $delta, $historyId, $activeBranch);
-
-            // Raw DB stock update bypasses Eloquent observer; mirror stock-in to purchases here.
-            if ($request->type === 'in') {
-                if ($product && Schema::hasTable('purchases') && Schema::hasTable('purchase_items')) {
-                    $purchaseNo = 'AUTO-STK-' . $historyId;
-                    if (!Purchase::where('purchase_no', $purchaseNo)->exists()) {
-                        $unitPrice = (float) ($product->purchase_price ?? $product->price ?? 0);
-                        $amount = round($quantity * $unitPrice, 2);
-
-                        $purchase = Purchase::create([
-                            'branch_id' => $activeBranch['id'],
-                            'branch_name' => $activeBranch['name'],
-                            'purchase_no' => $purchaseNo,
-                            'supplier_id' => null,
-                            'total_amount' => $amount,
-                            'tax_amount' => 0,
-                            'status' => 'received',
-                        ]);
-                        if (Schema::hasColumn('purchases', 'company_id')) {
-                            $purchase->company_id = session('current_tenant_id') ?? auth()->user()?->company_id;
-                        }
-                        if (Schema::hasColumn('purchases', 'user_id')) {
-                            $purchase->user_id = auth()->id();
-                        }
-                        $purchase->save();
-
-                        PurchaseItem::create([
-                            'purchase_id' => $purchase->id,
-                            'product_id' => $product->id,
-                            'qty' => $quantity,
-                            'unit_price' => $unitPrice,
-                        ]);
-                    }
-                }
-            }
+            app(\App\Observers\ProductObserver::class)->recordManualStockEdit(
+                $product,
+                $delta,
+                $activeBranch,
+                $availableBranchStock,
+                $activeBranch['name'] ? 'Manual Adjustment - ' . $activeBranch['name'] : 'Manual Adjustment'
+            );
         });
 
         $this->clearDashboardMetricsCache();
