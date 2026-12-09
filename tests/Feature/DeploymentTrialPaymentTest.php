@@ -110,7 +110,7 @@ class DeploymentTrialPaymentTest extends TestCase
             ->assertOk()
             ->assertSee($company->name)
             ->assertSee('Pay now');
-        $this->post(route('agent.companies.pay-trial', $company->id))
+        $this->post(route('agent.subscriptions.pay-trial', $subscription->id))
             ->assertRedirect(route('saas.checkout', $subscription->id))
             ->assertSessionHas('trial_payment_subscription_id', $subscription->id);
     }
@@ -158,9 +158,32 @@ class DeploymentTrialPaymentTest extends TestCase
             ->assertOk()
             ->assertSee($company->name)
             ->assertSee('Pay now');
-        $this->post(route('deployment.companies.pay-trial', $company->id))
+        $this->post(route('deployment.subscription.pay-trial', $subscription->id))
             ->assertRedirect(route('saas.checkout', $subscription->id))
             ->assertSessionHas('trial_payment_subscription_id', $subscription->id);
+    }
+
+    public function test_manager_trial_payment_targets_the_selected_trial_not_the_latest_company_subscription(): void
+    {
+        [$manager, $company, $trial] = $this->createManagedTrial();
+        $latestActiveSubscription = Subscription::create([
+            'user_id' => $trial->user_id,
+            'company_id' => $company->id,
+            'deployed_by' => $manager->id,
+            'plan' => 'Pro Solo Yearly',
+            'subscriber_name' => 'Trial Payment Business',
+            'amount' => 50000,
+            'billing_cycle' => 'yearly',
+            'status' => 'Active',
+            'payment_status' => 'paid',
+            'end_date' => now()->addYear(),
+        ]);
+        $this->assertGreaterThan($trial->id, $latestActiveSubscription->id);
+        $this->withoutMiddleware()->actingAs($manager);
+
+        $this->post(route('deployment.subscription.pay-trial', $trial->id))
+            ->assertRedirect(route('saas.checkout', $trial->id))
+            ->assertSessionHas('trial_payment_subscription_id', $trial->id);
     }
 
     public function test_state_manager_dashboard_restores_direct_paid_subscription_history(): void

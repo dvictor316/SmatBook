@@ -1945,6 +1945,79 @@ private function formatDeploymentAmount(float $amount): string
         return redirect()->route('saas.checkout', $subscription->id);
     }
 
+    public function payForTrialSubscription($id)
+    {
+        $subscription = $this->findManagedSubscriptionForTrialPayment((int) $id);
+        abort_if(! $subscription, 404);
+
+        if (! $subscription->isTrial() || ! $subscription->isValid()) {
+            $returnUrl = request()->routeIs('agent.*')
+                ? route('agent.upsell-center')
+                : route('deployment.companies.view', $subscription->company_id);
+
+            return redirect($returnUrl)
+                ->with('error', 'Only an active trial subscription can be paid early.');
+        }
+
+        session(['trial_payment_subscription_id' => (int) $subscription->id]);
+
+        return redirect()->route('saas.checkout', $subscription->id);
+    }
+
+    private function findManagedSubscriptionForTrialPayment(int $subscriptionId): ?Subscription
+    {
+        $subscription = Subscription::withoutGlobalScope('tenant')
+            ->whereIn('company_id', $this->managedCompanyIds())
+            ->find($subscriptionId);
+
+        if ($subscription || ! in_array(strtolower((string) Auth::user()?->role), ['state_manager', 'deployment_manager'], true)) {
+            return $subscription;
+        }
+
+        $agentIds = [];
+        if (Schema::hasTable('agent_zone_assignments')) {
+            $agentIds = DB::table('agent_zone_assignments')
+                ->where('state_manager_id', Auth::id())
+                ->pluck('agent_id')
+                ->all();
+        }
+        if (Schema::hasColumn('users', 'state_manager_id')) {
+            $agentIds = array_values(array_unique(array_merge(
+                $agentIds,
+                User::query()
+                    ->whereRaw("LOWER(COALESCE(role, '')) = 'agent'")
+                    ->where('state_manager_id', Auth::id())
+                    ->pluck('id')
+                    ->all()
+            )));
+        }
+
+        $ownerIds = array_values(array_unique(array_merge($agentIds, [Auth::id()])));
+        $companyIds = collect();
+        if (Schema::hasTable('agent_leads')) {
+            $companyIds = AgentLead::whereIn('agent_id', $agentIds)
+                ->whereNotNull('company_id')
+                ->pluck('company_id');
+        }
+        if (Schema::hasTable('subscriptions') && Schema::hasColumn('subscriptions', 'deployed_by')) {
+            $companyIds = $companyIds->merge(
+                DB::table('subscriptions')
+                    ->whereIn('deployed_by', $ownerIds)
+                    ->whereNotNull('company_id')
+                    ->pluck('company_id')
+            );
+        }
+        if (Schema::hasTable('companies') && Schema::hasColumn('companies', 'deployed_by')) {
+            $companyIds = $companyIds->merge(
+                DB::table('companies')->whereIn('deployed_by', $ownerIds)->pluck('id')
+            );
+        }
+
+        return Subscription::withoutGlobalScope('tenant')
+            ->whereIn('company_id', $companyIds->unique()->values())
+            ->find($subscriptionId);
+    }
+
     public function editCompany($id) {
         $company = $this->managedCompanies()->findOrFail($id);
         return view('deployment.companies.edit', compact('company'));

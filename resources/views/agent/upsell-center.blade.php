@@ -163,7 +163,7 @@
                                     <td>{{ $trial->plan_label }}</td>
                                     <td>{{ $trial->end_date ? \Illuminate\Support\Carbon::parse($trial->end_date)->format('d M Y') : 'Not set' }}</td>
                                     <td class="text-end">
-                                        <form method="POST" action="{{ route('agent.companies.pay-trial', $trial->company_id) }}">
+                                        <form method="POST" action="{{ route('agent.subscriptions.pay-trial', $trial->id) }}">
                                             @csrf
                                             <button type="submit" class="agent-button">
                                                 <i class="fa-solid fa-credit-card"></i> Pay now

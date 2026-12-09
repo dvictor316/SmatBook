@@ -396,6 +396,7 @@ Route::middleware(['auth', 'manager.verified'])
         Route::get('/overview',      [DeploymentManagerController::class, 'subscriptionOverview'])   ->name('overview');
         Route::get('/renewals',      [DeploymentManagerController::class, 'subscriptionRenewals'])   ->name('renewals');
         Route::get('/expiring',      [DeploymentManagerController::class, 'expiringSubscriptions'])  ->name('expiring');
+        Route::post('/{id}/pay-trial', [DeploymentManagerController::class, 'payForTrialSubscription'])->name('pay-trial');
         Route::get('/add-users',     [DeploymentManagerController::class, 'addUsersToBusiness'])      ->name('add-users');
         Route::post('/add-users',    [DeploymentManagerController::class, 'storeAddedBusinessUsers']) ->name('add-users.store');
         Route::get('/{id}/history',  [DeploymentManagerController::class, 'subscriptionHistory'])    ->name('history');  // ← WAS MISSING - caused crash
@@ -513,6 +514,7 @@ Route::middleware(['auth', 'role:agent,state_manager,super_admin'])
         Route::get('/add-business-users', [DeploymentManagerController::class, 'addUsersToBusiness'])->name('business-users.add');
         Route::post('/add-business-users', [DeploymentManagerController::class, 'storeAddedBusinessUsers'])->name('business-users.store');
         Route::post('/companies/{id}/pay-trial', [DeploymentManagerController::class, 'payForTrialCompany'])->name('companies.pay-trial');
+        Route::post('/subscriptions/{id}/pay-trial', [DeploymentManagerController::class, 'payForTrialSubscription'])->name('subscriptions.pay-trial');
         Route::post('/leads', [AgentPortalController::class, 'storeLead'])->name('leads.store');
         Route::patch('/leads/{lead}', [AgentPortalController::class, 'updateLead'])->name('leads.update');
         Route::delete('/leads/{lead}', [AgentPortalController::class, 'destroyLead'])->name('leads.destroy');

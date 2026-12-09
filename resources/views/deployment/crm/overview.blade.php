@@ -153,7 +153,7 @@
                                         <td>{{ $trial->end_date ? $trial->end_date->format('d M Y') : 'Not set' }}</td>
                                         <td class="text-end">
                                             @if($trial->company_id)
-                                                <form method="POST" action="{{ route('deployment.companies.pay-trial', $trial->company_id) }}" class="d-inline">
+                                                <form method="POST" action="{{ route('deployment.subscription.pay-trial', $trial->id) }}" class="d-inline">
                                                     @csrf
                                                     <button type="submit" class="agent-button">
                                                         <i class="fa-solid fa-credit-card"></i> Pay now

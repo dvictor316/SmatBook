@@ -159,7 +159,7 @@
                                         </a>
                                     @endif
                                     @if($company->subscription?->isTrial() && $company->subscription->isValid())
-                                        <form method="POST" action="{{ route('deployment.companies.pay-trial', $company->id) }}" class="d-inline">
+                                        <form method="POST" action="{{ route('deployment.subscription.pay-trial', $company->subscription->id) }}" class="d-inline">
                                             @csrf
                                             <button type="submit" class="btn btn-sm btn-success no-print shadow-sm">
                                                 <i class="fas fa-credit-card me-1"></i> Pay Now
