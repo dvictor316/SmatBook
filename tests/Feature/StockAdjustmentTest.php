@@ -613,6 +613,9 @@ class StockAdjustmentTest extends TestCase
             'reference' => 'STK-ADJ-'.$movement->id,
             'transaction_type' => Transaction::TYPE_ADJUSTMENT,
         ]);
-        $this->get(route('balance-sheet'))->assertOk()->assertViewHas('netIncome', 0.0);
+        $this->get(route('balance-sheet'))->assertOk()
+            ->assertViewHas('netIncome', 0.0)
+            ->assertSee('Total Opening Balance Equity')
+            ->assertDontSee('Total Reserves');
     }
 }

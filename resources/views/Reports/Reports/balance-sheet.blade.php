@@ -69,7 +69,12 @@ $overdraftAdminLines = $currentLiabilityLines->filter(fn ($account) => !empty($a
 $longTermLiabilityLines = $visibleOnly($longTermLiabilities ?? []);
 $equityCapitalLines     = $visibleOnly($equityCapital ?? []);
 $equityRetainedLines    = $visibleOnly($equityRetained ?? []);
-$equityReserveLines     = $visibleOnly($equityReserves ?? []);
+$isOpeningBalanceEquityLine = fn ($account) =>
+    strtolower(trim((string) ($account->_bs_group ?? ''))) === 'opening balance equity'
+    || strtolower(trim((string) ($account->name ?? ''))) === 'opening balance equity';
+$equityPresentationLines = collect($equityReserves ?? []);
+$equityOpeningBalanceLines = $visibleOnly($equityPresentationLines->filter($isOpeningBalanceEquityLine));
+$equityReserveLines = $visibleOnly($equityPresentationLines->reject($isOpeningBalanceEquityLine));
 $retainedEarningsLines  = $visibleOnly($retainedEarningsLines ?? []);
 
 /* ─────────────────────────────────────────────────────────────────
@@ -85,6 +90,7 @@ $visTotalLiabilities    = $totalLiabilities ?? 0;
 
 $visTotalEquityCapital  = $equityCapitalLines->sum(fn ($a) => (float) ($a->balance ?? 0));
 $visTotalEquityRetained = $equityRetainedLines->sum(fn ($a) => (float) ($a->balance ?? 0));
+$visTotalOpeningBalanceEquity = $equityOpeningBalanceLines->sum(fn ($a) => (float) ($a->balance ?? 0));
 $visTotalEquityReserves = $equityReserveLines->sum(fn ($a) => (float) ($a->balance ?? 0));
 $visTotalCurrentEarnings = $retainedEarningsLines->sum(fn ($a) => (float) ($a->balance ?? 0));
 $visTotalEquity         = $totalEquity ?? 0;
@@ -116,7 +122,10 @@ if ($hasCmp) {
     $cmpLongTermLiabVis = collect($compareData['longTermLiabilities'] ?? [])->values();
     $cmpEquityCapitalVis = collect($compareData['equityCapital'] ?? [])->values();
     $cmpEquityRetainedVis = collect($compareData['equityRetained'] ?? [])->values();
-    $cmpEquityReserveVis = collect($compareData['equityReserves'] ?? [])->values();
+    $cmpEquityOpeningBalanceVis = collect($compareData['equityReserves'] ?? [])
+        ->filter($isOpeningBalanceEquityLine)->values();
+    $cmpEquityReserveVis = collect($compareData['equityReserves'] ?? [])
+        ->reject($isOpeningBalanceEquityLine)->values();
     $cmpRetainedEarningsVis = collect($compareData['retainedEarningsLines'] ?? [])->values();
 
     $cmpTotalCurrentAssets = $cmpCurrentAssetsVis->sum(fn ($a) => (float) ($a->balance ?? 0));
@@ -127,6 +136,7 @@ if ($hasCmp) {
     $cmpTotalLiabilities   = $cmpTotalCurrentLiab + $cmpTotalLongTermLiab;
     $cmpTotalEquity        = $cmpEquityCapitalVis->sum(fn ($a) => (float) ($a->balance ?? 0))
                             + $cmpEquityRetainedVis->sum(fn ($a) => (float) ($a->balance ?? 0))
+                            + $cmpEquityOpeningBalanceVis->sum(fn ($a) => (float) ($a->balance ?? 0))
                             + $cmpEquityReserveVis->sum(fn ($a) => (float) ($a->balance ?? 0))
                             + $cmpRetainedEarningsVis->sum(fn ($a) => (float) ($a->balance ?? 0));
     $cmpTotalLiabEquity    = $cmpTotalLiabilities + $cmpTotalEquity;
@@ -1047,6 +1057,40 @@ $changeCell = function (float $current, ?float $compare) use ($hasCmp): string {
                                 @php $cmpCapTotal = $cmpEquityCapitalVis->sum(fn ($a) => (float)($a->balance ?? 0)); @endphp
                                 <td class="bs-cmp-amt {{ $cmpCapTotal < 0 ? 'bs-cmp-amt-neg' : '' }}">{{ $fmt($cmpCapTotal) }}</td>
                                 {!! $changeCell($visTotalEquityCapital, $cmpCapTotal) !!}
+                            @endif
+                        </tr>
+                    @endif
+
+                    @if($equityOpeningBalanceLines->isNotEmpty())
+                        <tr class="bs-spacer"><td colspan="{{ $colCount }}"></td></tr>
+                        <tr class="bs-sub-head"><td colspan="{{ $colCount }}">Opening Balance Equity</td></tr>
+                        @foreach($equityOpeningBalanceLines as $account)
+                            @php $cv = $cmpAmt($account); $bal = (float)($account->balance ?? 0); @endphp
+                            <tr class="bs-line">
+                                <td>
+                                    {{ $account->name }}
+                                    @if($url = $accountLedgerUrl($account))
+                                        <a href="{{ $url }}" class="ms-1 small no-print">Ledger</a>
+                                    @endif
+                                </td>
+                                <td class="bs-amt {{ $bal < 0 ? 'bs-amt-neg' : '' }}">{{ $fmt($bal) }}</td>
+                                @if($hasCmp)
+                                    @if($cv !== null)
+                                        <td class="bs-cmp-amt {{ $cv < 0 ? 'bs-cmp-amt-neg' : '' }}">{{ $fmt($cv) }}</td>
+                                    @else
+                                        <td class="bs-amt-dash">&mdash;</td>
+                                    @endif
+                                    {!! $changeCell($bal, $cv) !!}
+                                @endif
+                            </tr>
+                        @endforeach
+                        <tr class="bs-sub-total">
+                            <td>Total Opening Balance Equity</td>
+                            <td class="bs-amt {{ $visTotalOpeningBalanceEquity < 0 ? 'bs-amt-neg' : '' }}">{{ $fmt($visTotalOpeningBalanceEquity) }}</td>
+                            @if($hasCmp)
+                                @php $cmpOpeningTotal = $cmpEquityOpeningBalanceVis->sum(fn ($a) => (float)($a->balance ?? 0)); @endphp
+                                <td class="bs-cmp-amt {{ $cmpOpeningTotal < 0 ? 'bs-cmp-amt-neg' : '' }}">{{ $fmt($cmpOpeningTotal) }}</td>
+                                {!! $changeCell($visTotalOpeningBalanceEquity, $cmpOpeningTotal) !!}
                             @endif
                         </tr>
                     @endif
