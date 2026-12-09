@@ -90,6 +90,7 @@ class PosWorkspaceTest extends TestCase
         $this->assertStringContainsString('class="cart-price-editor" hidden', $html);
         $this->assertStringContainsString('cart-price-level-select', $html);
         $this->assertStringContainsString('Special Discount', $html);
+        $this->assertSame(1, $xpath->query('//*[@id="pos-offline-lock-email" and not(@readonly)]')->length);
         $this->assertStringContainsString('(not configured)', $html);
         if ($preview = getenv('POS_PREVIEW_PATH')) {
             file_put_contents($preview, $html);

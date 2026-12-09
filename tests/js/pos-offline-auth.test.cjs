@@ -21,7 +21,7 @@ runInNewContext(browserScript, {
     String,
     JSON,
 });
-const { deriveVerifier, normalizeLoginIdentifier, verifierMatches } = browserModule.exports;
+const { credentialMatchesIdentifier, deriveVerifier, normalizeLoginIdentifier, verifierMatches } = browserModule.exports;
 
 test('offline password verifier is salted and distinguishes passwords', async () => {
     const salt = '00112233445566778899aabbccddeeff';
@@ -46,4 +46,12 @@ test('offline verifier rejects malformed salt data', async () => {
 test('login identifiers normalize email case and phone formatting', () => {
     assert.equal(normalizeLoginIdentifier('  User@Example.COM '), 'user@example.com');
     assert.equal(normalizeLoginIdentifier('+1 (555) 012-3456'), '+15550123456');
+});
+
+test('offline login accepts only the identifier saved with its credential', () => {
+    const credential = { email: 'user@example.com', phone: '+15550123456' };
+
+    assert.equal(credentialMatchesIdentifier(' USER@example.com ', credential), true);
+    assert.equal(credentialMatchesIdentifier('+1 (555) 012-3456', credential), true);
+    assert.equal(credentialMatchesIdentifier('other@example.com', credential), false);
 });

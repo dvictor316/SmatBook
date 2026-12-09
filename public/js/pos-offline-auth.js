@@ -64,8 +64,15 @@
         return `${identifier.startsWith('+') ? '+' : ''}${digits}`;
     }
 
+    function credentialMatchesIdentifier(value, credential) {
+        const identifier = normalizeLoginIdentifier(value);
+        return identifier !== '' && [credential?.email, credential?.phone]
+            .some((savedIdentifier) => typeof savedIdentifier === 'string'
+                && normalizeLoginIdentifier(savedIdentifier) === identifier);
+    }
+
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { deriveVerifier, verifierMatches, normalizeLoginIdentifier };
+        module.exports = { credentialMatchesIdentifier, deriveVerifier, verifierMatches, normalizeLoginIdentifier };
     }
 
     if (!root?.document) return;
@@ -246,6 +253,7 @@
                 key: ACTIVE_CREDENTIAL_KEY,
                 userId: context.userId,
                 email: context.email,
+                phone: context.phone,
                 companyId: context.companyId,
                 branchId: context.branchId,
                 salt: pending.salt,
@@ -266,6 +274,7 @@
             await saveCredential({
                 ...saved,
                 email: context.email,
+                phone: context.phone,
                 companyId: context.companyId,
                 branchId: context.branchId,
                 last_online_at: Date.now(),
@@ -336,6 +345,10 @@
         form.onsubmit = async (event) => {
             event.preventDefault();
             if (submitButton.disabled) return;
+            if (!credentialMatchesIdentifier(emailInput.value, credential)) {
+                messageElement.textContent = 'That account does not match the saved offline sign-in on this device.';
+                return;
+            }
 
             const lockedUntil = Number(credential.locked_until || 0);
             if (lockedUntil > Date.now()) {

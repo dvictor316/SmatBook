@@ -6642,7 +6642,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
         <p id="pos-offline-lock-message" role="status" aria-live="polite">Checking this device’s saved offline sign-in…</p>
         <form id="pos-offline-lock-form">
             <label for="pos-offline-lock-email">Account</label>
-            <input id="pos-offline-lock-email" type="email" readonly autocomplete="username">
+            <input id="pos-offline-lock-email" type="text" autocomplete="username" required>
             <label for="pos-offline-lock-password">Password</label>
             <input id="pos-offline-lock-password" type="password" autocomplete="current-password" required disabled>
             <button id="pos-offline-lock-submit" type="submit" disabled>Unlock offline POS</button>

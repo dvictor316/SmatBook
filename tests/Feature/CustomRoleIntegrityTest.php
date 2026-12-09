@@ -104,6 +104,8 @@ class CustomRoleIntegrityTest extends TestCase
         $this->assertTrue(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'list'));
         $this->assertTrue(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'wholesale'));
         $this->assertFalse(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'special'));
+        $role->permissions()->attach(Permission::where('name', 'sales.pricing.select_special')->firstOrFail());
+        $this->assertTrue(\App\Support\SalesPriceLevelAccess::canSelect($staff->fresh(), 'special'));
         $cashierDefaults = \App\Support\DefaultRolePermissions::forRole('cashier', [
             'sales.pos.create',
             'sales.pricing.select_retail',
