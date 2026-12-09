@@ -56,6 +56,19 @@ class DeletedInvoiceController extends Controller
         $companyId = (int) (session('current_tenant_id') ?: $user?->company_id);
         abort_unless($companyId > 0 && $user?->canManageRoles(), 403);
 
-        return Sale::withoutGlobalScopes()->where('company_id', $companyId)->whereNotNull('deleted_at');
+        return Sale::withoutGlobalScopes()
+            ->onlyTrashed()
+            ->where(function (Builder $query) use ($companyId, $user) {
+                $query->where('company_id', $companyId);
+
+                $query->orWhere(function (Builder $legacy) use ($companyId, $user) {
+                    $legacy->where(fn (Builder $scope) => $scope
+                        ->whereNull('company_id')
+                        ->orWhere('company_id', 0));
+                    if ($user) {
+                        $legacy->where('user_id', $user->id);
+                    }
+                });
+            });
     }
 }

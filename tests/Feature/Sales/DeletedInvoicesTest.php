@@ -119,6 +119,56 @@ class DeletedInvoicesTest extends TestCase
         $this->postJson(route('sales.deleted-invoices.restore', $local->id))->assertForbidden();
     }
 
+    public function test_regular_invoice_delete_is_reported_immediately_in_deleted_invoice_page(): void
+    {
+        [$company, $owner] = $this->workspace();
+        $sale = Sale::create([
+            'company_id' => $company->id,
+            'user_id' => $owner->id,
+            'invoice_no' => 'FAST-DELETED-INVOICE',
+            'customer_name' => 'Fast Deleted Customer',
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'total' => 12500,
+            'currency' => 'NGN',
+        ]);
+        $product = Product::create([
+            'company_id' => $company->id,
+            'user_id' => $owner->id,
+            'branch_id' => 'hq',
+            'name' => 'Fast Deleted Product',
+            'sku' => 'FAST-DELETED',
+            'stock' => 5,
+            'stock_quantity' => 5,
+            'price' => 12500,
+            'purchase_price' => 10000,
+        ]);
+        DB::table('sale_items')->insert([
+            'company_id' => $company->id,
+            'sale_id' => $sale->id,
+            'branch_id' => 'hq',
+            'product_id' => $product->id,
+            'qty' => 1,
+            'stock_units' => 0,
+            'unit_price' => 12500,
+            'total_price' => 12500,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->delete(route('invoices.destroy', $sale->id))
+            ->assertRedirect(route('invoices.index'));
+
+        $this->assertSoftDeleted('sales', ['id' => $sale->id]);
+        $this->get(route('sales.deleted-invoices.index'))
+            ->assertOk()
+            ->assertSee('FAST-DELETED-INVOICE')
+            ->assertSee('Fast Deleted Customer');
+        $this->get(route('sales.deleted-invoices.show', $sale->id))
+            ->assertOk()
+            ->assertSee('FAST-DELETED-INVOICE');
+    }
+
     public function test_edited_pos_invoice_is_archived_without_returning_unverified_stock(): void
     {
         [$company, $owner] = $this->workspace();
