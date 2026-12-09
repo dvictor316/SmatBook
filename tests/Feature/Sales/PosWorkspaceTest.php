@@ -112,15 +112,17 @@ class PosWorkspaceTest extends TestCase
             @$dom->loadHTML($html);
             $xpath = new \DOMXPath($dom);
 
-            return array_map(
-                static fn ($option) => $option->getAttribute('value'),
-                iterator_to_array($xpath->query('//*[@id="price-tier"]/option'))
-            );
+            $levels = [];
+            foreach ($xpath->query('//*[@id="price-tier"]/option') as $option) {
+                $levels[$option->getAttribute('value')] = $option->hasAttribute('disabled');
+            }
+
+            return $levels;
         };
 
         $deniedLevels = $readPriceLevels($this->get(route('sales.showPos'))->assertOk()->getContent());
-        $this->assertNotContains('wholesale', $deniedLevels);
-        $this->assertNotContains('special', $deniedLevels);
+        $this->assertTrue($deniedLevels['wholesale']);
+        $this->assertTrue($deniedLevels['special']);
 
         $cashier->update([
             'permissions_override' => [
@@ -129,8 +131,8 @@ class PosWorkspaceTest extends TestCase
             ],
         ]);
         $grantedLevels = $readPriceLevels($this->get(route('sales.showPos'))->assertOk()->getContent());
-        $this->assertContains('wholesale', $grantedLevels);
-        $this->assertContains('special', $grantedLevels);
+        $this->assertFalse($grantedLevels['wholesale']);
+        $this->assertFalse($grantedLevels['special']);
     }
 
     public function test_staff_cart_price_editor_uses_the_company_price_edit_setting(): void
