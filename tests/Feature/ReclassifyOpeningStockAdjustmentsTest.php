@@ -17,7 +17,7 @@ class ReclassifyOpeningStockAdjustmentsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_preview_and_apply_reclassify_only_verified_first_stock_adjustment(): void
+    public function test_preview_and_apply_reclassify_confirmed_opening_stock_and_skip_reversed_receipt(): void
     {
         $company = Company::create(['name' => 'Opening stock repair business']);
         $user = User::factory()->create(['company_id' => $company->id]);
@@ -45,11 +45,39 @@ class ReclassifyOpeningStockAdjustmentsTest extends TestCase
 
         $firstMovementId = $this->createStockInAdjustment($company->id, $user->id, $productId, 20, $inventory, $adjustments);
         $laterMovementId = $this->createStockInAdjustment($company->id, $user->id, $productId, 5, $inventory, $adjustments);
+        $reversedProductId = DB::table('products')->insertGetId([
+            'company_id' => $company->id, 'user_id' => $user->id, 'name' => 'Reversed Rice',
+            'sku' => 'REVERSED-RICE-REPAIR', 'price' => 20, 'purchase_price' => 10,
+            'stock' => 0, 'stock_quantity' => 0, 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $reversedMovementId = $this->createStockInAdjustment(
+            $company->id,
+            $user->id,
+            $reversedProductId,
+            3,
+            $inventory,
+            $adjustments
+        );
+        $reversedMovement = DB::table('inventory_history')->where('id', $reversedMovementId)->first();
+        DB::table('inventory_history')->insert([
+            'company_id' => $company->id,
+            'user_id' => $user->id,
+            'product_id' => $reversedProductId,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
+            'type' => 'out',
+            'quantity' => 3,
+            'reference' => $reversedMovement->reference,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $this->artisan('ledger:reclassify-opening-stock-adjustments', [
             'company' => (string) $company->id,
         ])->expectsOutputToContain('Would reclassify')
             ->expectsOutputToContain('Not initial stock')
+            ->expectsOutputToContain('may reverse this receipt')
             ->assertSuccessful();
         $this->assertDatabaseHas('transactions', [
             'reference' => 'STK-ADJ-'.$firstMovementId,
@@ -59,6 +87,14 @@ class ReclassifyOpeningStockAdjustmentsTest extends TestCase
 
         $this->artisan('ledger:reclassify-opening-stock-adjustments', [
             'company' => (string) $company->id,
+            '--include-movement' => [(string) $laterMovementId],
+        ])->expectsOutputToContain('PROD-OB-'.$productId.'-STK-'.$laterMovementId)
+            ->expectsOutputToContain('250.00 total eligible')
+            ->assertSuccessful();
+
+        $this->artisan('ledger:reclassify-opening-stock-adjustments', [
+            'company' => (string) $company->id,
+            '--include-movement' => [(string) $laterMovementId],
             '--apply' => true,
         ])->assertSuccessful();
         $this->assertDatabaseHas('transactions', [
@@ -74,17 +110,34 @@ class ReclassifyOpeningStockAdjustmentsTest extends TestCase
             'debit' => 200,
         ]);
         $this->assertDatabaseHas('transactions', [
-            'reference' => 'STK-ADJ-'.$laterMovementId,
+            'reference' => 'PROD-OB-'.$productId.'-STK-'.$laterMovementId,
+            'transaction_type' => Transaction::TYPE_OPENING_BALANCE,
+            'account_id' => $openingEquity->id,
+            'credit' => 50,
+        ]);
+        $this->assertDatabaseHas('transactions', [
+            'reference' => 'PROD-OB-'.$productId.'-STK-'.$laterMovementId,
+            'transaction_type' => Transaction::TYPE_OPENING_BALANCE,
+            'account_id' => $inventory->id,
+            'debit' => 50,
+        ]);
+        $this->assertDatabaseHas('transactions', [
+            'reference' => 'STK-ADJ-'.$reversedMovementId,
             'transaction_type' => Transaction::TYPE_ADJUSTMENT,
             'account_id' => $adjustments->id,
-            'credit' => 50,
+            'credit' => 30,
         ]);
 
         $this->artisan('ledger:reclassify-opening-stock-adjustments', [
             'company' => (string) $company->id,
+            '--include-movement' => [(string) $laterMovementId],
             '--apply' => true,
         ])->assertSuccessful();
         $this->assertSame(2, DB::table('transactions')->where('reference', 'PROD-OB-'.$productId)->count());
+        $this->assertSame(
+            2,
+            DB::table('transactions')->where('reference', 'PROD-OB-'.$productId.'-STK-'.$laterMovementId)->count()
+        );
     }
 
     private function createStockInAdjustment(

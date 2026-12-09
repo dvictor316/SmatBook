@@ -13,6 +13,7 @@ class ReclassifyOpeningStockAdjustments extends Command
     protected $signature = 'ledger:reclassify-opening-stock-adjustments
         {company : Exact business name or numeric ID}
         {--product= : Limit the repair to one product ID}
+        {--include-movement=* : Explicit stock movement IDs confirmed as opening stock}
         {--apply : Reclassify verified opening-stock journals. Default is read-only preview}';
 
     protected $description = 'Preview or reclassify first-stock adjustments that were posted as opening inventory';
@@ -21,6 +22,17 @@ class ReclassifyOpeningStockAdjustments extends Command
     {
         $identifier = trim((string) $this->argument('company'));
         $productId = filter_var($this->option('product'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $includeMovementIds = [];
+        foreach ((array) $this->option('include-movement') as $movementId) {
+            $validatedId = filter_var($movementId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($validatedId === false) {
+                $this->error('Every --include-movement value must be a positive inventory history ID.');
+
+                return self::FAILURE;
+            }
+            $includeMovementIds[] = $validatedId;
+        }
+        $includeMovementIds = array_values(array_unique($includeMovementIds));
         $companies = DB::table('companies')->whereNull('deleted_at')
             ->when(ctype_digit($identifier),
                 fn ($query) => $query->where('id', $identifier),
@@ -43,6 +55,18 @@ class ReclassifyOpeningStockAdjustments extends Command
             return self::FAILURE;
         }
 
+        if ($includeMovementIds && DB::table('inventory_history')
+            ->where('company_id', $companies->first()->id)
+            ->whereIn('id', $includeMovementIds)
+            ->where('type', 'in')
+            ->where('quantity', '>', 0)
+            ->when($productId, fn ($query) => $query->where('product_id', $productId))
+            ->count() !== count($includeMovementIds)) {
+            $this->error('Every --include-movement ID must be a positive stock-in movement belonging to this business and selected product.');
+
+            return self::FAILURE;
+        }
+
         $company = $companies->first();
         $apply = (bool) $this->option('apply');
         $counts = [];
@@ -53,17 +77,23 @@ class ReclassifyOpeningStockAdjustments extends Command
             ->where('company_id', $company->id)
             ->where('type', 'in')
             ->where('quantity', '>', 0)
-            ->where(function ($query) {
-                $query->whereRaw("LOWER(TRIM(reference)) = 'product edit stock adjustment'")
-                    ->orWhereRaw("LOWER(TRIM(reference)) = 'manual adjustment'")
-                    ->orWhereRaw("LOWER(TRIM(reference)) LIKE 'manual adjustment - %'");
+            ->where(function ($query) use ($includeMovementIds) {
+                $query->where(function ($source) {
+                    $source->whereRaw("LOWER(TRIM(reference)) = 'product edit stock adjustment'")
+                        ->orWhereRaw("LOWER(TRIM(reference)) = 'manual adjustment'")
+                        ->orWhereRaw("LOWER(TRIM(reference)) LIKE 'manual adjustment - %'");
+                });
+                if ($includeMovementIds) {
+                    $query->orWhereIn('id', $includeMovementIds);
+                }
             })
             ->when($productId, fn ($query) => $query->where('product_id', $productId))
             ->orderBy('id')
-            ->chunkById(100, function ($movements) use ($company, $apply, &$counts, &$total) {
+            ->chunkById(100, function ($movements) use ($company, $apply, $includeMovementIds, &$counts, &$total) {
                 foreach ($movements as $movement) {
+                    $explicitlyIncluded = in_array((int) $movement->id, $includeMovementIds, true);
                     [$status, $amount, $reason] = DB::transaction(
-                        fn () => $this->reclassify($company->id, $movement, $apply)
+                        fn () => $this->reclassify($company->id, $movement, $apply, $explicitlyIncluded)
                     );
                     $counts[$status] = ($counts[$status] ?? 0) + 1;
                     if (in_array($status, ['Would reclassify', 'Reclassified'], true)) {
@@ -89,7 +119,7 @@ class ReclassifyOpeningStockAdjustments extends Command
         return self::SUCCESS;
     }
 
-    private function reclassify(int $companyId, object $movement, bool $apply): array
+    private function reclassify(int $companyId, object $movement, bool $apply, bool $explicitlyIncluded): array
     {
         $product = Product::withoutGlobalScopes()
             ->where('company_id', $companyId)
@@ -99,13 +129,29 @@ class ReclassifyOpeningStockAdjustments extends Command
             return ['Review', 0.0, 'Product ownership could not be verified.'];
         }
 
+        if (!$this->isStockAdjustmentReference($movement->reference)) {
+            return ['Review', 0.0, 'The movement reference is not a recognized manual stock-in source.'];
+        }
+
+        $reversed = DB::table('inventory_history')
+            ->where('company_id', $companyId)
+            ->where('product_id', $product->id)
+            ->where('id', '>', $movement->id)
+            ->where('type', 'out')
+            ->where('quantity', $movement->quantity)
+            ->where('reference', $movement->reference)
+            ->exists();
+        if ($reversed) {
+            return ['Review', 0.0, 'A later stock-out with the same quantity and reference may reverse this receipt.'];
+        }
+
         $alreadyOpened = DB::table('transactions')
             ->where('company_id', $companyId)
             ->where('related_type', Product::class)
             ->where('related_id', $product->id)
             ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)
             ->exists();
-        if ($alreadyOpened) {
+        if ($alreadyOpened && !$explicitlyIncluded) {
             return ['Already opening stock', 0.0, 'An opening journal already exists for this product.'];
         }
 
@@ -115,7 +161,7 @@ class ReclassifyOpeningStockAdjustments extends Command
             ->where('id', '<', $movement->id)
             ->where('quantity', '>', 0)
             ->exists();
-        if ($earlierMovement) {
+        if ($earlierMovement && !$explicitlyIncluded) {
             return ['Not initial stock', 0.0, 'An earlier stock movement exists for this product.'];
         }
 
@@ -201,9 +247,21 @@ class ReclassifyOpeningStockAdjustments extends Command
             return ['Review', 0.0, 'A unique Opening Balance Equity account could not be resolved.'];
         }
 
-        $newReference = 'PROD-OB-'.$product->id;
-        if (DB::table('transactions')->where('company_id', $companyId)->where('reference', $newReference)->exists()) {
-            return ['Review', 0.0, 'The opening-stock reference already exists.'];
+        $newReference = $explicitlyIncluded || $earlierMovement
+            ? 'PROD-OB-'.$product->id.'-STK-'.$movement->id
+            : 'PROD-OB-'.$product->id;
+        $existingReference = DB::table('transactions')
+            ->where('company_id', $companyId)
+            ->where('reference', $newReference)
+            ->get(['transaction_type', 'related_id', 'related_type']);
+        if ($existingReference->isNotEmpty()) {
+            if ($existingReference->every(fn ($entry) => $entry->transaction_type === Transaction::TYPE_OPENING_BALANCE
+                && $entry->related_type === Product::class
+                && (int) $entry->related_id === (int) $product->id)) {
+                return ['Already opening stock', 0.0, 'This stock movement has already been reclassified.'];
+            }
+
+            return ['Review', 0.0, 'The opening-stock reference already exists for another entry.'];
         }
 
         if (!$apply) {
@@ -223,5 +281,14 @@ class ReclassifyOpeningStockAdjustments extends Command
         ]);
 
         return ['Reclassified', $amount, $adjustmentReference.' -> '.$newReference];
+    }
+
+    private function isStockAdjustmentReference(?string $reference): bool
+    {
+        $reference = strtolower(trim((string) $reference));
+
+        return $reference === 'product edit stock adjustment'
+            || $reference === 'manual adjustment'
+            || str_starts_with($reference, 'manual adjustment - ');
     }
 }

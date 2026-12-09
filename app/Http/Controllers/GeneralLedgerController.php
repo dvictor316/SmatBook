@@ -139,7 +139,8 @@ class GeneralLedgerController extends Controller
     {
         return $entry->transaction_type === Transaction::TYPE_OPENING_BALANCE
             && $entry->related_type === Product::class
-            && $entry->reference === 'PROD-OB-'.$entry->related_id;
+            && ($entry->reference === 'PROD-OB-'.$entry->related_id
+                || str_starts_with((string) $entry->reference, 'PROD-OB-'.$entry->related_id.'-STK-'));
     }
 
     private function isManualJournal(Transaction $entry): bool
