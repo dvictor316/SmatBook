@@ -101,6 +101,20 @@ class DeploymentTrialPaymentTest extends TestCase
         $response->assertSessionMissing('trial_payment_subscription_id');
     }
 
+    public function test_agent_upsell_center_can_start_payment_for_an_active_trial_early(): void
+    {
+        [$agent, $company, $subscription] = $this->createManagedTrial();
+        $this->withoutMiddleware()->actingAs($agent);
+
+        $this->get(route('agent.upsell-center'))
+            ->assertOk()
+            ->assertSee($company->name)
+            ->assertSee('Pay now');
+        $this->post(route('agent.companies.pay-trial', $company->id))
+            ->assertRedirect(route('saas.checkout', $subscription->id))
+            ->assertSessionHas('trial_payment_subscription_id', $subscription->id);
+    }
+
     private function createManagedTrial(): array
     {
         $manager = User::factory()->create(['role' => 'agent', 'is_verified' => 1, 'status' => 'active']);

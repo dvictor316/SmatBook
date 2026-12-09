@@ -473,6 +473,11 @@ class AgentPortalController extends Controller
             return ['trials' => 0, 'active' => 0, 'sales_volume' => 0.0];
         }
 
+        $hasDeployedBy = Schema::hasColumn('subscriptions', 'deployed_by');
+        if (!$hasDeployedBy && $companyIds === []) {
+            return ['trials' => 0, 'active' => 0, 'sales_volume' => 0.0];
+        }
+
         $query = DB::table('subscriptions');
         $query->where(function ($q) use ($agentId, $companyIds) {
             if (Schema::hasColumn('subscriptions', 'deployed_by')) {
@@ -513,6 +518,11 @@ class AgentPortalController extends Controller
             return collect();
         }
 
+        $hasDeployedBy = Schema::hasColumn('subscriptions', 'deployed_by');
+        if (!$hasDeployedBy && $companyIds === []) {
+            return collect();
+        }
+
         $query = DB::table('subscriptions');
         $query->where(function ($q) use ($agentId, $companyIds) {
             if (Schema::hasColumn('subscriptions', 'deployed_by')) {
@@ -523,7 +533,7 @@ class AgentPortalController extends Controller
             }
         });
 
-        return $query
+        $rows = $query
             ->select([
                 'id',
                 'company_id',
@@ -537,25 +547,39 @@ class AgentPortalController extends Controller
                 'created_at',
             ])
             ->latest('created_at')
-            ->get()
-            ->map(function ($row) {
-                $label = (string) ($row->plan_name ?? $row->plan ?? 'Basic');
-                $tier = Plan::normalizeTier($label);
+            ->get();
+        $companyNames = Schema::hasTable('companies')
+            ? Company::withoutGlobalScope('tenant')
+                ->whereIn('id', $rows->pluck('company_id')->filter()->unique())
+                ->pluck('name', 'id')
+            : collect();
 
-                return (object) [
-                    'id' => (int) ($row->id ?? 0),
-                    'company_id' => (int) ($row->company_id ?? 0),
-                    'plan_label' => $label,
-                    'tier' => $tier,
-                    'suggested_upgrade' => Plan::suggestedUpgradeForTier($tier),
-                    'amount' => (float) ($row->amount ?? 0),
-                    'billing_cycle' => strtolower((string) ($row->billing_cycle ?? 'yearly')),
-                    'status' => strtolower((string) ($row->status ?? 'pending')),
-                    'payment_status' => strtolower((string) ($row->payment_status ?? 'unpaid')),
-                    'end_date' => $row->end_date,
-                    'created_at' => $row->created_at,
-                ];
-            });
+        return $rows->map(function ($row) use ($companyNames) {
+            $label = (string) ($row->plan_name ?? $row->plan ?? 'Basic');
+            $tier = Plan::normalizeTier($label);
+            $status = strtolower((string) ($row->status ?? 'pending'));
+            $paymentStatus = strtolower((string) ($row->payment_status ?? 'unpaid'));
+            $endDate = $row->end_date;
+            $canPayEarly = $status === 'trial'
+                && $paymentStatus === 'free'
+                && (! $endDate || ! Carbon::parse($endDate)->endOfDay()->isPast());
+
+            return (object) [
+                'id' => (int) ($row->id ?? 0),
+                'company_id' => (int) ($row->company_id ?? 0),
+                'company_name' => $companyNames->get((int) ($row->company_id ?? 0), 'Customer'),
+                'plan_label' => $label,
+                'tier' => $tier,
+                'suggested_upgrade' => Plan::suggestedUpgradeForTier($tier),
+                'amount' => (float) ($row->amount ?? 0),
+                'billing_cycle' => strtolower((string) ($row->billing_cycle ?? 'yearly')),
+                'status' => $status,
+                'payment_status' => $paymentStatus,
+                'end_date' => $row->end_date,
+                'can_pay_early' => $canPayEarly,
+                'created_at' => $row->created_at,
+            ];
+        });
     }
 
     private function upsellPipelineSnapshot(int $agentId): array

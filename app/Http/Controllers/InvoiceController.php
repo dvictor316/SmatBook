@@ -239,6 +239,47 @@ class InvoiceController extends Controller
         DB::table('inventory_history')->insert($row);
     }
 
+    private function recordInvoiceEditActivity(Sale $sale, iterable $beforeItems, iterable $afterItems, float $beforeTotal, float $afterTotal): void
+    {
+        if (!Schema::hasTable('activities')) {
+            return;
+        }
+
+        $formatLines = static function (iterable $items): string {
+            return collect($items)->map(function ($item) {
+                $value = static fn (string $key, mixed $default = null) => is_array($item)
+                    ? ($item[$key] ?? $default)
+                    : ($item->{$key} ?? $default);
+                $name = trim((string) $value('product_name', $value('name', 'Item')));
+                $quantity = (float) $value('qty', $value('quantity', 0));
+                $price = (float) $value('unit_price', $value('rate', 0));
+
+                return Str::limit($name, 24).':'.rtrim(rtrim(number_format($quantity, 2, '.', ''), '0'), '.')
+                    .' x '.number_format($price, 2, '.', '');
+            })->implode('; ');
+        };
+        $description = 'Invoice edited. Total: '.number_format($beforeTotal, 2, '.', '')
+            .' -> '.number_format($afterTotal, 2, '.', '')
+            .'. Previous: '.$formatLines($beforeItems)
+            .'. Current: '.$formatLines($afterItems).'.';
+
+        $activityPayload = [
+            'user_id' => auth()->id(),
+            'description' => Str::limit($description, 255, '...'),
+        ];
+        foreach ([
+            'company_id' => $sale->company_id,
+            'branch_id' => $sale->branch_id,
+            'branch_name' => $sale->branch_name,
+        ] as $column => $value) {
+            if (Schema::hasColumn('activities', $column)) {
+                $activityPayload[$column] = $value;
+            }
+        }
+
+        $sale->activities()->create($activityPayload);
+    }
+
     private function invoicePaymentMethod(float $paidAmount, ?Sale $sale = null): string
     {
         $received = $sale ? (float) ($this->resolveAppliedPaymentAmount($sale) ?? 0) : 0;
@@ -1137,8 +1178,10 @@ class InvoiceController extends Controller
 
             $balance = max(0, $total - $amountPaid);
             $computedStatus = $balance <= 0.0001 ? 'paid' : ($amountPaid > 0.0001 ? 'partial' : 'unpaid');
+            $previousTotal = (float) $sale->total;
+            $previousItems = $sale->documentItems()->get();
 
-            $warningResponse = DB::transaction(function () use ($request, $sale, $total, $amountPaid, $balance, $computedStatus) {
+            $warningResponse = DB::transaction(function () use ($request, $sale, $total, $amountPaid, $balance, $computedStatus, $previousTotal, $previousItems) {
                 if ($sale->customer && ($warning = $this->creditLimitWarningResponse($request, $sale->customer, $balance, (int) $sale->id))) {
                     return $warning;
                 }
@@ -1154,6 +1197,7 @@ class InvoiceController extends Controller
                     'balance'        => $balance,
                 ]);
 
+                $this->recordInvoiceEditActivity($sale, $previousItems, $previousItems, $previousTotal, $total);
                 $this->journalService->postInvoiceCreated($sale->fresh('customer'));
 
                 return null;
@@ -1214,6 +1258,7 @@ class InvoiceController extends Controller
             $branchName = $activeBranch['name'];
             $action = trim((string) $request->input('action', 'update'));
             $requestedStatus = strtolower(trim((string) $request->input('status', 'unpaid')));
+            $previousTotal = (float) $sale->total;
             $isDraft = $requestedStatus === 'draft'
                 || (in_array($action, ['save', 'update'], true) && $sale->order_status === 'draft');
             $isPaid = $requestedStatus === 'paid' && !$isDraft;
@@ -1501,6 +1546,7 @@ class InvoiceController extends Controller
 	                $this->applyCustomerWalletToSale($sale->fresh(), $customer, $activeBranch);
 	            }
 
+	            $this->recordInvoiceEditActivity($sale, $existingItems, $items, $previousTotal, $totalAmount);
             DB::commit();
 
             return redirect()->route('invoices.index')->with('success', 'Invoice updated successfully.');
@@ -1521,6 +1567,7 @@ class InvoiceController extends Controller
                 'payments' => function ($paymentQuery) {
                     $paymentQuery->select('id', 'sale_id', 'amount', 'status', 'method');
                 },
+                'activities.user',
             ]),
             'sales'
         )->findOrFail($id);

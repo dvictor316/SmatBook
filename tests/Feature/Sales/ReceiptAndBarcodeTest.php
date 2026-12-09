@@ -204,6 +204,19 @@ class ReceiptAndBarcodeTest extends TestCase
         }
         $updateResponse->assertRedirect(route('invoices.index'));
 
+        $this->assertDatabaseHas('activities', [
+            'sale_id' => $sale->id,
+            'user_id' => $user->id,
+        ]);
+        $this->get(route('invoice-details-admin', $sale->id))
+            ->assertOk()
+            ->assertSee('Invoice edited. Total: 1000.00 -> 1000.00. Previous: Consultation Service:2 x 500.00.')
+            ->assertSee('id="activity-timeline"', false);
+        $this->get(route('inventory.history', $productId))
+            ->assertOk()
+            ->assertSee(route('invoice-details-admin', $sale->id).'#activity-timeline', false)
+            ->assertSee('Edited invoice');
+
         $this->assertDatabaseHas('sale_items', [
             'sale_id' => $sale->id,
             'product_name' => 'Consultation Service',

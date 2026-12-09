@@ -14,6 +14,9 @@ class Activity extends Model
     protected $fillable = [
         'sale_id',
         'user_id',
+        'company_id',
+        'branch_id',
+        'branch_name',
         'description'
     ];
 

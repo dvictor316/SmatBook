@@ -53,7 +53,34 @@ class DeploymentManagerController extends Controller
                 ->toArray();
         }
 
-        return array_values(array_unique(array_merge($mappedIds, $legacyIds)));
+        $leadCompanyIds = [];
+        if (Schema::hasTable('agent_leads')
+            && Schema::hasColumn('agent_leads', 'agent_id')
+            && Schema::hasColumn('agent_leads', 'company_id')) {
+            $leadCompanyIds = DB::table('agent_leads')
+                ->where('agent_id', $managerId)
+                ->whereNotNull('company_id')
+                ->pluck('company_id')
+                ->toArray();
+        }
+
+        $subscriptionCompanyIds = [];
+        if (Schema::hasTable('subscriptions')
+            && Schema::hasColumn('subscriptions', 'deployed_by')
+            && Schema::hasColumn('subscriptions', 'company_id')) {
+            $subscriptionCompanyIds = DB::table('subscriptions')
+                ->where('deployed_by', $managerId)
+                ->whereNotNull('company_id')
+                ->pluck('company_id')
+                ->toArray();
+        }
+
+        return array_values(array_unique(array_merge(
+            $mappedIds,
+            $legacyIds,
+            $leadCompanyIds,
+            $subscriptionCompanyIds
+        )));
     }
 
     private function managedCompanies(): \Illuminate\Database\Eloquent\Builder
@@ -1864,13 +1891,16 @@ private function formatDeploymentAmount(float $amount): string
 
     public function payForTrialCompany($id)
     {
+        $returnUrl = request()->routeIs('agent.companies.pay-trial')
+            ? route('agent.upsell-center')
+            : route('deployment.companies.view', $id);
         $company = $this->managedCompanies()
             ->with(['subscription' => fn ($q) => $q->withoutGlobalScope('tenant')])
             ->findOrFail($id);
         $subscription = $company->subscription;
 
         if (! $subscription || ! $subscription->isTrial() || ! $subscription->isValid()) {
-            return redirect()->route('deployment.companies.view', $company->id)
+            return redirect($returnUrl)
                 ->with('error', 'Only an active trial subscription can be paid early.');
         }
 

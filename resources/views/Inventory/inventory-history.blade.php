@@ -155,7 +155,19 @@
                                                 {{ $isStockIn ? 'Stock In' : ($isDamage ? 'Damaged' : ($isStatus ? 'Order Status' : ($isStockOut ? 'Stock Out' : ucfirst($movementType)))) }}
                                             </span>
                                         </td>
-                                        <td>{{ $history->reference ?? 'System Movement' }}</td>
+                                        <td>
+                                            <div>{{ $history->reference ?? 'System Movement' }}</div>
+                                            @if(!empty($history->sale_id))
+                                                <div class="d-flex align-items-center gap-2 mt-1">
+                                                    <a class="btn btn-sm btn-outline-primary py-0" href="{{ route('invoice-details-admin', $history->sale_id) }}#activity-timeline">
+                                                        Source
+                                                    </a>
+                                                    @if($history->is_edited_invoice ?? false)
+                                                        <span class="badge bg-warning text-dark">Edited invoice</span>
+                                                    @endif
+                                                </div>
+                                            @endif
+                                        </td>
                                         <td class="text-end fw-bold {{ $isStockIn ? 'text-success' : ($isStockOut ? 'text-danger' : 'text-muted') }}">
                                             @php
                                                 $movementQuantityValue = (float) ($history->display_quantity ?? $history->quantity ?? 0);

@@ -4282,7 +4282,14 @@ public function inventory(Request $request)
                 });
             }
 
-            $inventoryHistories = $inventoryHistories->merge($historyQuery->get());
+            $inventoryHistories = $inventoryHistories->merge($historyQuery->get()->map(function ($movement) {
+                $details = json_decode((string) ($movement->remarks ?? ''), true);
+                if (is_array($details) && !empty($details['sale_id'])) {
+                    $movement->sale_id = (int) $details['sale_id'];
+                }
+
+                return $movement;
+            }));
         }
 
         if (Schema::hasTable('purchase_items') && Schema::hasTable('purchases') && Schema::hasTable('products')) {
@@ -4715,9 +4722,26 @@ public function inventory(Request $request)
             }
         }
 
-        $inventoryHistories = $inventoryHistories->map(function ($row) use ($stockUnitLabel) {
+        $saleIds = $inventoryHistories->pluck('sale_id')
+            ->filter(fn ($saleId) => (int) $saleId > 0)
+            ->map(fn ($saleId) => (int) $saleId)
+            ->unique()
+            ->values();
+        $editedSaleIds = Schema::hasTable('activities') && $saleIds->isNotEmpty()
+            ? DB::table('activities')
+                ->whereIn('sale_id', $saleIds)
+                ->where('description', 'like', 'Invoice edited.%')
+                ->distinct()
+                ->pluck('sale_id')
+                ->map(fn ($saleId) => (int) $saleId)
+                ->all()
+            : [];
+
+        $inventoryHistories = $inventoryHistories->map(function ($row) use ($stockUnitLabel, $editedSaleIds) {
             $row->display_quantity ??= $row->quantity;
             $row->display_unit_label ??= $stockUnitLabel;
+            $row->is_edited_invoice = !empty($row->sale_id)
+                && in_array((int) $row->sale_id, $editedSaleIds, true);
 
             return $row;
         });
@@ -4796,6 +4820,7 @@ public function inventory(Request $request)
             if (is_array($details) && !empty($details['sale_item_id'])) {
                 $linked[(int) $details['sale_item_id']] = true;
                 if (!empty($details['sale_id'])) {
+                    $movement->sale_id = (int) $details['sale_id'];
                     $recordedSales[(int) $details['sale_id']] = true;
                 }
                 $movement->reference = $details['invoice_no'] ?? $movement->reference;

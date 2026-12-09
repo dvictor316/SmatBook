@@ -135,6 +135,48 @@
                 </div>
             </section>
         </div>
+
+        @php($earlyPayTrials = $subscriptions->filter(fn ($subscription) => $subscription->can_pay_early && $subscription->company_id > 0))
+        @if($earlyPayTrials->isNotEmpty())
+            <section class="agent-card mt-4">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <h3 class="mb-1">Active trials</h3>
+                        <p class="agent-muted mb-0">Customers can start their paid plan before the trial ends.</p>
+                    </div>
+                    <span class="agent-pill">{{ $earlyPayTrials->count() }} ready</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Customer</th>
+                                <th>Plan</th>
+                                <th>Trial ends</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($earlyPayTrials as $trial)
+                                <tr>
+                                    <td>{{ $trial->company_name }}</td>
+                                    <td>{{ $trial->plan_label }}</td>
+                                    <td>{{ $trial->end_date ? \Illuminate\Support\Carbon::parse($trial->end_date)->format('d M Y') : 'Not set' }}</td>
+                                    <td class="text-end">
+                                        <form method="POST" action="{{ route('agent.companies.pay-trial', $trial->company_id) }}">
+                                            @csrf
+                                            <button type="submit" class="agent-button">
+                                                <i class="fa-solid fa-credit-card"></i> Pay now
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endif
     </div>
 </div>
 @endsection

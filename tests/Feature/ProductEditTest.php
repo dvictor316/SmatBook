@@ -32,6 +32,11 @@ class ProductEditTest extends TestCase
             'company_id' => $company->id, 'product_id' => $productId, 'branch_id' => 'hq',
             'branch_name' => 'Headquarters', 'quantity' => 5, 'created_at' => now(), 'updated_at' => now(),
         ]);
+        DB::table('inventory_history')->insert([
+            'company_id' => $company->id, 'user_id' => $user->id, 'product_id' => $productId,
+            'branch_id' => 'hq', 'branch_name' => 'Headquarters', 'type' => 'in', 'quantity' => 5,
+            'reference' => 'Opening Stock', 'created_at' => now(), 'updated_at' => now(),
+        ]);
         $this->actingAs($user)->withoutMiddleware([SubscriptionActive::class, RequireActiveBranch::class,
             CheckPlanAccess::class, ForceLogoutExpiredSession::class, EnforceDeviceSessionLimit::class,
             VerifyTenantSession::class])->withSession(['current_tenant_id' => $company->id,
@@ -48,6 +53,9 @@ class ProductEditTest extends TestCase
         $this->assertEquals(187.50, $journal->sum('debit'));
         $this->assertEquals(187.50, $journal->sum('credit'));
         $this->assertTrue($journal->every(fn ($row) => $row->company_id == $company->id && $row->branch_id === 'hq'));
+        $this->assertDatabaseHas('inventory_history', [
+            'product_id' => $productId, 'reference' => 'Opening Stock', 'type' => 'in', 'quantity' => 5,
+        ]);
     }
 
     public function test_existing_product_stock_edit_saves_without_legacy_unit_fields(): void

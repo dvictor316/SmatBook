@@ -512,6 +512,7 @@ Route::middleware(['auth', 'role:agent,state_manager,super_admin'])
         Route::post('/register-business', [DeploymentManagerController::class, 'store'])->name('registration.store');
         Route::get('/add-business-users', [DeploymentManagerController::class, 'addUsersToBusiness'])->name('business-users.add');
         Route::post('/add-business-users', [DeploymentManagerController::class, 'storeAddedBusinessUsers'])->name('business-users.store');
+        Route::post('/companies/{id}/pay-trial', [DeploymentManagerController::class, 'payForTrialCompany'])->name('companies.pay-trial');
         Route::post('/leads', [AgentPortalController::class, 'storeLead'])->name('leads.store');
         Route::patch('/leads/{lead}', [AgentPortalController::class, 'updateLead'])->name('leads.update');
         Route::delete('/leads/{lead}', [AgentPortalController::class, 'destroyLead'])->name('leads.destroy');

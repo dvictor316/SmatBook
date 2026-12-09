@@ -185,9 +185,10 @@
                             </div>
                             <div class="col-md-4" id="edit_total_stock_field">
                                 <div class="form-group">
-                                    <label class="field-label" id="edit_stock_label">Total Stock Quantity *</label>
+                                    <label class="field-label" id="edit_stock_label">Current Stock Balance *</label>
                                     <input type="number" step="0.000001" min="0" name="stock" id="edit_total_stock" class="form-control" value="{{ old('stock', $product->active_branch_stock ?? $product->stock) }}" required>
-                                    <small class="field-note">Updating this value will set the sellable stock for the current active branch{{ !empty($activeBranch['name'] ?? null) ? ' (' . $activeBranch['name'] . ')' : '' }}.</small>
+                                    <small class="field-note">This is the current sellable stock for the active branch{{ !empty($activeBranch['name'] ?? null) ? ' (' . $activeBranch['name'] . ')' : '' }}. Saving a change records a separate stock adjustment; the original opening balance remains unchanged.</small>
+                                    <a class="small d-inline-block mt-1" href="{{ route('inventory.history', $product->id) }}">View read-only stock history</a>
                                 </div>
                             </div>
                             <div class="col-md-4">
@@ -281,7 +282,7 @@
                                     </div>
                                 </div>
                                 <div class="col-12">
-                                    <small class="field-note">Cartons and rolls are converted using the packaging quantities below. The total is saved as stock in the product's base unit.</small>
+                                    <small class="field-note">Cartons and rolls are converted using the packaging quantities below. The total is saved as the current stock balance in the product's base unit; the opening entry remains in read-only history.</small>
                                     <div class="field-note fw-semibold" id="edit_packaging_stock_preview" aria-live="polite"></div>
                                 </div>
                             </div>
