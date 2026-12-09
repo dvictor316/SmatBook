@@ -1,8 +1,11 @@
 @extends('layout.mainlayout')
 
 @php
+    $saleCanSelectRetail = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'retail');
     $saleCanSelectWholesale = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'wholesale');
     $saleCanSelectSpecial = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'special');
+    $saleDefaultPriceLevel = collect(['retail', 'wholesale', 'special'])
+        ->first(fn ($level) => \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), $level)) ?? 'retail';
 @endphp
 
 @section('content')
@@ -118,7 +121,7 @@
                                             }
                                         @endphp
                                         <select name="items[{{ $index }}][price_level]" class="form-select form-select-sm price-level-select">
-                                            <option value="retail" {{ $selectedPriceLevel === 'retail' ? 'selected' : '' }}>Retail</option>
+                                            <option value="retail" {{ $selectedPriceLevel === 'retail' ? 'selected' : '' }} @disabled(!$saleCanSelectRetail && $selectedPriceLevel !== 'retail')>Retail</option>
                                             <option value="wholesale" {{ $selectedPriceLevel === 'wholesale' ? 'selected' : '' }} @disabled(!$saleCanSelectWholesale && $selectedPriceLevel !== 'wholesale')>Wholesale</option>
                                             <option value="special" {{ $selectedPriceLevel === 'special' ? 'selected' : '' }} @disabled(!$saleCanSelectSpecial && $selectedPriceLevel !== 'special')>Special</option>
                                         </select>
@@ -162,8 +165,10 @@
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
 const salePriceLevelAccess = {
+    retail: @json($saleCanSelectRetail),
     wholesale: @json($saleCanSelectWholesale),
     special: @json($saleCanSelectSpecial),
+    default: @json($saleDefaultPriceLevel),
 };
 $(document).ready(function() {
     let rowCount = {{ $sale->items->count() }};
@@ -189,9 +194,9 @@ $(document).ready(function() {
             </td>
             <td>
                 <select name="items[${rowCount}][price_level]" class="form-select form-select-sm price-level-select">
-                    <option value="retail">Retail</option>
-                    <option value="wholesale" ${salePriceLevelAccess.wholesale ? '' : 'disabled'}>Wholesale</option>
-                    <option value="special" ${salePriceLevelAccess.special ? '' : 'disabled'}>Special</option>
+                    <option value="retail" ${salePriceLevelAccess.retail ? '' : 'disabled'} ${salePriceLevelAccess.default === 'retail' ? 'selected' : ''}>Retail</option>
+                    <option value="wholesale" ${salePriceLevelAccess.wholesale ? '' : 'disabled'} ${salePriceLevelAccess.default === 'wholesale' ? 'selected' : ''}>Wholesale</option>
+                    <option value="special" ${salePriceLevelAccess.special ? '' : 'disabled'} ${salePriceLevelAccess.default === 'special' ? 'selected' : ''}>Special</option>
                 </select>
                 <input type="hidden" name="items[${rowCount}][unit_type]" class="unit-type-input" value="unit">
             </td>

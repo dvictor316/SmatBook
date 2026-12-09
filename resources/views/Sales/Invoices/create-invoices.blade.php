@@ -7,8 +7,12 @@
 </style>
 @php
     $isEditMode = ($formMode ?? 'create') === 'edit';
+    $invoiceCanSelectRetail = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'retail');
+    $invoiceCanSelectList = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'list');
     $invoiceCanSelectWholesale = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'wholesale');
     $invoiceCanSelectSpecial = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'special');
+    $invoiceDefaultPriceLevel = collect(['retail', 'list', 'wholesale', 'special'])
+        ->first(fn ($level) => \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), $level)) ?? 'retail';
     $quotationPrefill = $quotationPrefill ?? session('quotation_prefill') ?? [];
     $invoiceFormDefaults = $invoiceFormDefaults ?? [];
     $invoiceItems = old('items');
@@ -16,7 +20,7 @@
         $invoiceItems = $invoiceFormDefaults['items'] ?? $quotationPrefill['items'] ?? [[
             'product_id' => '',
             'name' => '',
-            'price_level' => 'retail',
+            'price_level' => $invoiceDefaultPriceLevel,
             'qty' => 1,
             'rate' => '0.00',
             'discount' => 0,
@@ -28,13 +32,22 @@
         $invoiceItems = [[
             'product_id' => '',
             'name' => '',
-            'price_level' => 'retail',
+            'price_level' => $invoiceDefaultPriceLevel,
             'qty' => 1,
             'rate' => '0.00',
             'discount' => 0,
             'tax' => 0,
             'amount' => 0,
         ]];
+    }
+    if (!$isEditMode) {
+        foreach ($invoiceItems as &$invoiceItem) {
+            $level = strtolower(trim((string) ($invoiceItem['price_level'] ?? 'retail')));
+            if (!\App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), $level)) {
+                $invoiceItem['price_level'] = $invoiceDefaultPriceLevel;
+            }
+        }
+        unset($invoiceItem);
     }
     $selectedCustomer = old('customer_id', $invoiceFormDefaults['customer_id'] ?? $quotationPrefill['customer_id'] ?? ($selected_customer ?? ''));
     $selectedCustomerRecord = ($customers ?? collect())->firstWhere('id', $selectedCustomer);
@@ -233,8 +246,8 @@
                                                         <td>
                                                             @php $priceLevel = $item['price_level'] ?? 'retail'; @endphp
                                                             <select name="items[{{ $index }}][price_level]" class="form-control price-level-select" onchange="syncInvoiceProduct(this)">
-                                                                <option value="retail" {{ $priceLevel === 'retail' ? 'selected' : '' }}>Retail / Default</option>
-                                                                <option value="list" {{ $priceLevel === 'list' ? 'selected' : '' }}>Selected price list</option>
+                                                                <option value="retail" {{ $priceLevel === 'retail' ? 'selected' : '' }} @disabled(!$invoiceCanSelectRetail && (!$isEditMode || $priceLevel !== 'retail'))>Retail / Default</option>
+                                                                <option value="list" {{ $priceLevel === 'list' ? 'selected' : '' }} @disabled(!$invoiceCanSelectList && (!$isEditMode || $priceLevel !== 'list'))>Selected price list</option>
                                                                 <option value="wholesale" {{ $priceLevel === 'wholesale' ? 'selected' : '' }} @disabled(!$invoiceCanSelectWholesale && $priceLevel !== 'wholesale')>Wholesale</option>
                                                                 <option value="special" {{ $priceLevel === 'special' ? 'selected' : '' }} @disabled(!$invoiceCanSelectSpecial && $priceLevel !== 'special')>Special Discount</option>
                                                             </select>
@@ -363,8 +376,11 @@
 
 <script>
     const invoicePriceLevelAccess = {
+        retail: @json($invoiceCanSelectRetail),
+        list: @json($invoiceCanSelectList),
         wholesale: @json($invoiceCanSelectWholesale),
         special: @json($invoiceCanSelectSpecial),
+        default: @json($invoiceDefaultPriceLevel),
     };
     let rowIndex = {{ count($invoiceItems) }};
     let customerOptionSnapshots = [];
@@ -637,10 +653,10 @@
                 <td><input type="text" name="items[${rowIndex}][name]" class="form-control" required></td>
                 <td>
                     <select name="items[${rowIndex}][price_level]" class="form-control price-level-select" onchange="syncInvoiceProduct(this)">
-                        <option value="retail">Retail / Default</option>
-                        <option value="list">Selected price list</option>
-                        <option value="wholesale" ${invoicePriceLevelAccess.wholesale ? '' : 'disabled'}>Wholesale</option>
-                        <option value="special" ${invoicePriceLevelAccess.special ? '' : 'disabled'}>Special Discount</option>
+                        <option value="retail" ${invoicePriceLevelAccess.retail ? '' : 'disabled'} ${invoicePriceLevelAccess.default === 'retail' ? 'selected' : ''}>Retail / Default</option>
+                        <option value="list" ${invoicePriceLevelAccess.list ? '' : 'disabled'} ${invoicePriceLevelAccess.default === 'list' ? 'selected' : ''}>Selected price list</option>
+                        <option value="wholesale" ${invoicePriceLevelAccess.wholesale ? '' : 'disabled'} ${invoicePriceLevelAccess.default === 'wholesale' ? 'selected' : ''}>Wholesale</option>
+                        <option value="special" ${invoicePriceLevelAccess.special ? '' : 'disabled'} ${invoicePriceLevelAccess.default === 'special' ? 'selected' : ''}>Special Discount</option>
                     </select>
                     <input type="hidden" name="items[${rowIndex}][price_list_id]" class="invoice-row-price-list-id" value="${document.getElementById('invoice-price-list')?.value || ''}">
                 </td>

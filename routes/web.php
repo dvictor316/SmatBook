@@ -1356,7 +1356,6 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
 
     Route::prefix('reports')->name('reports.')->middleware([
         'plan.access:basic,professional,enterprise',
-        'permission:purchase_orders.purchase_orders.view',
     ])->group(function () {
         Route::get('/outstanding-purchase-orders', \App\Http\Controllers\PurchaseOrderReportController::class)
             ->defaults('report', 'outstanding')->name('outstanding-purchase-orders');

@@ -7,15 +7,19 @@ use Illuminate\Validation\ValidationException;
 
 final class SalesPriceLevelAccess
 {
+    public const RETAIL_PERMISSION = 'sales.pricing.select_retail';
+    public const LIST_PERMISSION = 'sales.pricing.select_list';
     public const WHOLESALE_PERMISSION = 'sales.pricing.select_wholesale';
     public const SPECIAL_PERMISSION = 'sales.pricing.select_special';
 
     public static function canSelect(?User $user, string $priceLevel): bool
     {
         return match (strtolower(trim($priceLevel))) {
+            'retail' => $user?->hasPermissionTo(self::RETAIL_PERMISSION) ?? false,
+            'list' => $user?->hasPermissionTo(self::LIST_PERMISSION) ?? false,
             'wholesale' => $user?->hasPermissionTo(self::WHOLESALE_PERMISSION) ?? false,
             'special' => $user?->hasPermissionTo(self::SPECIAL_PERMISSION) ?? false,
-            default => true,
+            default => false,
         };
     }
 
@@ -39,7 +43,12 @@ final class SalesPriceLevelAccess
                 continue;
             }
 
-            $label = $level === 'wholesale' ? 'wholesale' : 'special discount';
+            $label = match ($level) {
+                'list' => 'selected price list',
+                'retail' => 'retail',
+                'wholesale' => 'wholesale',
+                default => 'special discount',
+            };
             throw ValidationException::withMessages([
                 "items.{$index}.{$levelField}" => "Your role does not allow selecting the {$label} price level.",
             ]);

@@ -63,6 +63,14 @@ class PermissionsAndOpeningBalanceTest extends TestCase
         $this->postJson(route('inventory.Products.import'))->assertForbidden();
     }
 
+    public function test_individual_report_permission_does_not_grant_access_to_other_reports(): void
+    {
+        $this->workspace('cashier', ['reports.sales_report.view']);
+
+        $this->get(route('reports.hub'))->assertOk();
+        $this->getJson(route('reports.purchase'))->assertForbidden();
+    }
+
     public function test_revoked_purchase_permissions_block_module_pages_and_actions(): void
     {
         $this->workspace('cashier', []);

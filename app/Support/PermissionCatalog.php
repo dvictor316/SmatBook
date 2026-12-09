@@ -28,7 +28,7 @@ final class PermissionCatalog
             'sales' => [
                 'invoices' => ['view', 'view_all', 'view_own', 'create', 'edit', 'delete'],
                 'pos' => ['view', 'create'],
-                'pricing' => ['select_wholesale', 'select_special'],
+                'pricing' => ['select_retail', 'select_list', 'select_wholesale', 'select_special'],
                 'quotations' => ['view', 'view_all', 'view_own', 'create', 'edit', 'delete'],
             ],
             'purchases' => [
@@ -39,7 +39,10 @@ final class PermissionCatalog
                 'payments' => ['view', 'create', 'edit'],
                 'accounts' => ['view', 'create', 'edit'],
             ],
-            'reports' => ['reports' => ['view']],
+            'reports' => array_merge(
+                ['reports' => ['view']],
+                ReportPermissionCatalog::permissionMatrix()
+            ),
             'payroll' => ['payroll' => ['view', 'create', 'edit']],
             'tax' => ['filings' => ['view', 'create', 'edit']],
             'settings' => ['settings' => ['view', 'edit']],

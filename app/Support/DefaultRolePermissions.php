@@ -82,6 +82,17 @@ class DefaultRolePermissions
             default => [],
         };
 
-        return array_values(array_intersect($availablePermissions, $permissions));
+        if (array_intersect(['sales.invoices.create', 'sales.pos.create', 'sales.quotations.create'], $permissions)) {
+            $permissions = array_merge($permissions, [
+                'sales.pricing.select_retail',
+                'sales.pricing.select_list',
+            ]);
+        }
+
+        if (in_array('reports.reports.view', $permissions, true)) {
+            $permissions = array_merge($permissions, ReportPermissionCatalog::permissionsForHub());
+        }
+
+        return array_values(array_unique(array_intersect($availablePermissions, $permissions)));
     }
 }

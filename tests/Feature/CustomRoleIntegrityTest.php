@@ -81,26 +81,67 @@ class CustomRoleIntegrityTest extends TestCase
         $role = Role::create(['company_id' => $company->id, 'name' => 'Counter Staff']);
 
         $this->get(route('roles.permissions', $role))->assertOk()
+            ->assertSee('Choose Retail / Default Price')
+            ->assertSee('Choose Selected Price List')
             ->assertSee('Choose Wholesale Price')
-            ->assertSee('Choose Special Discount Price');
+            ->assertSee('Choose Special Discount Price')
+            ->assertSee('Open Reports Hub')
+            ->assertSee('Sales Report');
 
+        $this->assertDatabaseHas('permissions', ['name' => 'sales.pricing.select_retail']);
+        $this->assertDatabaseHas('permissions', ['name' => 'sales.pricing.select_list']);
         $this->assertDatabaseHas('permissions', ['name' => 'sales.pricing.select_wholesale']);
         $this->assertDatabaseHas('permissions', ['name' => 'sales.pricing.select_special']);
+        $role->permissions()->attach(Permission::where('name', 'sales.pricing.select_retail')->firstOrFail());
+        $role->permissions()->attach(Permission::where('name', 'sales.pricing.select_list')->firstOrFail());
         $role->permissions()->attach(Permission::where('name', 'sales.pricing.select_wholesale')->firstOrFail());
         $staff = User::factory()->create([
             'company_id' => $company->id,
             'role_id' => $role->id,
             'role' => 'counter_staff',
         ]);
+        $this->assertTrue(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'retail'));
+        $this->assertTrue(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'list'));
         $this->assertTrue(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'wholesale'));
         $this->assertFalse(\App\Support\SalesPriceLevelAccess::canSelect($staff, 'special'));
-        $this->assertSame(
-            [],
-            \App\Support\DefaultRolePermissions::forRole('cashier', [
-                'sales.pricing.select_wholesale',
-                'sales.pricing.select_special',
-            ])
+        $cashierDefaults = \App\Support\DefaultRolePermissions::forRole('cashier', [
+            'sales.pos.create',
+            'sales.pricing.select_retail',
+            'sales.pricing.select_list',
+            'sales.pricing.select_wholesale',
+            'sales.pricing.select_special',
+        ]);
+        $this->assertContains('sales.pricing.select_retail', $cashierDefaults);
+        $this->assertContains('sales.pricing.select_list', $cashierDefaults);
+    }
+
+    public function test_legacy_report_access_is_backfilled_into_individual_report_permissions(): void
+    {
+        [$company] = $this->workspace();
+        $legacyReport = Permission::firstOrCreate(['name' => 'reports.reports.view']);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'Legacy Reporting']);
+        $role->permissions()->attach($legacyReport);
+        $roleUser = User::factory()->create([
+            'company_id' => $company->id,
+            'role_id' => $role->id,
+            'role' => 'legacy_reporting',
+        ]);
+        $overrideUser = User::factory()->create([
+            'company_id' => $company->id,
+            'role' => 'cashier',
+            'permissions_override' => ['reports.reports.view'],
+        ]);
+
+        $migration = require database_path('migrations/2026_12_09_000001_add_retail_and_price_list_role_permissions.php');
+        $migration->up();
+
+        $this->assertTrue($roleUser->fresh()->hasPermissionTo('reports.sales_report.view'));
+        $overrideUser = $overrideUser->fresh();
+        $this->assertContains(
+            'reports.purchase_report.view',
+            array_map('strtolower', $overrideUser->permissions_override ?? [])
         );
+        $this->assertTrue($overrideUser->hasPermissionTo('reports.purchase_report.view'));
     }
 
     public function test_user_list_categories_and_search_are_scoped_to_the_business(): void

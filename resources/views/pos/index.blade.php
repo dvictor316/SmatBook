@@ -51,6 +51,12 @@
     $posCanViewReports = $posCan(['reports.reports.view', 'sales.invoices.view_all', 'sales.invoices.view_own', 'sales.invoices.view']);
     $posCanReturn = $posCan(['sales.invoices.edit']);
     $posCanSell = $posCan(['sales.pos.create', 'sales.invoices.create']);
+    $posCanSelectRetail = \App\Support\SalesPriceLevelAccess::canSelect($posUser, 'retail');
+    $posCanSelectList = \App\Support\SalesPriceLevelAccess::canSelect($posUser, 'list');
+    $posCanSelectWholesale = \App\Support\SalesPriceLevelAccess::canSelect($posUser, 'wholesale');
+    $posCanSelectSpecial = \App\Support\SalesPriceLevelAccess::canSelect($posUser, 'special');
+    $posDefaultPriceLevel = collect(['retail', 'list', 'wholesale', 'special'])
+        ->first(fn ($level) => \App\Support\SalesPriceLevelAccess::canSelect($posUser, $level)) ?? 'retail';
     $posCanSuspendSales = $posCan(['sales.pos.create']);
     $posCanDiscount = $posCan(['sales.pos.create', 'sales.invoices.edit']);
     $posCanManageCustomers = $posCanSell || $posCan(['customers.customers.view', 'customers.customers.view_all', 'customers.customers.view_own', 'customers.customers.create']);
@@ -6153,14 +6159,10 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                     <div class="col-6">
                         <label>Price Level</label>
                         <select id="price-tier" class="form-select">
-                            <option value="list">Selected Price List</option>
-                            <option value="retail" selected>Retail / Default</option>
-                            @if($posCanSelectWholesale)
-                                <option value="wholesale">Wholesale</option>
-                            @endif
-                            @if($posCanSelectSpecial)
-                                <option value="special">Special Discount</option>
-                            @endif
+                            <option value="list" @selected($posDefaultPriceLevel === 'list') @disabled(!$posCanSelectList)>Selected Price List</option>
+                            <option value="retail" @selected($posDefaultPriceLevel === 'retail') @disabled(!$posCanSelectRetail)>Retail / Default</option>
+                            <option value="wholesale" @selected($posDefaultPriceLevel === 'wholesale') @disabled(!$posCanSelectWholesale)>Wholesale</option>
+                            <option value="special" @selected($posDefaultPriceLevel === 'special') @disabled(!$posCanSelectSpecial)>Special Discount</option>
                         </select>
                     </div>
                     <div class="col-6">
@@ -6680,6 +6682,13 @@ window.POS_OFFLINE_CONFIG = {
 <script src="{{ asset('js/pos-offline.js') }}?v={{ filemtime(public_path('js/pos-offline.js')) }}"></script>
 
 <script>
+const selectablePriceLevels = {
+    retail: @json((bool) $posCanSelectRetail),
+    list: @json((bool) $posCanSelectList),
+    wholesale: @json((bool) $posCanSelectWholesale),
+    special: @json((bool) $posCanSelectSpecial),
+    default: @json($posDefaultPriceLevel),
+};
 window.POS_USE_SAFE_TERMINAL = true;
 window.POS_FALLBACK_REQUESTED = false;
 window.requestPosFallback = function(reason) {
@@ -7023,8 +7032,8 @@ $(document).ready(function() {
             multiplier: unitMeta.multiplier,
         };
         const resolved = PosPriceLevels.resolve({ ...input, level: tier });
-        if (!resolved && tier !== 'retail') $('#price-tier').val('retail');
-        const price = resolved || PosPriceLevels.resolve({ ...input, level: 'retail' });
+        if (!resolved && tier !== selectablePriceLevels.default) $('#price-tier').val(selectablePriceLevels.default);
+        const price = resolved || PosPriceLevels.resolve({ ...input, level: selectablePriceLevels.default });
         return {
             value: price?.basePrice ?? 0,
             key: price?.level || 'retail',
@@ -7058,7 +7067,7 @@ $(document).ready(function() {
             { value: 'special', label: 'Special Discount' },
         ];
         const options = standardLevels.filter(({ value }) => (
-            value === 'retail' || selectablePriceLevels[value]
+            selectablePriceLevels[value]
         )).map(({ value, label }) => {
             const resolved = resolveCartPriceLevel(item, value);
             return {
@@ -7067,10 +7076,12 @@ $(document).ready(function() {
             };
         });
 
-        posPriceLists.forEach((list) => {
-            const resolved = resolveCartPriceLevel(item, 'list', String(list.id));
-            if (resolved) options.push({ value: `list:${list.id}`, label: list.name || 'Price List', disabled: false });
-        });
+        if (selectablePriceLevels.list) {
+            posPriceLists.forEach((list) => {
+                const resolved = resolveCartPriceLevel(item, 'list', String(list.id));
+                if (resolved) options.push({ value: `list:${list.id}`, label: list.name || 'Price List', disabled: false });
+            });
+        }
 
         const selected = item.priceLevel === 'list'
             ? `list:${item.priceListId || ''}`
@@ -7601,7 +7612,7 @@ $(document).ready(function() {
         }
     });
     $('#price-list-select').on('change', function () {
-        if ($(this).val()) {
+        if ($(this).val() && selectablePriceLevels.list) {
             $('#price-tier').val('list');
         }
         $('#product-select').trigger('change');
@@ -7695,7 +7706,7 @@ $(document).ready(function() {
         $('#discount-type').val('percent');
         $('#discount-helper').text('Percent of item subtotal');
         $('#discount').attr('max', '100');
-        $('#price-tier').val('retail');
+        $('#price-tier').val(selectablePriceLevels.default);
         $('#barcode-input').val('');
         $('#quick-search').trigger('focus');
 
@@ -8131,7 +8142,7 @@ $(document).ready(function() {
         $('#discount-type').val('percent');
         $('#discount-helper').text('Percent of item subtotal');
         $('#discount').attr('max', '100');
-        $('#price-tier').val('retail');
+        $('#price-tier').val(selectablePriceLevels.default);
         $('#unit-type-unit').prop('checked', true).trigger('change');
 
         filterProductCards();
@@ -8604,11 +8615,6 @@ window.POS_ENABLE_FALLBACK = function () {
         addProduct: @json((bool) $posCanAddProduct),
         editPrice: @json((bool) $posCanEditPrice),
     };
-    const selectablePriceLevels = {
-        wholesale: @json((bool) $posCanSelectWholesale),
-        special: @json((bool) $posCanSelectSpecial),
-    };
-
     function requirePosPermission(flag, message) {
         if (posPermissions[flag]) {
             return true;
@@ -9510,8 +9516,8 @@ window.POS_ENABLE_FALLBACK = function () {
             multiplier: unitMeta.multiplier,
         };
         const resolved = PosPriceLevels.resolve({ ...input, level: tier });
-        if (!resolved && tier !== 'retail' && priceTierInput) priceTierInput.value = 'retail';
-        const price = resolved || PosPriceLevels.resolve({ ...input, level: 'retail' });
+        if (!resolved && tier !== selectablePriceLevels.default && priceTierInput) priceTierInput.value = selectablePriceLevels.default;
+        const price = resolved || PosPriceLevels.resolve({ ...input, level: selectablePriceLevels.default });
         return {
             value: price?.basePrice ?? 0,
             key: price?.level || 'retail',
@@ -9548,7 +9554,7 @@ window.POS_ENABLE_FALLBACK = function () {
             { value: 'special', label: 'Special Discount' },
         ];
         const options = standardLevels.filter(({ value }) => (
-            value === 'retail' || selectablePriceLevels[value]
+            selectablePriceLevels[value]
         )).map(({ value, label }) => {
             const resolved = resolveCartPriceLevel(item, value);
             return {
@@ -9557,10 +9563,12 @@ window.POS_ENABLE_FALLBACK = function () {
             };
         });
 
-        vanillaPriceLists.forEach((list) => {
-            const resolved = resolveCartPriceLevel(item, 'list', String(list.id));
-            if (resolved) options.push({ value: `list:${list.id}`, label: list.name || 'Price List', disabled: false });
-        });
+        if (selectablePriceLevels.list) {
+            vanillaPriceLists.forEach((list) => {
+                const resolved = resolveCartPriceLevel(item, 'list', String(list.id));
+                if (resolved) options.push({ value: `list:${list.id}`, label: list.name || 'Price List', disabled: false });
+            });
+        }
 
         const selected = item.priceLevel === 'list'
             ? `list:${item.priceListId || ''}`
@@ -10211,7 +10219,7 @@ window.POS_ENABLE_FALLBACK = function () {
         if (discountInput) discountInput.value = '0';
         if (taxInput) taxInput.value = '0';
         if (discountTypeInput) discountTypeInput.value = 'percent';
-        if (priceTierInput) priceTierInput.value = priceListInput?.value ? 'list' : 'retail';
+        if (priceTierInput) priceTierInput.value = priceListInput?.value && selectablePriceLevels.list ? 'list' : selectablePriceLevels.default;
         if (priceInput) priceInput.value = '';
 
         const unitTypeUnit = document.getElementById('unit-type-unit');
@@ -11062,7 +11070,7 @@ window.POS_ENABLE_FALLBACK = function () {
             if (discountInput) discountInput.value = '0';
             if (taxInput) taxInput.value = '0';
             if (discountTypeInput) discountTypeInput.value = 'percent';
-            if (priceTierInput) priceTierInput.value = priceListInput?.value ? 'list' : 'retail';
+            if (priceTierInput) priceTierInput.value = priceListInput?.value && selectablePriceLevels.list ? 'list' : selectablePriceLevels.default;
             applyVanillaSelection({ dataset: {} });
             showAlert({
                 icon: 'success',
@@ -11119,7 +11127,7 @@ window.POS_ENABLE_FALLBACK = function () {
         }
     });
     priceListInput?.addEventListener('change', function () {
-        if (priceTierInput && priceListInput.value) {
+        if (priceTierInput && priceListInput.value && selectablePriceLevels.list) {
             priceTierInput.value = 'list';
         }
         const option = findOptionById(currentProductId);

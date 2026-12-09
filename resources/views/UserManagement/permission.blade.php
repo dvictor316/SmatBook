@@ -355,6 +355,14 @@
     $assignedPermissions = $assignedPermissions ?? $assigned ?? [];
     $assigned = $assignedPermissions; // backward-compat alias
     $permChecked = fn($p) => in_array($p, $assignedPermissions, true);
+    $reportPermissionItems = [];
+    foreach (\App\Support\ReportPermissionCatalog::definitions() as $reportKey => $reportDefinition) {
+        $reportPermissionItems[] = [
+            't' => 'cb',
+            'p' => \App\Support\ReportPermissionCatalog::permissionName($reportKey),
+            'l' => $reportDefinition['label'],
+        ];
+    }
 
     /* ─── Full module / permission catalogue ─────────────────────── */
     $modules = [
@@ -415,6 +423,8 @@
          ]],
         ['group'=>'Sales Price Groups',   'section'=>'sales_pricing',          'icon'=>'fa-tags',                'ic'=>'pal-green',  'cat'=>'Sales & CRM',
          'items'=>[
+             ['t'=>'cb','p'=>'sales.pricing.select_retail','l'=>'Choose Retail / Default Price'],
+             ['t'=>'cb','p'=>'sales.pricing.select_list','l'=>'Choose Selected Price List'],
              ['t'=>'cb','p'=>'sales.pricing.select_wholesale','l'=>'Choose Wholesale Price'],
              ['t'=>'cb','p'=>'sales.pricing.select_special','l'=>'Choose Special Discount Price'],
          ]],
@@ -633,9 +643,9 @@
 
         /* ── ADMINISTRATIVE ─────────────────────────────────────── */
         ['group'=>'Reports',              'section'=>'reports',                'icon'=>'fa-chart-bar',           'ic'=>'pal-blue',   'cat'=>'Administrative',
-         'items'=>[
-             ['t'=>'cb','p'=>'reports.reports.view','l'=>'View Reports'],
-         ]],
+         'items'=>array_merge([
+             ['t'=>'cb','p'=>'reports.reports.view','l'=>'Open Reports Hub'],
+         ], $reportPermissionItems)],
         ['group'=>'Deployment Managers',  'section'=>'deployment_managers',    'icon'=>'fa-user-cog',            'ic'=>'pal-purple', 'cat'=>'Administrative',
          'items'=>[
              ['t'=>'cb','p'=>'deployment.managers.view',  'l'=>'View'],

@@ -20,6 +20,28 @@
         || ($reportUser->permissions_override === null && ($reportUser->hasRole('administrator') || $reportUser->hasRole('admin')))
         || $reportUser->hasPermissionTo('purchase_orders.purchase_orders.view')
     );
+    $reportPermissionUrls = [];
+    foreach (\App\Support\ReportPermissionCatalog::definitions() as $key => $definition) {
+        $permissions = [\App\Support\ReportPermissionCatalog::permissionName($key)];
+        foreach ($definition['routes'] as $routeName) {
+            if ($routeName === 'pos.reports') {
+                $permissions[] = 'sales.pos.view';
+            }
+            if (in_array($routeName, ['reports.outstanding-purchase-orders', 'reports.received-purchase-orders-by-vendor'], true)
+                && $canViewPurchaseOrderReports) {
+                $permissions[] = 'purchase_orders.purchase_orders.view';
+            }
+            $canViewRoute = $reportUser && (
+                $reportUser->isSuperAdmin()
+                || $reportUser->hasPermissionTo('reports.reports.view')
+                || collect($permissions)->contains(fn ($permission) => $reportUser->hasPermissionTo($permission))
+            );
+            $reportRoute = \Illuminate\Support\Facades\Route::getRoutes()->getByName($routeName);
+            if ($canViewRoute && $reportRoute && !preg_match('/\{[^}?]+\}/', $reportRoute->uri())) {
+                $reportPermissionUrls[] = route($routeName);
+            }
+        }
+    }
 @endphp
 <style>
 /* ══════════════════════════════════════════════════════════
@@ -771,6 +793,14 @@
 </div>
 
 <script>
+const reportPermissionUrls = new Set(@json(array_map(
+    fn ($url) => parse_url($url, PHP_URL_PATH),
+    $reportPermissionUrls
+)));
+document.querySelectorAll('.rl-row[data-url]').forEach((row) => {
+    row.dataset.permissionAllowed = reportPermissionUrls.has(new URL(row.dataset.url, window.location.href).pathname) ? 'true' : 'false';
+});
+
 (function () {
     /* ── Tab → section mapping ── */
     const TAB_SECTIONS = @json($tabSections);
@@ -802,7 +832,7 @@
     function updateCounts() {
         Object.entries(TAB_SECTIONS).forEach(([tab, secs]) => {
             let count = 0;
-            rows.forEach(r => { if (secs.includes(r.dataset.section)) count++; });
+            rows.forEach(r => { if (r.dataset.permissionAllowed === 'true' && secs.includes(r.dataset.section)) count++; });
             const el = document.getElementById('cnt-' + tab);
             if (el) el.textContent = count;
         });
@@ -828,7 +858,7 @@
         let count = 0;
         favs.forEach(id => {
             const orig = document.querySelector(`.rl-row[data-id="${id}"]`);
-            if (!orig) return;
+            if (!orig || orig.dataset.permissionAllowed !== 'true') return;
             const clone = orig.cloneNode(true);
             clone.dataset.section = 'favs';
             clone.querySelector('.rl-star').addEventListener('click', e => { e.preventDefault(); toggleFav(id); });
@@ -885,7 +915,7 @@
             const hay   = ((row.dataset.keywords || '') + ' ' + (row.querySelector('.rl-name')?.textContent || '')).toLowerCase();
             const kwOk  = !q || hay.includes(q);
             const favOk = !favsOnly || favs.includes(row.dataset.id);
-            const show  = secOk && kwOk && favOk;
+            const show  = row.dataset.permissionAllowed === 'true' && secOk && kwOk && favOk;
             row.classList.toggle('rh-hidden', !show);
             if (show) totalVisible++;
         });
@@ -919,5 +949,6 @@
     rebuildFavGrid();
     applyFilters();
 })();
+
 </script>
 @endsection

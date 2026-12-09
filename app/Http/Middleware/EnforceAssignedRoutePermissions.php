@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Symfony\Component\HttpFoundation\Response;
+use App\Support\ReportPermissionCatalog;
 
 class EnforceAssignedRoutePermissions
 {
@@ -14,7 +15,27 @@ class EnforceAssignedRoutePermissions
         $user = $request->user() ?? $request->user('sanctum');
         $route = $request->route();
 
-        if (!$user || !$route instanceof Route || $user->isSuperAdmin() || $this->hasExplicitPermissionMiddleware($route)) {
+        if (!$user || !$route instanceof Route || $user->isSuperAdmin()) {
+            return $next($request);
+        }
+
+        $routeName = strtolower((string) $route->getName());
+        $reportPermissions = $routeName === 'reports.hub'
+            ? ReportPermissionCatalog::permissionsForHub()
+            : ReportPermissionCatalog::permissionsForRoute($routeName);
+        if ($reportPermissions !== []) {
+            $reportPermissions = array_merge($reportPermissions, $this->legacyReportPermissions($routeName));
+            $canViewReport = false;
+            foreach (array_unique($reportPermissions) as $permission) {
+                if ($user->hasPermissionTo($permission, $request->isMethodSafe())) {
+                    $canViewReport = true;
+                    break;
+                }
+            }
+            abort_unless($canViewReport, 403, 'You do not have permission to access this report.');
+        }
+
+        if ($this->hasExplicitPermissionMiddleware($route)) {
             return $next($request);
         }
 
@@ -51,6 +72,14 @@ class EnforceAssignedRoutePermissions
         $path = explode('/', $uri);
         $first = $path[0] ?? '';
         $second = $path[1] ?? '';
+
+        if ($name === 'reports.hub') {
+            return ReportPermissionCatalog::permissionsForHub();
+        }
+        $reportPermissions = ReportPermissionCatalog::permissionsForRoute($name);
+        if ($reportPermissions !== []) {
+            return array_values(array_unique(array_merge($reportPermissions, $this->legacyReportPermissions($name))));
+        }
 
         $specialPermission = match (true) {
             $uri === 'api/user' => [],
@@ -150,6 +179,16 @@ class EnforceAssignedRoutePermissions
         }
 
         return [$permission];
+    }
+
+    private function legacyReportPermissions(string $routeName): array
+    {
+        return match ($routeName) {
+            'pos.reports' => ['sales.pos.view'],
+            'reports.outstanding-purchase-orders',
+            'reports.received-purchase-orders-by-vendor' => ['purchase_orders.purchase_orders.view'],
+            default => [],
+        };
     }
 
     private function resourceForRoute(string $uri, string $name): ?array

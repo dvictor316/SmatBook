@@ -2,8 +2,11 @@
 @extends('layout.mainlayout')
 @section('content')
 @php
+    $quotationCanSelectRetail = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'retail');
     $quotationCanSelectWholesale = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'wholesale');
     $quotationCanSelectSpecial = \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), 'special');
+    $quotationDefaultPriceLevel = collect(['retail', 'wholesale', 'special'])
+        ->first(fn ($level) => \App\Support\SalesPriceLevelAccess::canSelect(auth()->user(), $level)) ?? 'retail';
 @endphp
 <div class="page-wrapper">
     <div class="content container-fluid">
@@ -118,7 +121,7 @@
                                                     <td><input type="text" name="items[0][name]" class="form-control" placeholder="Item Name" required></td>
                                                     <td>
                                                         <select name="items[0][price_level]" class="form-control price-level-select" onchange="syncQuotationProduct(this)">
-                                                            <option value="retail">Retail / Default</option>
+                                                            <option value="retail" @selected($quotationDefaultPriceLevel === 'retail') @disabled(!$quotationCanSelectRetail)>Retail / Default</option>
                                                             @if($quotationCanSelectWholesale)<option value="wholesale">Wholesale</option>@endif
                                                             @if($quotationCanSelectSpecial)<option value="special">Special Discount</option>@endif
                                                         </select>
@@ -179,8 +182,10 @@
 
 <script>
     const quotationPriceLevelAccess = {
+        retail: @json($quotationCanSelectRetail),
         wholesale: @json($quotationCanSelectWholesale),
         special: @json($quotationCanSelectSpecial),
+        default: @json($quotationDefaultPriceLevel),
     };
 
     let quotationRowIndex = 1;
@@ -315,7 +320,7 @@
                     <td><input type="text" name="items[${quotationRowIndex}][name]" class="form-control" required></td>
                     <td>
                         <select name="items[${quotationRowIndex}][price_level]" class="form-control price-level-select" onchange="syncQuotationProduct(this)">
-                            <option value="retail">Retail / Default</option>
+                            <option value="retail" ${quotationPriceLevelAccess.retail ? '' : 'disabled'} ${quotationPriceLevelAccess.default === 'retail' ? 'selected' : ''}>Retail / Default</option>
                             <option value="wholesale" ${quotationPriceLevelAccess.wholesale ? '' : 'disabled'}>Wholesale</option>
                             <option value="special" ${quotationPriceLevelAccess.special ? '' : 'disabled'}>Special Discount</option>
                         </select>
