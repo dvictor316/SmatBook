@@ -26,23 +26,16 @@ class StateManagerCrmController extends Controller
         $agentRows = $this->agentPerformanceRows($agents);
         $underperformingAgents = $agentRows->filter(fn ($row) => $row['sales'] <= 0 || $row['last_seen_days'] >= 30)->take(5);
         $trialSubscriptions = collect();
+        $recentTransactions = collect();
 
         if (Schema::hasTable('subscriptions')) {
-            $companyIds = Schema::hasTable('agent_leads')
-                ? AgentLead::whereIn('agent_id', $agentIds)->whereNotNull('company_id')->pluck('company_id')
-                : collect();
-            $deployedByIds = array_values(array_unique(array_merge($agentIds, [Auth::id()])));
+            $managedSubscriptionIds = $this->managerSubscriptionsQuery($agentIds)->select('subscriptions.id');
 
             $trialSubscriptions = Subscription::withoutGlobalScope('tenant')
                 ->with(['company' => fn ($query) => $query->withoutGlobalScope('tenant')])
                 ->whereRaw("LOWER(COALESCE(status, '')) = 'trial'")
                 ->whereRaw("LOWER(COALESCE(payment_status, '')) = 'free'")
-                ->where(function ($query) use ($deployedByIds, $companyIds) {
-                    $query->whereIn('deployed_by', $deployedByIds);
-                    if ($companyIds->isNotEmpty()) {
-                        $query->orWhereIn('company_id', $companyIds);
-                    }
-                })
+                ->whereIn('id', $managedSubscriptionIds)
                 ->where(function ($query) {
                     $query->whereNull('end_date')->orWhereDate('end_date', '>=', now()->toDateString());
                 })
@@ -50,6 +43,32 @@ class StateManagerCrmController extends Controller
                 ->get()
                 ->filter(fn ($subscription) => $subscription->isTrial() && $subscription->isValid())
                 ->values();
+
+            $transactionColumns = [
+                'subscriptions.id',
+                'subscriptions.company_id',
+                'subscriptions.subscriber_name',
+                'subscriptions.plan',
+                'subscriptions.amount',
+                'subscriptions.transaction_reference',
+                'subscriptions.payment_reference',
+                'subscriptions.payment_gateway',
+                'subscriptions.paid_at',
+                'subscriptions.payment_date',
+                'subscriptions.created_at',
+                'companies.name as company_name',
+            ];
+            if (Schema::hasColumn('subscriptions', 'plan_name')) {
+                $transactionColumns[] = 'subscriptions.plan_name';
+            }
+
+            $recentTransactions = $this->managerSubscriptionsQuery($agentIds)
+                ->whereRaw("LOWER(COALESCE(subscriptions.payment_status, '')) = 'paid'")
+                ->leftJoin('companies', 'subscriptions.company_id', '=', 'companies.id')
+                ->select($transactionColumns)
+                ->latest('subscriptions.created_at')
+                ->limit(10)
+                ->get();
         }
 
         return view('deployment.crm.overview', compact(
@@ -58,7 +77,8 @@ class StateManagerCrmController extends Controller
             'stats',
             'agentRows',
             'underperformingAgents',
-            'trialSubscriptions'
+            'trialSubscriptions',
+            'recentTransactions'
         ));
     }
 
@@ -414,11 +434,12 @@ class StateManagerCrmController extends Controller
         $converted = Schema::hasTable('agent_leads') ? AgentLead::whereIn('agent_id', $agentIds)->where(function ($q) {
             $q->where('status', 'converted')->orWhereNotNull('converted_at');
         })->count() : 0;
-        $freeTrials = Schema::hasTable('subscriptions')
-            ? DB::table('subscriptions')->whereIn('deployed_by', $agentIds)->whereRaw("LOWER(COALESCE(status, '')) LIKE '%trial%'")->count()
+        $subscriptions = Schema::hasTable('subscriptions') ? $this->managerSubscriptionsQuery($agentIds) : null;
+        $freeTrials = $subscriptions
+            ? (clone $subscriptions)->whereRaw("LOWER(COALESCE(status, '')) LIKE '%trial%'")->count()
             : 0;
-        $stateRevenue = Schema::hasTable('subscriptions')
-            ? (float) DB::table('subscriptions')->whereIn('deployed_by', $agentIds)->whereRaw("LOWER(COALESCE(payment_status, '')) = 'paid'")->sum('amount')
+        $stateRevenue = $subscriptions
+            ? (float) (clone $subscriptions)->whereRaw("LOWER(COALESCE(payment_status, '')) = 'paid'")->sum('amount')
             : 0.0;
         $agentsWithSales = $this->agentsWithSales($agentIds);
         $activeCustomers = max($converted, $agentsWithSales);
@@ -446,6 +467,42 @@ class StateManagerCrmController extends Controller
             'customer_percent' => $customerTarget > 0 ? min(100, round(($leadCount / $customerTarget) * 100, 1)) : 0,
             'days_left' => max(0, now()->endOfYear()->diffInDays(now())),
         ];
+    }
+
+    private function managerSubscriptionsQuery(array $agentIds)
+    {
+        $ownerIds = array_values(array_unique(array_merge($agentIds, [Auth::id()])));
+        $companyIds = collect();
+
+        if (Schema::hasTable('agent_leads') && Schema::hasColumn('agent_leads', 'company_id')) {
+            $companyIds = AgentLead::whereIn('agent_id', $agentIds)
+                ->whereNotNull('company_id')
+                ->pluck('company_id');
+        }
+        if (Schema::hasTable('companies') && Schema::hasColumn('companies', 'deployed_by')) {
+            $companyIds = $companyIds->merge(
+                DB::table('companies')->whereIn('deployed_by', $ownerIds)->pluck('id')
+            );
+        }
+
+        return DB::table('subscriptions')->where(function ($query) use ($ownerIds, $companyIds) {
+            $hasScope = false;
+            if (Schema::hasColumn('subscriptions', 'deployed_by')) {
+                $query->whereIn('subscriptions.deployed_by', $ownerIds);
+                $hasScope = true;
+            }
+            if (Schema::hasColumn('subscriptions', 'company_id') && $companyIds->isNotEmpty()) {
+                if ($hasScope) {
+                    $query->orWhereIn('subscriptions.company_id', $companyIds->unique()->values());
+                } else {
+                    $query->whereIn('subscriptions.company_id', $companyIds->unique()->values());
+                }
+                $hasScope = true;
+            }
+            if (! $hasScope) {
+                $query->whereRaw('1 = 0');
+            }
+        });
     }
 
     private function agentPerformanceRows($agents)

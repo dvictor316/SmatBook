@@ -115,6 +115,34 @@ class DeploymentTrialPaymentTest extends TestCase
             ->assertSessionHas('trial_payment_subscription_id', $subscription->id);
     }
 
+    public function test_agent_dashboard_shows_registration_trial_payment_and_paid_history(): void
+    {
+        [$agent, $company, $subscription] = $this->createManagedTrial();
+        Subscription::create([
+            'user_id' => $subscription->user_id,
+            'company_id' => $company->id,
+            'deployed_by' => $agent->id,
+            'plan' => 'Starter',
+            'subscriber_name' => 'Trial Payment Business',
+            'amount' => 20000,
+            'billing_cycle' => 'yearly',
+            'status' => 'Active',
+            'payment_status' => 'paid',
+            'transaction_reference' => 'AGENT-HISTORY-REF',
+            'paid_at' => now()->subDay(),
+            'end_date' => now()->addYear(),
+        ]);
+        $this->withoutMiddleware()->actingAs($agent);
+
+        $this->get(route('agent.dashboard'))
+            ->assertOk()
+            ->assertSee('Register Customer')
+            ->assertSee('Pay now')
+            ->assertSee('Recent Customer Transactions')
+            ->assertSee('AGENT-HISTORY-REF')
+            ->assertSee($company->name);
+    }
+
     public function test_state_manager_crm_shows_and_starts_early_payment_for_managed_agent_trial(): void
     {
         [$agent, $company, $subscription] = $this->createManagedTrial();
@@ -133,6 +161,51 @@ class DeploymentTrialPaymentTest extends TestCase
         $this->post(route('deployment.companies.pay-trial', $company->id))
             ->assertRedirect(route('saas.checkout', $subscription->id))
             ->assertSessionHas('trial_payment_subscription_id', $subscription->id);
+    }
+
+    public function test_state_manager_dashboard_restores_direct_paid_subscription_history(): void
+    {
+        [$agent] = $this->createManagedTrial();
+        $stateManager = User::factory()->create([
+            'role' => 'state_manager',
+            'is_verified' => 1,
+            'status' => 'active',
+        ]);
+        $agent->forceFill(['state_manager_id' => $stateManager->id])->save();
+        $owner = User::factory()->create(['role' => 'admin', 'is_verified' => 1, 'status' => 'active']);
+        $company = Company::create([
+            'user_id' => $owner->id,
+            'owner_id' => $owner->id,
+            'deployed_by' => $stateManager->id,
+            'name' => 'Manager Direct Customer',
+            'email' => $owner->email,
+            'status' => 'active',
+            'plan' => 'Starter',
+            'domain_prefix' => 'manager-direct-customer',
+        ]);
+        Subscription::create([
+            'user_id' => $owner->id,
+            'company_id' => $company->id,
+            'deployed_by' => $stateManager->id,
+            'plan' => 'Starter',
+            'subscriber_name' => $owner->name,
+            'amount' => 20000,
+            'billing_cycle' => 'yearly',
+            'status' => 'Active',
+            'payment_status' => 'paid',
+            'transaction_reference' => 'MANAGER-HISTORY-REF',
+            'paid_at' => now()->subDay(),
+            'end_date' => now()->addYear(),
+        ]);
+        $this->withoutMiddleware()->actingAs($stateManager);
+
+        $this->get(route('deployment.dashboard'))
+            ->assertOk()
+            ->assertSee('Register Customer')
+            ->assertSee('Recent Customer Transactions')
+            ->assertSee('MANAGER-HISTORY-REF')
+            ->assertSee($company->name)
+            ->assertSee('20,000');
     }
 
     private function createManagedTrial(): array

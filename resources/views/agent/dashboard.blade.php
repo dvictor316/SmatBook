@@ -21,6 +21,7 @@
                 <p>{{ now()->format('l, F j, Y') }} · Agent Dashboard</p>
             </div>
             <div class="d-flex align-items-center gap-3">
+                <a href="{{ route('agent.registration.create') }}" class="agent-button"><i class="fa-solid fa-store"></i> Register Customer</a>
                 <a href="{{ route('agent.earnings') }}#payout-setup" class="agent-button"><i class="fa-solid fa-money-bill-transfer"></i> Request Payout</a>
                 <div class="agent-avatar">{{ $initials ?: 'AG' }}</div>
             </div>
@@ -136,6 +137,70 @@
                     <div class="agent-stat-row"><span><i class="agent-dot" style="background:var(--agent-blue);"></i>Target</span><strong>₦{{ number_format($stats['target']) }}</strong></div>
                     <div class="agent-stat-row"><span><i class="agent-dot"></i>Actual Sales</span><strong>₦{{ number_format($stats['sales_volume']) }}</strong></div>
                     <div class="agent-stat-row"><span><i class="agent-dot" style="background:var(--agent-amber);"></i>Free Trials</span><strong>{{ number_format($stats['free_trials']) }}</strong></div>
+                </div>
+            </section>
+
+            @if($trialSubscriptions->isNotEmpty())
+                <section class="agent-card span-12">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h4>Active Trials</h4>
+                            <small class="agent-muted">Convert a customer to a paid plan before the trial ends.</small>
+                        </div>
+                        <span class="agent-pill">{{ $trialSubscriptions->count() }} ready</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr><th>Customer</th><th>Plan</th><th>Trial ends</th><th class="text-end">Action</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach($trialSubscriptions as $trial)
+                                    <tr>
+                                        <td><strong>{{ $trial->company_name }}</strong></td>
+                                        <td>{{ $trial->plan_label }}</td>
+                                        <td>{{ $trial->end_date ? \Illuminate\Support\Carbon::parse($trial->end_date)->format('d M Y') : 'Not set' }}</td>
+                                        <td class="text-end">
+                                            <form method="POST" action="{{ route('agent.companies.pay-trial', $trial->company_id) }}" class="d-inline">
+                                                @csrf
+                                                <button type="submit" class="agent-button"><i class="fa-solid fa-credit-card"></i> Pay now</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            @endif
+
+            <section class="agent-card span-12">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4>Recent Customer Transactions</h4>
+                        <small class="agent-muted">Previously paid subscriptions for your registered customers.</small>
+                    </div>
+                    <a href="{{ route('agent.upsell-center') }}" class="agent-button soft">View Customers</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr><th>Customer</th><th>Plan</th><th>Reference</th><th>Paid</th><th>Date</th></tr>
+                        </thead>
+                        <tbody>
+                            @forelse($recentTransactions as $transaction)
+                                <tr>
+                                    <td><strong>{{ $transaction->company_name }}</strong></td>
+                                    <td>{{ $transaction->plan_label }}</td>
+                                    <td>{{ $transaction->transaction_reference ?: ($transaction->payment_reference ?: '—') }}</td>
+                                    <td>₦{{ number_format($transaction->amount, 2) }}</td>
+                                    <td>{{ \Illuminate\Support\Carbon::parse($transaction->paid_at ?? $transaction->payment_date ?? $transaction->created_at)->format('d M Y') }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="text-center agent-muted py-4">No paid customer transactions yet.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
                 </div>
             </section>
 

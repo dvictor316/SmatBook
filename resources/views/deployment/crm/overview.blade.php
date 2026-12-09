@@ -42,7 +42,10 @@
                 <h1>Manager Dashboard</h1>
                 <p>State targets, agent activation, customer activity, and CRM health.</p>
             </div>
-            <a href="{{ route('deployment.crm.agents') }}" class="agent-button"><i class="fa-solid fa-user-plus"></i> Invite Agent</a>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{{ route('deployment.customers.create') }}" class="agent-button"><i class="fa-solid fa-store"></i> Register Customer</a>
+                <a href="{{ route('deployment.crm.agents') }}" class="agent-button"><i class="fa-solid fa-user-plus"></i> Invite Agent</a>
+            </div>
         </div>
 
         <div class="agent-grid">
@@ -165,6 +168,36 @@
                     </div>
                 </section>
             @endif
+
+            <section class="agent-card span-12">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4>Recent Customer Transactions</h4>
+                        <p class="agent-muted mb-0">Paid subscription history across your agents and customer registrations.</p>
+                    </div>
+                    <a href="{{ route('deployment.subscription.overview') }}" class="agent-button soft">View All Subscriptions</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr><th>Customer</th><th>Plan</th><th>Reference</th><th>Paid</th><th>Date</th></tr>
+                        </thead>
+                        <tbody>
+                            @forelse($recentTransactions as $transaction)
+                                <tr>
+                                    <td><strong>{{ $transaction->company_name ?? $transaction->subscriber_name ?? 'Customer' }}</strong></td>
+                                    <td>{{ $transaction->plan_name ?? $transaction->plan ?? 'Basic' }}</td>
+                                    <td>{{ $transaction->transaction_reference ?: ($transaction->payment_reference ?: '—') }}</td>
+                                    <td>₦{{ number_format((float) $transaction->amount, 2) }}</td>
+                                    <td>{{ \Illuminate\Support\Carbon::parse($transaction->paid_at ?? $transaction->payment_date ?? $transaction->created_at)->format('d M Y') }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="5" class="text-center agent-muted py-4">No paid customer transactions yet.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
             <section class="agent-card span-3 agent-tone-blue">
                 <small class="fw-bold text-uppercase">Agent Activation Rate</small>

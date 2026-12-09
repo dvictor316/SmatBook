@@ -33,12 +33,28 @@ class AgentPortalController extends Controller
     {
         $user = Auth::user();
         $stats = $this->agentStats($user->id);
+        $subscriptions = $this->upsellSubscriptions($user->id, $this->agentCompanyIds($user->id));
         $recentLeads = Schema::hasTable('agent_leads')
             ? $this->leadQuery($user->id)->latest()->limit(5)->get()
             : collect();
         $inactiveCustomers = $this->inactiveCustomers($user->id)->take(5);
+        $trialSubscriptions = $subscriptions
+            ->filter(fn ($subscription) => $subscription->can_pay_early && $subscription->company_id > 0)
+            ->take(8)
+            ->values();
+        $recentTransactions = $subscriptions
+            ->filter(fn ($subscription) => $subscription->payment_status === 'paid')
+            ->take(10)
+            ->values();
 
-        return view('agent.dashboard', compact('user', 'stats', 'recentLeads', 'inactiveCustomers'));
+        return view('agent.dashboard', compact(
+            'user',
+            'stats',
+            'recentLeads',
+            'inactiveCustomers',
+            'trialSubscriptions',
+            'recentTransactions'
+        ));
     }
 
     public function leads(Request $request): View
@@ -533,19 +549,28 @@ class AgentPortalController extends Controller
             }
         });
 
+        $columns = [
+            'id',
+            'company_id',
+            'plan',
+            'amount',
+            'billing_cycle',
+            'status',
+            'payment_status',
+            'end_date',
+            'created_at',
+            'payment_reference',
+            'transaction_reference',
+            'payment_gateway',
+            'paid_at',
+            'payment_date',
+        ];
+        if (Schema::hasColumn('subscriptions', 'plan_name')) {
+            $columns[] = 'plan_name';
+        }
+
         $rows = $query
-            ->select([
-                'id',
-                'company_id',
-                'plan',
-                'plan_name',
-                'amount',
-                'billing_cycle',
-                'status',
-                'payment_status',
-                'end_date',
-                'created_at',
-            ])
+            ->select($columns)
             ->latest('created_at')
             ->get();
         $companyNames = Schema::hasTable('companies')
@@ -576,6 +601,10 @@ class AgentPortalController extends Controller
                 'status' => $status,
                 'payment_status' => $paymentStatus,
                 'end_date' => $row->end_date,
+                'transaction_reference' => $row->transaction_reference ?? null,
+                'payment_reference' => $row->payment_reference ?? null,
+                'paid_at' => $row->paid_at ?? null,
+                'payment_date' => $row->payment_date ?? null,
                 'can_pay_early' => $canPayEarly,
                 'created_at' => $row->created_at,
             ];
