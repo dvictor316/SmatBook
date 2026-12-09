@@ -96,6 +96,7 @@
                                                     data-wholesale="{{ $product->wholesale_price ?? 0 }}"
                                                     data-special="{{ $product->special_price ?? 0 }}"
                                                     data-name="{{ $product->name }}"
+                                                    data-unit-type="{{ $product->unit_type ?? 'unit' }}"
                                                     {{ $item->product_id == $product->id ? 'selected' : '' }}>
                                                     {{ $product->name }}
                                                 </option>
@@ -121,6 +122,7 @@
                                             <option value="wholesale" {{ $selectedPriceLevel === 'wholesale' ? 'selected' : '' }} @disabled(!$saleCanSelectWholesale && $selectedPriceLevel !== 'wholesale')>Wholesale</option>
                                             <option value="special" {{ $selectedPriceLevel === 'special' ? 'selected' : '' }} @disabled(!$saleCanSelectSpecial && $selectedPriceLevel !== 'special')>Special</option>
                                         </select>
+                                        <input type="hidden" name="items[{{ $index }}][unit_type]" class="unit-type-input" value="{{ $item->unit_type ?? $matchedProduct?->unit_type ?? 'unit' }}">
                                     </td>
                                     <td><input type="number" name="items[{{ $index }}][quantity]" class="form-control form-control-sm qty" value="{{ $item->qty }}" min="1"></td>
                                     <td><input type="number" name="items[{{ $index }}][rate]" class="form-control form-control-sm rate" value="{{ $item->unit_price }}"></td>
@@ -178,7 +180,8 @@ $(document).ready(function() {
                             data-retail="{{ $p->retail_price ?? $p->price ?? 0 }}"
                             data-wholesale="{{ $p->wholesale_price ?? 0 }}"
                             data-special="{{ $p->special_price ?? 0 }}"
-                            data-name="{{$p->name}}">
+                            data-name="{{$p->name}}"
+                            data-unit-type="{{ $p->unit_type ?? 'unit' }}">
                             {{$p->name}}
                         </option>
                     @endforeach
@@ -190,6 +193,7 @@ $(document).ready(function() {
                     <option value="wholesale" ${salePriceLevelAccess.wholesale ? '' : 'disabled'}>Wholesale</option>
                     <option value="special" ${salePriceLevelAccess.special ? '' : 'disabled'}>Special</option>
                 </select>
+                <input type="hidden" name="items[${rowCount}][unit_type]" class="unit-type-input" value="unit">
             </td>
             <td><input type="number" name="items[${rowCount}][quantity]" class="form-control form-control-sm qty" value="1" min="1"></td>
             <td><input type="number" name="items[${rowCount}][rate]" class="form-control form-control-sm rate" value="0"></td>
@@ -223,6 +227,11 @@ $(document).ready(function() {
         let price = resolveSelectedRate(row);
         row.find('.rate').val(price);
         calculateRowTotal(row); 
+    });
+
+    $(document).on('change', '.product-select', function() {
+        const selectedUnit = $(this).find('option:selected').attr('data-unit-type') || 'unit';
+        $(this).closest('tr').find('.unit-type-input').val(selectedUnit);
     });
 
     $(document).on('input', '.qty, .rate, .discount', function() { 

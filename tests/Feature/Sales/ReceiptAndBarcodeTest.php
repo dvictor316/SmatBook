@@ -214,7 +214,7 @@ class ReceiptAndBarcodeTest extends TestCase
             ->assertSee('Consultation Service');
     }
 
-    public function test_invoice_edit_updates_stock_history_and_the_printed_receipt_lines(): void
+    public function test_invoice_edit_paths_update_inventory_and_print_the_saved_receipt_lines(): void
     {
         $company = Company::create(['name' => 'Invoice Stock Edit Company', 'industry' => 'retail', 'plan' => 'Enterprise']);
         $user = User::factory()->create(['company_id' => $company->id, 'role' => 'admin']);
@@ -361,6 +361,48 @@ class ReceiptAndBarcodeTest extends TestCase
             ->assertOk()
             ->assertSee('Invoice Stock Product')
             ->assertSee('4 pcs');
+        $this->get(route('sales.showPos'))
+            ->assertOk()
+            ->assertSee('data-stock="45"', false);
+
+        $this->put(route('sales.update', $sale->id), [
+            'customer_id' => $customer->id,
+            'items' => [[
+                'product_id' => $productId,
+                'quantity' => 3,
+                'rate' => 500,
+                'discount' => 0,
+                'price_level' => 'retail',
+                'unit_type' => 'unit',
+            ]],
+        ])->assertRedirect(route('sales.index'))->assertSessionHas('success');
+        $this->assertDatabaseHas('sale_items', [
+            'sale_id' => $sale->id,
+            'product_id' => $productId,
+            'qty' => 3,
+            'stock_units' => 3,
+        ]);
+        $this->assertSame(2, DB::table('inventory_history')
+            ->where('product_id', $productId)
+            ->where('reference', 'Invoice Edit')
+            ->count());
+        $this->assertDatabaseHas('inventory_history', [
+            'company_id' => $company->id,
+            'product_id' => $productId,
+            'quantity' => 1,
+            'type' => 'in',
+            'reference' => 'Invoice Edit',
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $productId, 'stock' => 46, 'stock_quantity' => 46]);
+        $this->assertDatabaseHas('product_branch_stocks', [
+            'company_id' => $company->id,
+            'product_id' => $productId,
+            'branch_id' => $branch['id'],
+            'quantity' => 46,
+        ]);
+        $this->get(route('sales.showPos'))
+            ->assertOk()
+            ->assertSee('data-stock="46"', false);
     }
 
     public function test_sale_details_preserve_trailing_zero_quantities_and_show_saved_cost_price(): void

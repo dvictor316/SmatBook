@@ -471,6 +471,65 @@ class SaleController extends Controller
         }
     }
 
+    private function syncGlobalStockFromBranches(Product $product): void
+    {
+        if (!app(SchemaColumnCache::class)->hasTable('product_branch_stocks')) {
+            return;
+        }
+
+        $branchStockTotal = (float) $product->branchStocks()->sum('quantity');
+        $updates = [
+            'stock' => max(0, $branchStockTotal),
+            'updated_at' => now(),
+        ];
+        if (app(SchemaColumnCache::class)->hasColumn('products', 'stock_quantity')) {
+            $updates['stock_quantity'] = max(0, $branchStockTotal);
+        }
+
+        DB::table('products')->where('id', $product->id)->update($updates);
+    }
+
+    private function recordEditedSaleStockMovement(
+        Product $product,
+        float $quantity,
+        string $type,
+        Sale $sale,
+        int $companyId,
+        array $branch
+    ): void {
+        $schema = app(SchemaColumnCache::class);
+        if ($quantity <= 0 || !$schema->hasTable('inventory_history')) {
+            return;
+        }
+
+        $row = [
+            'product_id' => $product->id,
+            'quantity' => $quantity,
+            'type' => $type,
+            'reference' => 'Invoice Edit',
+            'user_id' => auth()->id(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+        if ($schema->hasColumn('inventory_history', 'company_id') && $companyId > 0) {
+            $row['company_id'] = $companyId;
+        }
+        if (!empty($branch['id']) && $schema->hasColumn('inventory_history', 'branch_id')) {
+            $row['branch_id'] = $branch['id'];
+        }
+        if (!empty($branch['name']) && $schema->hasColumn('inventory_history', 'branch_name')) {
+            $row['branch_name'] = $branch['name'];
+        }
+        if ($schema->hasColumn('inventory_history', 'remarks')) {
+            $row['remarks'] = json_encode([
+                'sale_id' => $sale->id,
+                'invoice_no' => $sale->invoice_no,
+            ], JSON_THROW_ON_ERROR);
+        }
+
+        DB::table('inventory_history')->insert($row);
+    }
+
     private function tenantCompanyId(): int
     {
         return (int) (auth()->user()?->company_id
@@ -2983,7 +3042,7 @@ public function create()
         );
 
         DB::transaction(function () use ($request, $sale) {
-            $companyId = (int) (session('current_tenant_id') ?? $sale->company_id ?? auth()->user()?->company_id ?? 0);
+            $companyId = (int) ($sale->company_id ?: session('current_tenant_id') ?: auth()->user()?->company_id ?? 0);
             $customerId = (int) $request->customer_id;
             $customers = $companyId > 0 && $customerId === (int) $sale->customer_id
                 ? Customer::withoutGlobalScope('tenant')->where('company_id', $companyId)
@@ -3003,11 +3062,73 @@ public function create()
                 'branch_id' => $branch['id'],
                 'branch_name' => $branch['name'],
             ]);
-            $lines = collect($request->items)->map(function ($item) use ($lineScope) {
+            $existingItems = $sale->documentItems()->lockForUpdate()->get();
+            $productsById = [];
+            $existingStock = [];
+            $companyScopedProduct = function (int $productId) use (&$productsById, $companyId, $schema): ?Product {
+                if (!array_key_exists($productId, $productsById)) {
+                    $productQuery = Product::withoutGlobalScope('company_id')
+                        ->whereKey($productId)
+                        ->lockForUpdate();
+                    if ($companyId > 0 && $schema->hasColumn('products', 'company_id')) {
+                        $productQuery->where('company_id', $companyId);
+                    }
+                    $productsById[$productId] = $productQuery->first();
+                }
+
+                return $productsById[$productId];
+            };
+
+            foreach ($existingItems as $existingItem) {
+                $productId = (int) ($existingItem->product_id ?? 0);
+                if ($productId <= 0) {
+                    continue;
+                }
+
+                $product = $companyScopedProduct($productId);
+                if (!$product) {
+                    continue;
+                }
+
+                $stockUnits = (float) ($existingItem->stock_units ?? 0);
+                if ($stockUnits <= 0) {
+                    $stockUnits = InventoryQuantity::resolveSaleStockUnits(
+                        $product,
+                        (float) ($existingItem->qty ?? 0),
+                        $existingItem->unit_type ?? null
+                    );
+                }
+                $existingStock[$productId] = ($existingStock[$productId] ?? 0) + $stockUnits;
+            }
+
+            $requestedStock = [];
+            $lines = collect($request->items)->map(function ($item) use (
+                $lineScope,
+                $companyScopedProduct,
+                $existingItems,
+                &$requestedStock,
+                $schema
+            ) {
+                $productId = (int) $item['product_id'];
+                $product = $companyScopedProduct($productId);
+                if (!$product) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'items' => 'One of the selected products could not be found in this business.',
+                    ]);
+                }
+
+                $existingItem = $existingItems->firstWhere('product_id', $productId);
+                $unitType = trim((string) ($item['unit_type'] ?? ''));
+                if ($unitType === '') {
+                    $unitType = (string) ($existingItem->unit_type ?? $product->unit_type ?? 'unit');
+                }
+                $quantity = (float) $item['quantity'];
+                $stockUnits = InventoryQuantity::resolveSaleStockUnits($product, $quantity, $unitType);
+                $requestedStock[$productId] = ($requestedStock[$productId] ?? 0) + $stockUnits;
                 $subtotal = round((float) $item['quantity'] * (float) $item['rate'], 2);
                 $discount = (float) ($item['discount'] ?? 0);
 
-                return $lineScope + [
+                $line = $lineScope + [
                     'product_id' => $item['product_id'],
                     'price_level' => $item['price_level'] ?? 'retail',
                     'qty' => $item['quantity'],
@@ -3016,7 +3137,30 @@ public function create()
                     'subtotal' => $subtotal,
                     'total_price' => round($subtotal * (1 - $discount / 100), 2),
                 ];
+                if ($schema->hasColumn('sale_items', 'unit_type')) {
+                    $line['unit_type'] = $unitType;
+                }
+                if ($schema->hasColumn('sale_items', 'stock_units')) {
+                    $line['stock_units'] = $stockUnits;
+                }
+                if ($schema->hasColumn('sale_items', 'unit_cost')) {
+                    $line['unit_cost'] = SaleItem::costPerSaleUnit($product, $quantity, $unitType, $stockUnits);
+                }
+
+                return $schema->filterPayload('sale_items', $line);
             });
+
+            foreach ($requestedStock as $productId => $quantity) {
+                $product = $productsById[$productId];
+                $availableStock = (float) $this->branchInventory->getAvailableStock($product, $branch);
+                $availableAfterReturningSaleItems = $availableStock + (float) ($existingStock[$productId] ?? 0);
+                if ($quantity > $availableAfterReturningSaleItems) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'items' => "Insufficient stock for {$product->name}. Available: {$availableAfterReturningSaleItems}, requested: {$quantity}.",
+                    ]);
+                }
+            }
+
             $subtotal = (float) $lines->sum('subtotal');
             $lineTotal = (float) $lines->sum('total_price');
             $total = round($lineTotal + (float) ($sale->tax ?? 0) + (float) ($sale->shipping_cost ?? 0), 2);
@@ -3040,6 +3184,56 @@ public function create()
 
             $sale->documentItems()->delete();
             $sale->items()->createMany($lines->all());
+
+            foreach (array_unique(array_merge(array_keys($existingStock), array_keys($requestedStock))) as $productId) {
+                $stockDelta = (float) ($existingStock[$productId] ?? 0) - (float) ($requestedStock[$productId] ?? 0);
+                if (abs($stockDelta) < 0.0001) {
+                    continue;
+                }
+
+                $product = $productsById[$productId] ?? null;
+                if (!$product) {
+                    throw new \RuntimeException('A product on this sale could not be found while updating inventory.');
+                }
+
+                $stockUpdates = [
+                    'stock' => DB::raw('COALESCE(stock, 0) + '.$stockDelta),
+                    'updated_at' => now(),
+                ];
+                if ($schema->hasColumn('products', 'stock_quantity')) {
+                    $stockUpdates['stock_quantity'] = DB::raw('COALESCE(stock_quantity, 0) + '.$stockDelta);
+                }
+
+                $stockUpdate = DB::table('products')->where('id', $product->id);
+                if ($companyId > 0 && $schema->hasColumn('products', 'company_id')) {
+                    $stockUpdate->where('company_id', $companyId);
+                }
+                if ($stockDelta < 0) {
+                    $stockUpdate->where('stock', '>=', abs($stockDelta));
+                }
+                if ($stockUpdate->update($stockUpdates) === 0) {
+                    throw new \RuntimeException("Insufficient stock for {$product->name}. Negative stock is not allowed.");
+                }
+
+                if (!empty($branch['id']) && $schema->hasTable('product_branch_stocks')) {
+                    $this->branchInventory->adjustBranchStock(
+                        $product->fresh(),
+                        $stockDelta,
+                        $branch,
+                        $companyId > 0 ? $companyId : (int) ($product->company_id ?? 0)
+                    );
+                    $this->syncGlobalStockFromBranches($product->fresh());
+                }
+
+                $this->recordEditedSaleStockMovement(
+                    $product,
+                    abs($stockDelta),
+                    $stockDelta > 0 ? 'in' : 'out',
+                    $sale,
+                    $companyId,
+                    $branch
+                );
+            }
 
             LedgerService::postSale($sale->fresh());
         });
