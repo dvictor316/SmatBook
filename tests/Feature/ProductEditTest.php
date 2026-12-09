@@ -9,6 +9,7 @@ use App\Http\Middleware\RequireActiveBranch;
 use App\Http\Middleware\SubscriptionActive;
 use App\Http\Middleware\VerifyTenantSession;
 use App\Models\Company;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,60 @@ use Tests\TestCase;
 class ProductEditTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_first_stock_entered_after_creating_a_zero_stock_product_is_opening_stock(): void
+    {
+        $company = Company::create(['name' => 'Opening Stock Edit Business']);
+        $user = User::factory()->create(['company_id' => $company->id, 'role' => 'super_admin']);
+        $productId = DB::table('products')->insertGetId([
+            'company_id' => $company->id, 'user_id' => $user->id, 'name' => 'First Stock Product',
+            'sku' => 'FIRST-STOCK-EDIT', 'price' => 200, 'purchase_price' => 100,
+            'stock' => 0, 'stock_quantity' => 0, 'unit_type' => 'unit', 'status' => 'active',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('product_branch_stocks')->insert([
+            'company_id' => $company->id, 'product_id' => $productId, 'branch_id' => 'hq',
+            'branch_name' => 'Headquarters', 'quantity' => 0, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->actingAs($user)->withoutMiddleware([
+            SubscriptionActive::class, RequireActiveBranch::class, CheckPlanAccess::class,
+            ForceLogoutExpiredSession::class, EnforceDeviceSessionLimit::class, VerifyTenantSession::class,
+        ])->withSession([
+            'current_tenant_id' => $company->id,
+            'active_branch_id' => 'hq',
+            'active_branch_name' => 'Headquarters',
+        ]);
+
+        $this->put(route('inventory.Products.update', $productId), [
+            'name' => 'First Stock Product', 'sku' => 'FIRST-STOCK-EDIT',
+            'price' => 200, 'purchase_price' => 100,
+            'stock' => 10, 'unit_type' => 'unit', 'status' => 'active',
+        ])->assertRedirect(route('product-list'))->assertSessionHas('success');
+
+        $movement = DB::table('inventory_history')->where('product_id', $productId)
+            ->where('reference', 'Initial Stock')->where('quantity', 10)->sole();
+        $journal = DB::table('transactions')->where('reference', 'PROD-OB-'.$productId)->get();
+        $this->assertCount(2, $journal);
+        $this->assertTrue($journal->every(fn ($row) => $row->transaction_type === Transaction::TYPE_OPENING_BALANCE
+            && (int) $row->company_id === $company->id && $row->branch_id === 'hq'));
+        $this->assertSame(1000.0, round((float) $journal->sum('debit'), 2));
+        $this->assertSame(1000.0, round((float) $journal->sum('credit'), 2));
+        $this->assertDatabaseMissing('transactions', ['reference' => 'STK-ADJ-'.$movement->id]);
+
+        $this->put(route('inventory.Products.update', $productId), [
+            'name' => 'First Stock Product', 'sku' => 'FIRST-STOCK-EDIT',
+            'price' => 200, 'purchase_price' => 100,
+            'stock' => 12, 'unit_type' => 'unit', 'status' => 'active',
+        ])->assertRedirect(route('product-list'))->assertSessionHas('success');
+
+        $adjustmentMovement = DB::table('inventory_history')
+            ->where('product_id', $productId)
+            ->where('reference', 'Product Edit Stock Adjustment')->sole();
+        $this->assertDatabaseHas('transactions', [
+            'reference' => 'STK-ADJ-'.$adjustmentMovement->id,
+            'transaction_type' => Transaction::TYPE_ADJUSTMENT,
+        ]);
+    }
 
     public function test_editing_branch_stock_posts_one_balanced_inventory_adjustment(): void
     {

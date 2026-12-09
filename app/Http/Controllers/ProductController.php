@@ -2438,7 +2438,10 @@ public function inventory(Request $request)
                 }
                 $this->branchInventory->setBranchStock($product, (float) $validated['stock'], $stockBranch);
                 app(\App\Observers\ProductObserver::class)->recordManualStockEdit(
-                    $product, (float) $validated['stock'] - $existingBranchStock, $stockBranch
+                    $product,
+                    (float) $validated['stock'] - $existingBranchStock,
+                    $stockBranch,
+                    (float) $existingBranchStock
                 );
                 $this->syncProductUnitRows($product->fresh(['unit', 'baseUnit', 'purchaseUnit']), $salesUnitNames);
                 $this->applyCartonSellingPrice($product, $cartonSellingPrice);

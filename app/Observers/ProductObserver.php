@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
 use App\Models\Product;
+use App\Models\Transaction;
 use App\Support\ActiveBranchResolver;
 use App\Support\LedgerService;
 use App\Support\SchemaColumnCache;
@@ -96,23 +97,68 @@ class ProductObserver
     }
 
     /** Record an explicit branch stock count within the product edit transaction. */
-    public function recordManualStockEdit(Product $product, float $delta, array $branch): void
+    public function recordManualStockEdit(Product $product, float $delta, array $branch, float $previousBranchStock): void
     {
         if (abs($delta) < 0.000001) {
             return;
         }
+        $isInitialStock = $delta > 0
+            && $previousBranchStock <= 0.00001
+            && !$this->hasPriorStockMovement($product);
         $schema = app(SchemaColumnCache::class);
         $payload = $schema->filterPayload('inventory_history', [
             'product_id' => $product->id, 'quantity' => abs($delta), 'type' => $delta > 0 ? 'in' : 'out',
-            'reference' => 'Product Edit Stock Adjustment', 'company_id' => $product->company_id,
+            'reference' => $isInitialStock ? 'Initial Stock' : 'Product Edit Stock Adjustment',
+            'company_id' => $product->company_id,
             'user_id' => auth()->id(), 'branch_id' => $branch['id'] ?? null,
             'branch_name' => $branch['name'] ?? null, 'created_at' => now(), 'updated_at' => now(),
         ]);
         $historyId = DB::table('inventory_history')->insertGetId($payload);
-        LedgerService::postInventoryCountAdjustment($product, $delta, $historyId, $branch);
+        if ($isInitialStock) {
+            if (!LedgerService::postProductOpeningStock(
+                $product,
+                $delta,
+                $branch['id'] ?? null,
+                $branch['name'] ?? null,
+                $product->company_id,
+                auth()->id(),
+                now()->toDateString()
+            )) {
+                throw new \RuntimeException('The initial stock opening journal could not be posted.');
+            }
+        } else {
+            LedgerService::postInventoryCountAdjustment($product, $delta, $historyId, $branch);
+        }
         if ($delta > 0) {
             $this->mirrorStockInToPurchase($product, $delta, (int) $historyId, $payload);
         }
+    }
+
+    private function hasPriorStockMovement(Product $product): bool
+    {
+        $schema = app(SchemaColumnCache::class);
+        if (!$schema->hasTable('inventory_history')
+            || !$schema->hasColumn('inventory_history', 'product_id')
+            || !$schema->hasColumn('inventory_history', 'quantity')) {
+            return true;
+        }
+
+        $history = DB::table('inventory_history')
+            ->where('product_id', $product->id)
+            ->where('quantity', '>', 0);
+        if ($product->company_id && $schema->hasColumn('inventory_history', 'company_id')) {
+            $history->where('company_id', $product->company_id);
+        }
+        if ($history->exists()) {
+            return true;
+        }
+
+        return $schema->hasColumn('transactions', 'related_type')
+            && $schema->hasColumn('transactions', 'related_id')
+            && Transaction::withoutGlobalScopes()
+                ->where('related_type', Product::class)
+                ->where('related_id', $product->id)
+                ->exists();
     }
 
     private function shouldMirrorStockInToPurchase(?string $contextLabel): bool
