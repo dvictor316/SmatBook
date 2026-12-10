@@ -877,6 +877,19 @@
         background: linear-gradient(180deg, rgba(255,255,255,0.08) 0%, transparent 32%);
         pointer-events: none;
     }
+    .executive-kpi::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 16px;
+        right: 16px;
+        height: 5px;
+        border-radius: 0 0 999px 999px;
+        background: linear-gradient(90deg, #b78317 0%, #ffe18a 24%, #d5a126 56%, #fff0b3 78%, #b78317 100%);
+        box-shadow: 0 2px 5px rgba(126, 83, 7, .2);
+        pointer-events: none;
+        z-index: 2;
+    }
     .executive-kpi .card-body {
         position: relative;
         z-index: 1;
