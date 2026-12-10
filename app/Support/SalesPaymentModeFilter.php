@@ -51,7 +51,22 @@ class SalesPaymentModeFilter
             };
 
             if ($paymentMode === 'cash') {
-                $builder->whereRaw("LOWER({$methodColumn}) = ?", ['cash']);
+                $builder->where(function ($cashQuery) use ($methodColumn, $detailsColumn, $table) {
+                    $cashQuery->whereRaw("LOWER({$methodColumn}) = ?", ['cash']);
+                    if (Schema::hasColumn($table, 'payment_details')) {
+                        // Wallet settlements can be appended to a cash sale's
+                        // method label. The `applied` field is the actual
+                        // external tender and excludes the wallet portion.
+                        $cashQuery->orWhere(function ($mixedWalletCash) use ($methodColumn, $detailsColumn) {
+                            $mixedWalletCash->whereRaw("LOWER({$methodColumn}) LIKE ?", ['%cash%'])
+                                ->where(function ($wallet) use ($detailsColumn) {
+                                    $wallet->where("{$detailsColumn}->wallet_applied", '>', 0)
+                                        ->orWhere("{$detailsColumn}->wallet_requested", '>', 0);
+                                })
+                                ->where("{$detailsColumn}->applied", '>', 0);
+                        });
+                    }
+                });
                 $splitChannel('cash');
             } elseif (in_array($paymentMode, ['transfer', 'bank_transfer'], true)) {
                 $builder->whereIn(DB::raw("LOWER({$methodColumn})"), ['transfer', 'bank_transfer']);
@@ -61,12 +76,13 @@ class SalesPaymentModeFilter
                 $splitChannel('card');
             } elseif ($paymentMode === 'wallet') {
                 if (Schema::hasColumn($table, 'payment_details')) {
-                    $builder->where(function ($walletQuery) use ($detailsColumn) {
+                    $builder->where(function ($walletQuery) use ($detailsColumn, $methodColumn) {
                         $walletQuery->where("{$detailsColumn}->wallet_applied", '>', 0)
-                            ->orWhere("{$detailsColumn}->wallet_requested", '>', 0);
+                            ->orWhere("{$detailsColumn}->wallet_requested", '>', 0)
+                            ->orWhereRaw("LOWER({$methodColumn}) LIKE ?", ['%wallet%']);
                     });
                 } else {
-                    $builder->whereRaw('1 = 0');
+                    $builder->whereRaw("LOWER({$methodColumn}) LIKE ?", ['%wallet%']);
                 }
             } elseif (in_array($paymentMode, ['web', 'online', 'online_store'], true)) {
                 $hasPaymentDetails = Schema::hasColumn($table, 'payment_details');

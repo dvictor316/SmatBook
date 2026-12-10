@@ -156,7 +156,14 @@ class Sale extends Model
     {
         $method = strtolower(trim((string) $method));
         if (str_contains($method, 'wallet')) {
-            return 'Customer Wallet';
+            $channels = collect([
+                str_contains($method, 'cash') ? 'Cash' : null,
+                str_contains($method, 'transfer') || str_contains($method, 'bank transfer') ? 'Bank Transfer' : null,
+                preg_match('/(^|[^a-z])(card|pos)([^a-z]|$)/', $method) ? 'POS/Card' : null,
+                'Customer Wallet',
+            ])->filter()->unique()->values();
+
+            return $channels->implode(' + ');
         }
         return match ($method) {
             'cash' => 'Cash',

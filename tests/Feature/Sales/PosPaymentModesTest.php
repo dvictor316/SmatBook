@@ -70,6 +70,66 @@ class PosPaymentModesTest extends TestCase
             ->assertDontSee('POS-TRANSFER-1')->assertDontSee('POS-CARD-1');
     }
 
+    public function test_wallet_sales_are_not_counted_as_cash_and_mixed_tender_counts_only_cash_portion(): void
+    {
+        [$company, $user] = $this->createCompanyAndSales();
+        Sale::where('company_id', $company->id)->update(['branch_id' => 'hq', 'branch_name' => 'Headquarters']);
+        $this->withSession([
+            'current_tenant_id' => $company->id,
+            'active_branch_id' => 'hq',
+            'active_branch_name' => 'Headquarters',
+        ]);
+        foreach ([
+            [
+                'invoice_no' => 'POS-WALLET-ONLY',
+                'payment_method' => 'Customer Wallet',
+                'paid' => 1000,
+                'amount_paid' => 1000,
+                'payment_details' => ['source' => 'pos', 'wallet_requested' => 1000, 'applied' => 0, 'split' => []],
+            ],
+            [
+                'invoice_no' => 'POS-CASH-PLUS-WALLET',
+                'payment_method' => 'Cash + Customer Wallet',
+                'paid' => 1000,
+                'amount_paid' => 1000,
+                'payment_details' => ['source' => 'pos', 'wallet_requested' => 400, 'applied' => 600, 'split' => []],
+            ],
+        ] as $attributes) {
+            Sale::create(array_merge([
+                'company_id' => $company->id,
+                'branch_id' => 'hq',
+                'branch_name' => 'Headquarters',
+                'user_id' => $user->id,
+                'terminal_id' => 'POS-1',
+                'customer_name' => 'Wallet Customer',
+                'subtotal' => 1000,
+                'total' => 1000,
+                'balance' => 0,
+                'payment_status' => 'paid',
+            ], $attributes));
+        }
+        $this->assertSame(
+            'Cash + Customer Wallet',
+            Sale::where('invoice_no', 'POS-CASH-PLUS-WALLET')->firstOrFail()->payment_mode_label
+        );
+
+        $response = $this->get(route('pos.sales'));
+        $response->assertOk();
+        $summary = $response->viewData('paymentBreakdown');
+        $this->assertSame(600.0, $summary['cash']['amount'] ?? null, json_encode($summary));
+        $this->assertSame(1, $summary['cash']['count'] ?? null, json_encode($summary));
+        $this->assertSame(1400.0, $summary['wallet']['amount'] ?? null, json_encode($summary));
+        $this->assertSame(2, $summary['wallet']['count'] ?? null, json_encode($summary));
+
+        $cashSales = DB::table('sales')->where('company_id', $company->id);
+        SalesPaymentModeFilter::apply($cashSales, 'cash');
+        $this->assertEqualsCanonicalizing(['POS-CASH-PLUS-WALLET'], $cashSales->pluck('invoice_no')->all());
+
+        $walletSales = DB::table('sales')->where('company_id', $company->id);
+        SalesPaymentModeFilter::apply($walletSales, 'wallet');
+        $this->assertEqualsCanonicalizing(['POS-WALLET-ONLY', 'POS-CASH-PLUS-WALLET'], $walletSales->pluck('invoice_no')->all());
+    }
+
     public function test_pos_sales_register_filters_split_payments_by_card_amount(): void
     {
         [$company, $user] = $this->createCompanyAndSales();
@@ -102,6 +162,8 @@ class PosPaymentModesTest extends TestCase
 
         Sale::create([
             'company_id' => $company->id,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
             'user_id' => $user->id,
             'terminal_id' => 'WEB',
             'source_type' => 'online_store_order',
@@ -118,6 +180,8 @@ class PosPaymentModesTest extends TestCase
         ]);
         Sale::create([
             'company_id' => $company->id,
+            'branch_id' => 'hq',
+            'branch_name' => 'Headquarters',
             'user_id' => $user->id,
             'terminal_id' => 'WEB',
             'invoice_no' => 'WEB-LEGACY-1',
@@ -177,6 +241,12 @@ class PosPaymentModesTest extends TestCase
             'cash' => 0,
             'transfer' => 0,
             'card' => 1000,
+        ]);
+        Sale::where('company_id', $company->id)->update(['branch_id' => 'hq', 'branch_name' => 'Headquarters']);
+        $this->withSession([
+            'current_tenant_id' => $company->id,
+            'active_branch_id' => 'hq',
+            'active_branch_name' => 'Headquarters',
         ]);
 
         $this->actingAs($user);

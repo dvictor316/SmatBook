@@ -166,6 +166,16 @@ class SaleController extends Controller
             $details = is_array($details) ? $details : [];
             $split = $this->normalizeSplitDetails($details['split'] ?? []);
             $wallet = (float) ($details['wallet_applied'] ?? $details['wallet_requested'] ?? 0);
+            $recordedPaid = max(0, (float) ($sale->amount_paid ?? 0), (float) ($sale->paid ?? 0));
+            if ($sale->amount_paid === null && $sale->paid === null) {
+                $recordedPaid = (float) ($sale->total ?? 0);
+            }
+            $walletMethod = str_contains($method, 'wallet');
+            if ($wallet <= 0 && $walletMethod) {
+                $wallet = $recordedPaid > 0
+                    ? $recordedPaid
+                    : (strtolower((string) ($sale->payment_status ?? '')) === 'paid' ? (float) ($sale->total ?? 0) : 0.0);
+            }
             $splitTotal = (float) $split['cash'] + (float) $split['transfer'] + (float) $split['card'];
             $channelAccounts = [
                 'cash' => [],
@@ -180,13 +190,15 @@ class SaleController extends Controller
             } elseif (in_array($method, ['charge_to_room', 'chargetoroom', 'charge-room'], true)) {
                 $add('charge_to_room', 'Charge to Room', (float) ($sale->total ?? 0));
             } else {
-                $amount = (float) ($sale->amount_paid ?? $sale->paid ?? $sale->total ?? 0);
+                // Sale paid fields include wallet settlement for invoice status.
+                // Count only the tender that actually entered a cash/bank channel.
+                $amount = max(0, $recordedPaid - min($recordedPaid, $wallet));
                 $channel = match (true) {
                     in_array($method, ['transfer', 'bank_transfer', 'bank transfer'], true) => 'transfer',
                     in_array($method, ['card', 'pos', 'credit_card', 'credit card'], true) => 'card',
                     default => 'cash',
                 };
-                if ($amount > 0 || $method !== 'split') {
+                if ($amount > 0) {
                     $addChannel($channel, $channelAccounts[$channel], $amount);
                 }
             }
