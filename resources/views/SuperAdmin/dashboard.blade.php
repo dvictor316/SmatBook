@@ -969,7 +969,7 @@
     .executive-kpi.kpi-revenue {
         background:
             radial-gradient(circle at top right, rgba(255,255,255,0.5), transparent 34%),
-            linear-gradient(135deg, #eaf2ff 0%, #d5e6ff 56%, #b8d6ff 100%);
+            linear-gradient(135deg, #d2e1fa 0%, #b1cbf0 56%, #93b6e8 100%);
     }
     .executive-kpi.kpi-subscriptions {
         background:
