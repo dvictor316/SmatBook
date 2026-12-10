@@ -2297,6 +2297,20 @@ class ReportController extends Controller
             ]);
         })->values();
 
+        // The wallet subledger is the source of truth for posted advance
+        // movements. Keep it alongside receivables; an advance is a liability,
+        // not an automatic reduction of a customer's invoice debt.
+        $walletTransactions = collect();
+        if (Schema::hasTable('customer_wallet_transactions')) {
+            $walletQuery = DB::table('customer_wallet_transactions')
+                ->where('customer_id', $customer->id)
+                ->whereRaw("LOWER(COALESCE(status, '')) = 'posted'");
+            if (Schema::hasColumn('customer_wallet_transactions', 'company_id') && $customer->company_id) {
+                $walletQuery->where('company_id', $customer->company_id);
+            }
+            $walletTransactions = $walletQuery->orderBy('transaction_date')->orderBy('id')->get();
+        }
+
         $openingPayments = $openingSale
             ? $payments->where('sale_id', $openingSale->id)->values()
             : collect();
@@ -2330,6 +2344,8 @@ class ReportController extends Controller
                 'description' => 'Opening balance on customer account',
                 'debit' => $openingOriginal,
                 'credit' => 0.0,
+                'advance_in' => 0.0,
+                'advance_out' => 0.0,
             ]);
         }
 
@@ -2352,6 +2368,10 @@ class ReportController extends Controller
                             : 'Payment received'),
                     'debit' => 0.0,
                     'credit' => (float) ($payment->amount ?? 0),
+                    'advance_in' => 0.0,
+                    'advance_out' => 0.0,
+                    'payment_id' => (int) $payment->id,
+                    'sale_id' => (int) $openingSale->id,
                 ]);
             });
 
@@ -2375,11 +2395,14 @@ class ReportController extends Controller
                 'description' => 'Invoice issued',
                 'debit' => (float) ($financials['total'] ?? 0),
                 'credit' => 0.0,
+                'advance_in' => 0.0,
+                'advance_out' => 0.0,
+                'sale_id' => (int) $sale->id,
             ]);
 
             $salePayments
                 ->values()
-                ->each(function ($payment) use (&$entries) {
+                ->each(function ($payment) use (&$entries, $sale) {
                     $paymentEventAt = $payment->created_at ?: now();
 
                     $entries->push([
@@ -2393,6 +2416,10 @@ class ReportController extends Controller
                         'description' => $payment->note ?: 'Customer payment received.',
                         'debit' => 0.0,
                         'credit' => (float) ($payment->amount ?? 0),
+                        'advance_in' => 0.0,
+                        'advance_out' => 0.0,
+                        'payment_id' => (int) $payment->id,
+                        'sale_id' => (int) $sale->id,
                     ]);
                 });
 
@@ -2413,6 +2440,9 @@ class ReportController extends Controller
                     'description' => 'Applied payment recorded on invoice',
                     'debit' => 0.0,
                     'credit' => $untrackedPaid,
+                    'advance_in' => 0.0,
+                    'advance_out' => 0.0,
+                    'sale_id' => (int) $sale->id,
                 ]);
             }
 
@@ -2433,6 +2463,7 @@ class ReportController extends Controller
                 $isWalletCredit = ($payment->source ?? null) === 'customer_wallet_deposit';
                 $isWalletRefund = ($payment->source ?? null) === 'customer_wallet_refund';
                 $isWalletOnly = $isWalletCredit || $isWalletRefund;
+                $amount = (float) ($payment->wallet_amount ?? $payment->amount ?? 0);
 
                 $entries->push([
                     'date' => $payment->created_at,
@@ -2445,11 +2476,66 @@ class ReportController extends Controller
                     'description' => $payment->note ?: ($isWalletCredit
                         ? 'Customer advance credited to wallet'
                         : ($isWalletRefund ? 'Customer wallet refund' : 'Customer payment received')),
-                    'debit' => $isWalletRefund ? (float) ($payment->amount ?? 0) : 0.0,
-                    'credit' => $isWalletCredit || !$isWalletOnly ? (float) ($payment->amount ?? 0) : 0.0,
+                    'debit' => 0.0,
+                    'credit' => !$isWalletOnly ? (float) ($payment->amount ?? 0) : 0.0,
                     'affects_receivable' => !$isWalletOnly,
+                    'advance_in' => $isWalletCredit ? $amount : 0.0,
+                    'advance_out' => $isWalletRefund ? $amount : 0.0,
+                    'payment_id' => (int) $payment->id,
                 ]);
             });
+
+        // Attach the posted wallet movement to the matching customer payment
+        // or invoice settlement. Unlinked movements (such as return credits)
+        // become their own rows so no wallet activity disappears from view.
+        foreach ($walletTransactions as $walletTransaction) {
+            $sourceType = ltrim((string) ($walletTransaction->source_type ?? ''), '\\');
+            $sourceId = (int) ($walletTransaction->source_id ?? 0);
+            $direction = strtolower((string) ($walletTransaction->direction ?? ''));
+            $amount = (float) ($walletTransaction->amount ?? 0);
+            if ($amount <= 0) continue;
+
+            $entryIndex = $entries->search(function ($entry) use ($sourceType, $sourceId) {
+                if ($sourceId <= 0) return false;
+                if ($sourceType === Payment::class && (int) ($entry['payment_id'] ?? 0) === $sourceId) return true;
+                return $sourceType === Sale::class && (int) ($entry['sale_id'] ?? 0) === $sourceId
+                    && in_array($entry['type'] ?? '', ['Payment', 'Opening Balance'], true);
+            });
+
+            if ($entryIndex !== false) {
+                $entry = $entries->get($entryIndex);
+                $alreadyHasWalletTransactions = !empty($entry['wallet_transaction_ids']);
+                if (!$alreadyHasWalletTransactions) {
+                    // Replace any legacy payment-derived estimate with the
+                    // exact posted subledger amount for this event.
+                    $entry['advance_in'] = 0.0;
+                    $entry['advance_out'] = 0.0;
+                    $entry['wallet_transaction_ids'] = [];
+                }
+                $entry['advance_in'] += $direction === 'credit' ? $amount : 0.0;
+                $entry['advance_out'] += $direction === 'debit' ? $amount : 0.0;
+                $entry['wallet_transaction_ids'][] = (int) $walletTransaction->id;
+                $entries->put($entryIndex, $entry);
+                continue;
+            }
+
+            $entries->push([
+                'date' => $walletTransaction->transaction_date,
+                'sort_at' => $walletTransaction->transaction_date,
+                'sort_id' => (int) $walletTransaction->id,
+                'sort_type' => 2,
+                'visible' => true,
+                'reference' => $walletTransaction->transaction_reference ?: ('WALLET-'.$walletTransaction->id),
+                'type' => $direction === 'credit' ? 'Advance Credit' : 'Wallet Refund',
+                'description' => $walletTransaction->description ?: $walletTransaction->transaction_type,
+                'debit' => 0.0,
+                'credit' => 0.0,
+                'advance_in' => $direction === 'credit' ? $amount : 0.0,
+                'advance_out' => $direction === 'debit' ? $amount : 0.0,
+                'affects_receivable' => false,
+                'wallet_transaction_ids' => [(int) $walletTransaction->id],
+            ]);
+        }
 
         $entries = $entries
             ->sortBy(function ($entry) {
@@ -2470,19 +2556,23 @@ class ReportController extends Controller
             ->values();
 
         $runningBalance = 0.0;
-        $entries = $entries->map(function ($entry) use (&$runningBalance) {
+        $advanceBalance = 0.0;
+        $entries = $entries->map(function ($entry) use (&$runningBalance, &$advanceBalance) {
             if ($entry['affects_receivable'] ?? true) {
                 $runningBalance += (float) $entry['debit'] - (float) $entry['credit'];
             }
+            $advanceBalance += (float) ($entry['advance_in'] ?? 0) - (float) ($entry['advance_out'] ?? 0);
             $entry['balance'] = $runningBalance;
+            $entry['advance_balance'] = $advanceBalance;
             $entry['entry_at'] = $entry['sort_at'] ?? $entry['date'];
-            unset($entry['sort_at'], $entry['sort_rank'], $entry['sort_sequence'], $entry['sort_id']);
+            unset($entry['sort_at'], $entry['sort_rank'], $entry['sort_sequence'], $entry['sort_id'], $entry['payment_id'], $entry['sale_id'], $entry['wallet_transaction_ids']);
 
             return $entry;
         });
         $totalInvoiced = (float) $entries->sum(fn ($entry) => in_array($entry['type'], ['Opening Balance', 'Invoice'], true) ? (float) ($entry['debit'] ?? 0) : 0.0);
         $totalPaid = (float) $entries->sum(fn ($entry) => $entry['type'] === 'Payment' ? (float) ($entry['credit'] ?? 0) : 0.0);
         $balanceDue = (float) round($runningBalance, 2);
+        $advanceBalanceDue = (float) round($advanceBalance, 2);
 
         // Filters affect the displayed rows only. Keep the lifetime totals and
         // each row's running balance based on the complete customer ledger.
@@ -2507,6 +2597,7 @@ class ReportController extends Controller
             'totalInvoiced' => $totalInvoiced,
             'totalPaid' => $totalPaid,
             'balanceDue' => $balanceDue,
+            'advanceBalanceDue' => $advanceBalanceDue,
             'activeBranch' => $this->getActiveBranchContext(),
             'filters' => [
                 'type' => $typeFilter ?: 'all',

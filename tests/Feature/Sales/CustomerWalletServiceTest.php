@@ -179,6 +179,40 @@ class CustomerWalletServiceTest extends TestCase
             ->assertSee('The wallet subledger and customer advance liability control account agree.');
     }
 
+    public function test_customer_statement_shows_invoice_and_advance_running_balances_separately(): void
+    {
+        [$company, $user, $customer, $wallets] = $this->customer();
+        $wallets->recordDeposit($customer, 1000000, 'STATEMENT-DEP', 'statement:deposit', [
+            'transaction_date' => now()->subDay(),
+        ]);
+
+        $sale = Sale::create([
+            'company_id' => $company->id, 'user_id' => $user->id,
+            'customer_id' => $customer->id, 'invoice_no' => 'STATEMENT-INV-40K',
+            'subtotal' => 40000, 'total' => 40000, 'paid' => 40000, 'amount_paid' => 40000,
+            'balance' => 0, 'payment_status' => 'paid',
+        ]);
+        $payment = Payment::create([
+            'company_id' => $company->id, 'sale_id' => $sale->id,
+            'customer_id' => $customer->id, 'created_by' => $user->id,
+            'reference' => 'STATEMENT-APP', 'amount' => 40000, 'wallet_amount' => 40000,
+            'method' => 'Customer Wallet', 'source' => 'customer_wallet_application',
+            'status' => 'Completed',
+        ]);
+        $wallets->settleSale($customer, $sale, 40000, 'statement:settlement', [
+            'source_type' => Payment::class,
+            'source_id' => $payment->id,
+            'transaction_reference' => 'STATEMENT-APP',
+        ]);
+
+        $response = $this->get(route('reports.customer-statement', $customer->id));
+        $response->assertOk();
+        $html = $response->getContent();
+        foreach (['Invoice Balance', 'Advance Balance', 'STATEMENT-DEP', 'STATEMENT-INV-40K', '960,000.00'] as $expected) {
+            $this->assertTrue(str_contains($html, $expected), "Customer statement should show {$expected}.");
+        }
+    }
+
     public function test_legacy_wallet_backfill_uses_account_id_and_skips_unconfirmed_deposits(): void
     {
         [$company, $user, $customer] = $this->customer();
