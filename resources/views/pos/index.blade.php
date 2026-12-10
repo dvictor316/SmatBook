@@ -6268,11 +6268,11 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                     <div class="pos-customer-compact">
                         <div class="pos-customer-heading">
                             <span class="receipt-toolbar-label">Customer</span>
-                        <a href="{{ $posSalesLogUrl ?? url('/pos/sales') }}" class="pos-sales-reprint-quicklink">
+                        <a href="{{ $posSalesLogUrl ?? url('/pos/sales') }}" class="pos-sales-reprint-quicklink pos-sales-reprint-quicklink--history">
                             <i class="fas fa-receipt me-1" aria-hidden="true"></i> Sales &amp; Reprint
                         </a>
                             @if(!$isStarterPos && $posCan(['sales.invoices.view_all', 'sales.invoices.view_own', 'sales.invoices.view']))
-                                <a href="{{ route('invoices.index') }}" class="pos-sales-reprint-quicklink" target="_blank" rel="noopener">Find Invoice</a>
+                                <a href="{{ route('invoices.index') }}" class="pos-sales-reprint-quicklink pos-sales-reprint-quicklink--invoice" target="_blank" rel="noopener"><i class="fas fa-magnifying-glass me-1" aria-hidden="true"></i> Find Invoice</a>
                             @endif
                             @if($posCanCreateCustomers)
                                 <button type="button" id="pos-add-customer" class="pos-customer-add-btn" data-pos-add-customer data-customer-store-url="{{ route('customers.store') }}" title="Add a customer without leaving this sale">
