@@ -712,9 +712,16 @@ body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-pa
     height: 84px !important;
     padding: 8px;
     line-height: 1.05;
+    background: conic-gradient(
+        from -90deg,
+        #fff0a8 0%,
+        #e6b638 var(--paid-share),
+        rgba(255, 255, 255, .24) var(--paid-share) 100%
+    ) !important;
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring::before {
+    inset: 7px;
     background: #294bb0;
 }
 
