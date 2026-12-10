@@ -674,9 +674,9 @@ body.spb-dashboard .plan-dashboard .table > tbody > tr > td {
 
 /* Keep the Enterprise dashboard in a high-contrast dark blue palette with gold accents. */
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header {
-    border-color: #123f74 !important;
+    border-color: #18538a !important;
     border-bottom-color: #d7a928 !important;
-    background: linear-gradient(110deg, #0b2855 0%, #123e72 52%, #1d5b91 100%) !important;
+    background: linear-gradient(110deg, #164477 0%, #1b568b 52%, #246da3 100%) !important;
     color: #fff !important;
 }
 
@@ -718,8 +718,8 @@ body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboar
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .enterprise-revenue-card {
-    border-color: #123f74 !important;
-    background: linear-gradient(125deg, #123e72 0%, #164c82 58%, #1d5b91 100%) !important;
+    border-color: #18538a !important;
+    background: linear-gradient(125deg, #194d7f 0%, #205f93 58%, #2874a7 100%) !important;
     color: #fff !important;
 }
 
