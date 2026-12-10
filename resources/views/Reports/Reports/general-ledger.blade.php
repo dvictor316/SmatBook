@@ -158,6 +158,30 @@
                                             </form>
                                         </details>
                                     @endif
+                                    @if(isset($deletableEntries[$entry->id]))
+                                        <details class="mt-2">
+                                            <summary class="text-danger text-nowrap">Delete posting</summary>
+                                            <div class="mt-2">
+                                                <p class="small mb-2">This removes every line in this balanced posting from active ledger reports. The original lines and deletion reason are retained in the activity log.</p>
+                                                <button type="button" class="btn btn-outline-danger btn-sm text-nowrap"
+                                                    onclick="if (window.confirm('Are you sure you are ready to delete this complete ledger posting?')) { const stage = document.getElementById('ledger-delete-auth-{{ $entry->id }}'); stage.hidden = false; this.hidden = true; stage.querySelector('input[name=reason]').focus(); }">
+                                                    Continue to password
+                                                </button>
+                                                <form id="ledger-delete-auth-{{ $entry->id }}" method="POST" hidden action="{{ route('general-ledger.delete', ['entryId' => $entry->id] + array_filter($ledgerContext)) }}" class="mt-2">
+                                                    @csrf
+                                                    <label class="d-block small mb-2">
+                                                        Reason for deletion
+                                                        <input name="reason" class="form-control form-control-sm" maxlength="150" required>
+                                                    </label>
+                                                    <label class="d-block small mb-2">
+                                                        Your login password
+                                                        <input name="password" type="password" class="form-control form-control-sm" autocomplete="current-password" required>
+                                                    </label>
+                                                    <button class="btn btn-danger btn-sm text-nowrap" type="submit">Confirm delete</button>
+                                                </form>
+                                            </div>
+                                        </details>
+                                    @endif
                                 </td>
                             </tr>
                         @empty

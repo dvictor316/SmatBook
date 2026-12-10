@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\ActivityLog;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Support\ScopesFinancialStatements;
@@ -132,6 +133,9 @@ class GeneralLedgerController extends Controller
             'reversibleEntries' => $request->user()?->canManageRoles()
                 ? $this->reversibleEntries($entries->getCollection())
                 : [],
+            'deletableEntries' => $request->user()?->canManageRoles()
+                ? $this->deletableEntries($entries->getCollection())
+                : [],
         ]);
     }
 
@@ -148,6 +152,20 @@ class GeneralLedgerController extends Controller
         return $entry->transaction_type === Transaction::TYPE_JOURNAL
             && $entry->related_type === Transaction::class
             && (int) $entry->related_id === (int) $entry->id;
+    }
+
+    private function isInventoryCountAdjustment(Transaction $entry): bool
+    {
+        return $entry->transaction_type === Transaction::TYPE_ADJUSTMENT
+            && $entry->related_type === Product::class
+            && str_starts_with((string) $entry->reference, 'STK-ADJ-');
+    }
+
+    private function deletableEntries($entries): array
+    {
+        return $entries->filter(fn ($entry) => $this->isManualJournal($entry)
+            || $this->isInventoryCountAdjustment($entry))
+            ->pluck('id')->flip()->all();
     }
 
     private function reversibleEntries($entries): array
@@ -244,5 +262,92 @@ class GeneralLedgerController extends Controller
 
         return redirect()->route('general-ledger', ['reference' => 'REV-GL-'.$entryId])
             ->with('success', 'Journal reversed. The original posting and reversal are retained in General Ledger.');
+    }
+
+    public function deletePosting(Request $request, int $entryId)
+    {
+        abort_unless($request->user()?->canManageRoles(), 403);
+        $validated = $request->validate([
+            'password' => ['bail', 'required', 'string', 'current_password'],
+            'reason' => ['required', 'string', 'max:150'],
+        ]);
+
+        $companyId = (int) (session('current_tenant_id') ?? $request->user()->company_id);
+        abort_unless($companyId > 0, 403);
+        $branch = $this->resolveActiveBranch($request);
+
+        $reference = DB::transaction(function () use ($request, $entryId, $validated, $companyId, $branch) {
+            $entry = $this->statementLedger($request, now(), $branch)->lockForUpdate()->findOrFail($entryId);
+            if (!$this->isManualJournal($entry) && !$this->isInventoryCountAdjustment($entry)) {
+                throw ValidationException::withMessages(['reason' => 'Delete is available only for manual journals and stock count adjustments. Correct other postings from their source document.']);
+            }
+
+            $posting = Transaction::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->whereNull('deleted_at')
+                ->where('transaction_type', $entry->transaction_type)
+                ->where('related_type', $entry->related_type)
+                ->where('related_id', $entry->related_id)
+                ->where('reference', $entry->reference)
+                ->where('branch_id', $entry->branch_id)
+                ->where('branch_name', $entry->branch_name)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $accountIds = $posting->pluck('account_id')->unique();
+            $validAccountCount = Account::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->whereIn('id', $accountIds)
+                ->count();
+            $alreadyReversed = Transaction::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->whereNull('deleted_at')
+                ->where('related_type', Transaction::class)
+                ->whereIn('related_id', $posting->modelKeys())
+                ->exists();
+
+            if ($posting->count() < 2
+                || round((float) $posting->sum('debit'), 2) <= 0
+                || round((float) $posting->sum('debit') - (float) $posting->sum('credit'), 2) !== 0.0
+                || $validAccountCount !== $accountIds->count()
+                || $posting->contains(fn ($line) => $line->account_id === null
+                    || $line->branch_id !== $entry->branch_id
+                    || $line->branch_name !== $entry->branch_name)
+                || $alreadyReversed) {
+                throw ValidationException::withMessages(['reason' => 'This posting is incomplete, already reversed, or needs reconciliation. It was not deleted.']);
+            }
+
+            $snapshot = $posting->map(fn ($line) => [
+                'id' => $line->id,
+                'account_id' => $line->account_id,
+                'reference' => $line->reference,
+                'debit' => (float) $line->debit,
+                'credit' => (float) $line->credit,
+                'transaction_date' => optional($line->transaction_date)->toDateString(),
+                'description' => $line->description,
+            ])->values()->all();
+
+            ActivityLog::record(
+                'General Ledger',
+                'posting_deleted',
+                'Soft-deleted ledger posting '.$entry->reference.'; reason: '.$validated['reason'].'; lines: '.json_encode($snapshot),
+                [
+                    'company_id' => $companyId,
+                    'branch_id' => $entry->branch_id,
+                    'branch_name' => $entry->branch_name,
+                    'properties' => ['transaction_ids' => $posting->modelKeys(), 'lines' => $snapshot, 'reason' => $validated['reason']],
+                ]
+            );
+
+            foreach ($posting as $line) {
+                $line->delete();
+            }
+
+            return (string) $entry->reference;
+        }, 3);
+
+        return redirect()->route('general-ledger', ['reference' => $reference])
+            ->with('success', 'The balanced posting was removed from active ledger reports. The deleted lines and reason were retained in the activity log.');
     }
 }

@@ -106,4 +106,42 @@ class LedgerReversalTest extends TestCase
             - Transaction::where('account_id', $inventory->id)->sum('credit'));
         $this->assertEquals($admin->id, (clone $reversal)->firstOrFail()->user_id);
     }
+
+    public function test_stock_count_posting_can_be_deleted_in_stages_with_password_and_audit_trail(): void
+    {
+        $admin = $this->workspace();
+        $product = Product::create([
+            'company_id' => $admin->company_id, 'user_id' => $admin->id, 'branch_id' => 'hq',
+            'name' => 'Trial stock', 'sku' => 'DELETE-TRIAL-STOCK', 'stock' => 0, 'purchase_price' => 97500, 'price' => 100000,
+        ]);
+        $inventory = Account::create(['company_id' => $admin->company_id, 'name' => 'Inventory', 'code' => 'INV-1', 'type' => 'Asset']);
+        $adjustments = Account::create(['company_id' => $admin->company_id, 'name' => 'Inventory Adjustments', 'code' => 'EXP-1', 'type' => 'Expense']);
+        $posting = collect([
+            ['account_id' => $inventory->id, 'debit' => 97500, 'credit' => 0],
+            ['account_id' => $adjustments->id, 'debit' => 0, 'credit' => 97500],
+        ])->map(fn ($line) => Transaction::create($line + [
+            'company_id' => $admin->company_id, 'branch_id' => 'hq', 'branch_name' => 'Headquarters',
+            'transaction_date' => now()->toDateString(), 'reference' => 'STK-ADJ-TEST-1',
+            'description' => 'Stock count adjustment: Trial stock', 'transaction_type' => Transaction::TYPE_ADJUSTMENT,
+            'related_type' => Product::class, 'related_id' => $product->id, 'user_id' => $admin->id,
+        ]));
+
+        $this->get(route('general-ledger'))->assertOk()->assertSee('Delete posting')->assertSee('Continue to password');
+        $this->post(route('general-ledger.delete', $posting->first()), [
+            'password' => 'wrong-password', 'reason' => 'Remove trial adjustment',
+        ])->assertSessionHasErrors('password');
+        $this->assertSame(2, Transaction::where('reference', 'STK-ADJ-TEST-1')->count());
+
+        $this->post(route('general-ledger.delete', $posting->first()), [
+            'password' => 'ledger-password', 'reason' => 'Remove trial adjustment',
+        ])->assertSessionHas('success');
+
+        $this->assertSame(0, Transaction::where('reference', 'STK-ADJ-TEST-1')->count());
+        $this->assertSame(2, Transaction::withTrashed()->where('reference', 'STK-ADJ-TEST-1')->count());
+        $this->assertDatabaseHas('activity_logs', [
+            'company_id' => $admin->company_id,
+            'module' => 'General Ledger',
+            'action' => 'posting_deleted',
+        ]);
+    }
 }
