@@ -693,3 +693,26 @@ body.spb-dashboard .plan-dashboard .table > tbody > tr > td {
         display: none;
     }
 }
+
+/* Keep Professional dashboard KPI values readable over its dark cards. */
+body.spb-dashboard[data-dashboard="professional"] #spb-page-content .plan-dashboard .plan-dashboard-kpi h3 {
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+}
+
+@media (max-width: 767.98px) {
+    body.spb-dashboard[data-dashboard="professional"] #spb-page-content .plan-dashboard .plan-dashboard-kpi {
+        min-height: 138px;
+        padding: 12px !important;
+    }
+
+    body.spb-dashboard[data-dashboard="professional"] #spb-page-content .plan-dashboard .plan-dashboard-kpi h3 {
+        max-width: 100%;
+        font-size: clamp(.75rem, 3.5vw, 1.08rem) !important;
+        letter-spacing: -.035em;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow-wrap: normal;
+    }
+}
