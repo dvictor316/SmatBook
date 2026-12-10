@@ -1421,6 +1421,20 @@ public function customerDetails($id = null)
             $customers = collect();
             if ($schema->hasTable('customers')) {
                 $customers = $this->scopedCustomers()->get();
+                $walletBalances = collect();
+                if ($schema->hasTable('customer_wallet_transactions') && $customers->isNotEmpty()) {
+                    $walletBalances = DB::table('customer_wallet_transactions')
+                        ->where('company_id', $this->tenantCompanyId())
+                        ->whereIn('customer_id', $customers->pluck('id'))
+                        ->where('status', 'Posted')
+                        ->selectRaw("customer_id, COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount ELSE -amount END), 0) AS balance")
+                        ->groupBy('customer_id')
+                        ->pluck('balance', 'customer_id');
+                }
+                $customers->each(fn ($customer) => $customer->setAttribute(
+                    'available_wallet_balance',
+                    round((float) ($walletBalances[$customer->id] ?? 0), 2)
+                ));
             }
 
             $sales = $schema->hasTable('sales')
@@ -1898,7 +1912,7 @@ public function store(Request $request)
 
     $validator = Validator::make($request->all(), [
         'customer_id'    => 'nullable|integer',
-        'payment_method' => 'required|string|in:Cash,cash,Split,split,Credit,credit,ChargeToRoom,charge_to_room,charge-room',
+        'payment_method' => 'required|string|in:Cash,cash,Wallet,wallet,Split,split,Credit,credit,ChargeToRoom,charge_to_room,charge-room',
         'total'          => 'required|numeric|min:0',
 	    'invoice_discount_type' => 'nullable|in:percent,fixed',
 	    'invoice_discount_value' => 'nullable|numeric|min:0',
@@ -1936,6 +1950,9 @@ public function store(Request $request)
         $customerId = (int) ($request->input('customer_id') ?? 0);
         if (in_array(strtolower((string) $request->input('payment_method')), ['credit'], true) && $customerId <= 0) {
             $validator->errors()->add('customer_id', 'Select a customer before recording a credit sale.');
+        }
+        if (in_array(strtolower((string) $request->input('payment_method')), ['wallet'], true) && $customerId <= 0) {
+            $validator->errors()->add('customer_id', 'Select a customer before using Advance Payment.');
         }
         if ($customerId > 0 && !$this->scopedCustomers()->whereKey($customerId)->exists()) {
             $validator->errors()->add('customer_id', 'The selected customer does not belong to this tenant/branch.');
@@ -2043,11 +2060,16 @@ public function store(Request $request)
             }
         }
 
-    if (!in_array($paymentMethod, ['cash', 'split', 'credit', 'chargetoroom', 'charge_to_room', 'charge-room'], true)) {
-        return response()->json(['success' => false, 'message' => 'POS accepts cash, split, or charge-to-room sales only. Use Invoices for credit sales.'], 422);
+    if (!in_array($paymentMethod, ['cash', 'wallet', 'split', 'credit', 'chargetoroom', 'charge_to_room', 'charge-room'], true)) {
+        return response()->json(['success' => false, 'message' => 'Select a supported POS payment method.'], 422);
     }
 
-        if ($paymentMethod === 'split') {
+        if ($paymentMethod === 'wallet') {
+            $paidAmount = 0.0;
+            if ($walletAmount < $totalAmount) {
+                return response()->json(['success' => false, 'message' => 'The customer advance payment balance is insufficient for this invoice. Choose another payment method.'], 422);
+            }
+        } elseif ($paymentMethod === 'split') {
 	        $splitPaid = round(((float) $splitDetails['cash']) + ((float) $splitDetails['transfer']) + ((float) $splitDetails['card']), 2);
 	        if ($splitPaid <= 0 && $walletAmount <= 0) {
 	            return response()->json(['success' => false, 'message' => 'Enter split payment amounts before processing this sale.'], 422);
@@ -2103,10 +2125,20 @@ public function store(Request $request)
 
         $selectedCustomer = $request->customer_id
             ? $this->scopedCustomers()->whereKey((int) $request->customer_id)
-                ->when($isCreditSale, fn ($query) => $query->lockForUpdate())->first()
+                ->when($isCreditSale || $paymentMethod === 'wallet', fn ($query) => $query->lockForUpdate())->first()
             : null;
         if ($isCreditSale && !$selectedCustomer) {
             throw new \RuntimeException('Select an available customer before recording a credit sale.');
+        }
+        if ($paymentMethod === 'wallet') {
+            if (!$selectedCustomer) {
+                throw new \RuntimeException('Select an available customer before using Advance Payment.');
+            }
+            $lockedWalletBalance = round(app(CustomerWalletService::class)->balance($selectedCustomer), 2);
+            if ($lockedWalletBalance < round($totalAmount, 2) || $walletAmount < round($totalAmount, 2)) {
+                throw new \RuntimeException('The customer advance payment balance changed or is insufficient. Refresh the customer balance and try again.');
+            }
+            $walletAmount = round($totalAmount, 2);
         }
         $resolvedCustomerName = $selectedCustomer?->customer_name
             ?? $selectedCustomer?->name
@@ -2441,6 +2473,13 @@ $sale = Sale::create([
 
         // --- 4. UPDATE TOTALS & LOG PAYMENT ---
         $calculatedTotal = round(max(0, ($runningSubtotal - $runningDiscount) + $runningTax), 2);
+        if ($paymentMethod === 'wallet') {
+            $lockedWalletBalance = round(app(CustomerWalletService::class)->balance($selectedCustomer), 2);
+            if ($lockedWalletBalance < $calculatedTotal) {
+                throw new \RuntimeException('The customer advance payment balance is insufficient for the final invoice total. The sale was not processed.');
+            }
+            $walletAmount = $calculatedTotal;
+        }
         if (!$isChargeToRoom && !$isCreditSale && ($amountPaid + $walletAmount) < $calculatedTotal) {
             throw new \RuntimeException('Payment is below the final POS total. Refresh the item price and try again.');
         }
@@ -2832,7 +2871,9 @@ $sale = Sale::create([
             'amount_paid' => $newPaid,
             'balance' => $newBalance,
             'payment_status' => $newBalance <= 0 ? 'paid' : 'partial',
-            'payment_method' => trim(((string) ($sale->payment_method ?? 'Cash')) . ' + Customer Wallet'),
+            'payment_method' => strtolower((string) ($sale->payment_method ?? '')) === 'wallet'
+                ? 'Customer Wallet'
+                : trim(((string) ($sale->payment_method ?? 'Cash')) . ' + Customer Wallet'),
         ]);
 
         app(CustomerWalletService::class)->settleSale(

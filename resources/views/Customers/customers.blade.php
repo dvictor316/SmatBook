@@ -140,6 +140,10 @@
                             <span class="summary-label"><i class="fas fa-scale-balanced me-2"></i>Total Receivables</span>
                             <strong>₦{{ \App\Support\CompactNumber::format($summary['total_receivables'] ?? 0, 2) }}</strong>
                         </div>
+                        <div class="summary-card">
+                            <span class="summary-label"><i class="fas fa-wallet me-2"></i>Advance Money Balance</span>
+                            <strong>₦{{ \App\Support\CompactNumber::format($summary['total_advance_balance'] ?? 0, 2) }}</strong>
+                        </div>
                     </div>
 
                     <form method="GET" action="{{ url()->current() }}" class="customer-filter-grid">
@@ -210,6 +214,7 @@
                                             <th>Contact Details</th>
                                             <th>Location</th>
                                             <th class="text-end">Opening Balance</th>
+                                            <th class="text-end">Advance Money Balance</th>
                                             <th class="text-end">Invoice Due</th>
                                             <th class="text-end">Total Due</th>
                                             <th class="text-end">Credit Limit</th>
@@ -254,6 +259,7 @@
                                                     <small class="text-muted">{{ $customer->billing_city ?? $customer->shipping_city ?? 'No city' }}</small>
                                                 </td>
                                                 <td class="text-end fw-semibold">₦{{ \App\Support\CompactNumber::format((float) ($customer->opening_balance_original_display ?? $customer->balance ?? 0), 2) }}</td>
+                                                <td class="text-end fw-semibold text-primary">₦{{ \App\Support\CompactNumber::format((float) ($customer->wallet_balance_available ?? 0), 2) }}</td>
                                                 <td class="text-end fw-semibold">₦{{ \App\Support\CompactNumber::format((float) ($customer->sales_balance_sum ?? 0), 2) }}</td>
                                                 <td class="text-end fw-bold text-danger">₦{{ \App\Support\CompactNumber::format((float) ($customer->computed_balance ?? $customer->balance), 2) }}</td>
                                                 <td class="text-end">₦{{ \App\Support\CompactNumber::format((float) ($customer->credit_limit ?? 0), 2) }}</td>

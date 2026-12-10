@@ -517,11 +517,8 @@ class CustomerController extends Controller
 
     private function buildCustomerListSummary($customers): array
     {
-        $normalized = collect($customers)->map(function ($customer) {
-            $this->applyCustomerListBalance($customer);
-
-            return $customer;
-        });
+        $normalized = collect($customers);
+        $this->applyCustomerListBalances($normalized);
 
         return [
             'total_customers' => $normalized->count(),
@@ -530,12 +527,34 @@ class CustomerController extends Controller
             'total_opening_balance' => (float) $normalized->sum(fn ($customer) => (float) ($customer->opening_balance_original_display ?? 0)),
             'total_invoice_due' => (float) $normalized->sum(fn ($customer) => (float) ($customer->sales_balance_sum ?? 0)),
             'total_receivables' => (float) $normalized->sum(fn ($customer) => (float) ($customer->computed_balance ?? 0)),
+            'total_advance_balance' => (float) $normalized->sum(fn ($customer) => (float) ($customer->wallet_balance_available ?? 0)),
         ];
     }
 
     private function applyCustomerListBalances($customers): void
     {
-        collect($customers)->each(fn ($customer) => $this->applyCustomerListBalance($customer));
+        $customers = collect($customers);
+        $customers->each(fn ($customer) => $this->applyCustomerListBalance($customer));
+        if ($customers->isEmpty()) {
+            return;
+        }
+
+        $balances = collect();
+        if (Schema::hasTable('customer_wallet_transactions')) {
+            $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
+            $balances = CustomerWalletTransaction::withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->whereIn('customer_id', $customers->pluck('id'))
+                ->where('status', 'Posted')
+                ->selectRaw("customer_id, COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount ELSE -amount END), 0) AS balance")
+                ->groupBy('customer_id')
+                ->pluck('balance', 'customer_id');
+        }
+
+        $customers->each(fn ($customer) => $customer->setAttribute(
+            'wallet_balance_available',
+            round((float) ($balances[$customer->id] ?? 0), 2)
+        ));
     }
 
     private function applyCustomerListBalance(Customer $customer): void

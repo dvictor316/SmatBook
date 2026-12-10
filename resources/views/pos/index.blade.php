@@ -6284,11 +6284,11 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                         <select id="customer-select" class="form-select">
                             <option value="">Walk-in Customer</option>
                             @foreach(($customers ?? []) as $c)
-                                <option value="{{ $c->id }}" data-wallet="{{ (float) ($c->wallet_balance ?? 0) }}" data-phone="{{ $c->phone ?? '' }}">{{ $c->name ?? $c->customer_name ?? ('Customer #' . $c->id) }}</option>
+                                <option value="{{ $c->id }}" data-wallet="{{ (float) ($c->available_wallet_balance ?? 0) }}" data-phone="{{ $c->phone ?? '' }}">{{ $c->name ?? $c->customer_name ?? ('Customer #' . $c->id) }}</option>
                             @endforeach
                         </select>
                     </div>
-                    <small id="customer-wallet-hint" class="receipt-wallet-hint">Select a customer to apply wallet credit automatically.</small>
+                    <small id="customer-wallet-hint" class="receipt-wallet-hint">Select Advance Payment to use the selected customer's available wallet balance.</small>
                     <small id="pos-customer-created-feedback" class="pos-customer-created-feedback" role="status" aria-live="polite"></small>
                 </div>
 
@@ -6407,6 +6407,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                     <div class="pos-payment-methods">
                         <div class="pos-payment-tabs" aria-label="Payment method">
                             <button type="button" class="pos-pay-tab pos-pay-cash active" data-payment-method="Cash" id="pos-pay-cash"><i class="fas fa-money-bill-wave" aria-hidden="true"></i><span>Cash</span></button>
+                            <button type="button" class="pos-pay-tab pos-pay-wallet" data-payment-method="Wallet" id="pos-pay-wallet"><i class="fas fa-wallet" aria-hidden="true"></i><span>Advance Payment</span></button>
                             <button type="button" class="pos-pay-tab pos-pay-card" data-payment-method="Split" id="pos-pay-card"><i class="fas fa-credit-card" aria-hidden="true"></i><span>Card / POS</span></button>
                             <button type="button" class="pos-pay-tab" data-payment-method="Split" id="pos-pay-transfer"><i class="fas fa-building-columns" aria-hidden="true"></i><span>Transfer</span></button>
                             <button type="button" class="pos-pay-tab" data-payment-method="Credit" id="pos-pay-credit"><span>Credit</span></button>
@@ -6436,6 +6437,7 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                         </div>
                         <select id="payment-method" class="form-select fw-bold d-none" aria-hidden="true">
                             <option value="Cash">Cash</option>
+                            <option value="Wallet">Advance Payment</option>
                             <option value="Split">Split (Cash + Transfer + POS)</option>
                             <option value="Credit">Credit</option>
                         </select>
@@ -6495,9 +6497,10 @@ body.pos-terminal-workspace #payment-sales-suspense-btn:focus-visible > .badge {
                             <input type="number" min="0" step="0.01" id="card-amount" class="form-control form-control-lg fw-bold text-end tabular-nums" style="font-size: 1rem; color: var(--primary-600);">
                         </div>
 	                        <div class="col-md-6 d-none" id="wallet-payment-wrap">
-	                            <label>Wallet Credit Applied</label>
+	                            <label>Advance Payment Applied</label>
 	                            <input type="number" id="wallet-amount" class="form-control form-control-lg fw-bold text-end tabular-nums" value="0.00" readonly style="font-size: 1rem; color: var(--primary-700);">
-	                            <small id="wallet-balance-hint" class="text-muted">Customer advance balance available for this sale.</small>
+	                            <small id="wallet-balance-hint" class="text-muted d-block">Customer advance balance available for this sale.</small>
+	                            <small id="wallet-remaining-hint" class="text-primary fw-semibold d-block mt-1">Wallet balance after payment: ₦0.00</small>
 	                        </div>
 	                    </div>
 
@@ -8656,23 +8659,32 @@ window.POS_ENABLE_FALLBACK = function () {
 	    function refreshWalletApplication() {
 	        const total = cartGrandTotalValue();
 	        const walletBalance = selectedCustomerWalletBalance();
-	        const applied = Math.min(walletBalance, total);
+	        const walletEnabled = ['pos-pay-wallet', 'pos-pay-split', 'pos-pay-card', 'pos-pay-transfer'].includes(activePaymentTab);
+	        const applied = walletEnabled ? Math.min(walletBalance, total) : 0;
 
 	        if (walletAmount) {
 	            walletAmount.value = applied.toFixed(2);
 	        }
-	        walletPaymentWrap?.classList.toggle('d-none', applied <= 0);
+	        walletPaymentWrap?.classList.toggle('d-none', activePaymentTab !== 'pos-pay-wallet' && applied <= 0);
 	        if (walletBalanceHint) {
-	            walletBalanceHint.textContent = `Available wallet balance: ${fmt.format(walletBalance)}. Applying: ${fmt.format(applied)}.`;
+	            walletBalanceHint.textContent = walletBalance <= 0
+	                ? 'No advance payment balance is available for this customer.'
+	                : `Available: ${fmt.format(walletBalance)} · Invoice: ${fmt.format(total)} · Applied: ${fmt.format(applied)}.`;
+	        }
+	        const walletRemainingHint = document.getElementById('wallet-remaining-hint');
+	        if (walletRemainingHint) {
+	            walletRemainingHint.textContent = `Wallet balance after payment: ${fmt.format(Math.max(0, walletBalance - applied))}`;
 	        }
 	        if (customerWalletHint) {
 	            customerWalletHint.textContent = walletBalance > 0
-	                ? `Wallet credit available: ${fmt.format(walletBalance)}. It will apply before collecting cash/transfer.`
-	                : 'Select a customer to apply available wallet credit automatically.';
+	                ? `Advance payment available: ${fmt.format(walletBalance)}. Select Advance Payment to use it.`
+	                : (customerSelect?.value ? 'This customer has no available advance payment balance.' : 'Select a customer to use Advance Payment.');
 	        }
 
 	        if (paymentMethod?.value !== 'Split' && amountPaid) {
-	            amountPaid.value = Math.max(0, total - applied).toFixed(2);
+	            amountPaid.value = activePaymentTab === 'pos-pay-wallet'
+	                ? '0.00'
+	                : Math.max(0, total - applied).toFixed(2);
 	        }
 
 	        return applied;
@@ -11182,6 +11194,15 @@ window.POS_ENABLE_FALLBACK = function () {
 
             activePaymentTab = button.id || button.textContent.trim();
             paymentMethod.value = button.dataset.paymentMethod || 'Cash';
+            if (activePaymentTab === 'pos-pay-wallet' && !customerSelect?.value) {
+                alertFallback('Select a registered customer before using Advance Payment.');
+                activePaymentTab = 'pos-pay-cash';
+                paymentMethod.value = 'Cash';
+                refreshWalletApplication();
+                toggleSplitFields();
+                return;
+            }
+            refreshWalletApplication();
             if (activePaymentTab === 'pos-pay-cash') {
                 const requiredPayment = Math.max(0, cartGrandTotalValue() - moneyValue(walletAmount));
                 if (moneyValue(amountPaid) <= 0 && amountPaid) {
@@ -11274,7 +11295,7 @@ window.POS_ENABLE_FALLBACK = function () {
         const isCreditSale = paymentMethod?.value === 'Credit';
         const isWalletSale = activePaymentTab === 'pos-pay-wallet';
         if (isWalletSale && walletApplied < total) {
-            alertFallback('The customer’s store wallet balance does not cover this order. Choose cash, transfer, card, or split payment.');
+            alertFallback('The customer’s advance payment balance is not enough to cover this invoice. Choose cash, transfer, card, or split payment.');
             return;
         }
         if (paid <= 0 && walletApplied <= 0 && !isCreditSale) {
