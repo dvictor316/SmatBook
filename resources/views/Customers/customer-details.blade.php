@@ -441,6 +441,10 @@
                     <a href="{{ route('customers.receive-payment', $customer->id) }}" class="btn btn-outline-success rounded-pill px-4">
                         <i class="fe fe-credit-card me-2"></i>Record Payment
                     </a>
+                    <a href="{{ route('customers.wallet.transactions', $customer->id) }}" class="btn btn-outline-info rounded-pill px-4">
+                        <i class="fe fe-credit-card me-2"></i>Wallet · ₦{{ \App\Support\CompactNumber::format($walletBalance ?? 0, 2) }}
+                    </a>
+                    <a href="{{ route('customers.wallet.deposit.form', $customer->id) }}" class="btn btn-outline-success rounded-pill px-4"><i class="fe fe-plus-circle me-2"></i>Receive Advance</a>
                     @if(Route::has('finance.follow-ups.index'))
                         <a href="{{ route('finance.follow-ups.index') }}" class="btn btn-outline-secondary rounded-pill px-4">
                             <i class="fe fe-calendar me-2"></i>Follow-Ups
@@ -482,6 +486,7 @@
                         <div class="customer-pill-value">
                             <div>Currency: {{ $customer->currency ?: '₦' }}</div>
                             <div>Outstanding: ₦{{ \App\Support\CompactNumber::format($customer->computed_balance ?? $customer->balance ?? 0, 2) }}</div>
+                            <div>Wallet Available: ₦{{ \App\Support\CompactNumber::format($walletBalance ?? 0, 2) }}</div>
                             <div>Credit Limit: ₦{{ \App\Support\CompactNumber::format($customer->credit_limit ?? 0, 2) }}</div>
                             <div>Website:
                                 @if ($customer->website)

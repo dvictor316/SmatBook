@@ -21,6 +21,7 @@ use App\Support\InventoryQuantity;
 use App\Support\LedgerService as LedgerPostingService;
 use App\Support\PriceListUsage;
 use App\Support\TenantOwnershipScope;
+use App\Services\CustomerWalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -516,7 +517,22 @@ class InvoiceController extends Controller
             'payment_method' => trim(((string) ($sale->payment_method ?? 'manual')) . ' + Customer Wallet'),
         ]));
 
-        $customer->decrement('wallet_balance', $amount);
+        app(CustomerWalletService::class)->settleSale(
+            $customer,
+            $sale,
+            $amount,
+            'settlement:sale:' . $sale->id . ':payment:' . $payment->id,
+            [
+                'branch_id' => $payment->branch_id,
+                'branch_name' => $payment->branch_name,
+                'transaction_reference' => (string) $payment->reference,
+                'source_type' => Payment::class,
+                'source_id' => $payment->id,
+                'transaction_date' => $payment->created_at,
+                'created_by' => auth()->id(),
+                'description' => 'Customer wallet applied to invoice.',
+            ]
+        );
         LedgerPostingService::postCustomerWalletSettlement($sale->fresh(), $payment->fresh());
 
         return $amount;
@@ -528,7 +544,7 @@ class InvoiceController extends Controller
             return 0.0;
         }
 
-        return round(min($balance, max(0, (float) $customer->wallet_balance)), 2);
+        return round(min($balance, max(0, app(CustomerWalletService::class)->balance($customer))), 2);
     }
 
     private function applyTenantScope($query, string $table)

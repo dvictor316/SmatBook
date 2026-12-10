@@ -87,6 +87,16 @@ class Customer extends Model
         return $this->hasMany(Payment::class, 'customer_id');
     }
 
+    public function wallet()
+    {
+        return $this->hasOne(CustomerWallet::class);
+    }
+
+    public function walletTransactions(): HasMany
+    {
+        return $this->hasMany(CustomerWalletTransaction::class);
+    }
+
     /**
      * Accessors
      */

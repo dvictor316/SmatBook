@@ -124,7 +124,13 @@ class InvoiceCreditPaymentModeTest extends TestCase
     public function test_invoice_credit_limit_uses_the_balance_after_wallet_credit(): void
     {
         [$company, $user, $customer] = $this->workspace();
-        $customer->update(['credit_limit' => 500, 'wallet_balance' => 600]);
+        $customer->update(['credit_limit' => 500]);
+        app(\App\Services\CustomerWalletService::class)->recordDeposit(
+            $customer,
+            600,
+            'TEST-WALLET-DEPOSIT',
+            'test:wallet:deposit:invoice-credit-limit'
+        );
         $this->post(route('invoices.store'), $this->invoicePayload($customer, $this->product($company, $user)))
             ->assertSessionHasNoErrors()->assertSessionHas('success');
         $this->assertSame(400.0, (float) Sale::query()->sole()->balance);
@@ -175,6 +181,41 @@ class InvoiceCreditPaymentModeTest extends TestCase
         $this->postJson(route('sales.store'), $payload)->assertOk()->assertJsonPath('already_synced', true);
         $this->assertDatabaseCount('sales', 2);
         $this->assertDatabaseHas('products', ['id' => $product, 'stock' => 9]);
+    }
+
+    public function test_pos_credit_sale_can_apply_wallet_credit_and_leave_only_the_remainder_as_receivable(): void
+    {
+        [$company, $user, $customer] = $this->workspace();
+        $product = $this->product($company, $user);
+        app(\App\Services\CustomerWalletService::class)->recordDeposit(
+            $customer,
+            300,
+            'POS-CREDIT-WALLET-DEPOSIT',
+            'test:wallet:deposit:pos-credit'
+        );
+
+        $response = $this->postJson(route('sales.store'), [
+            'customer_id' => $customer->id,
+            'payment_method' => 'Credit',
+            'total' => 1000,
+            'paid' => 0,
+            'wallet_amount' => 300,
+            'client_sale_id' => 'wallet-credit-pos-sale',
+            'items' => [[
+                'id' => $product, 'qty' => 1, 'price' => 1000,
+                'unitType' => 'unit', 'stockUnits' => 1,
+            ]],
+        ])->assertOk()->assertJsonPath('success', true);
+
+        $sale = Sale::findOrFail($response->json('sale_id'));
+        $this->assertSame(300.0, (float) $sale->amount_paid);
+        $this->assertSame(700.0, (float) $sale->balance);
+        $this->assertSame(0.0, app(\App\Services\CustomerWalletService::class)->balance($customer->fresh()));
+        $this->assertDatabaseHas('payments', [
+            'sale_id' => $sale->id,
+            'source' => 'customer_wallet_application',
+            'wallet_amount' => 300,
+        ]);
     }
 
     public function test_pos_cart_price_override_is_saved_as_the_sale_unit_price(): void

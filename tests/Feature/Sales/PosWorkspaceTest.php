@@ -57,6 +57,12 @@ class PosWorkspaceTest extends TestCase
             'customer_name' => 'Wallet Customer', 'phone' => '08055550123',
             'wallet_balance' => 750, 'balance' => 0,
         ])->save();
+        app(\App\Services\CustomerWalletService::class)->recordDeposit(
+            $walletCustomer,
+            750,
+            'POS-WALLET-SEED',
+            'test:wallet:deposit:pos-workspace'
+        );
         Account::create([
             'company_id' => $company->id, 'name' => 'Cash Drawer', 'code' => 'CASH',
             'type' => Account::TYPE_ASSET, 'sub_type' => 'Cash', 'is_active' => true,

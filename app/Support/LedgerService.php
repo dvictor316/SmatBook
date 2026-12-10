@@ -1274,6 +1274,57 @@ class LedgerService
         );
     }
 
+    public static function postCustomerWalletRefund(
+        Payment $payment,
+        \App\Models\Customer $customer
+    ): void {
+        if (!self::isReady()) {
+            return;
+        }
+
+        $amount = (float) ($payment->wallet_amount ?? $payment->amount ?? 0);
+        if ($amount <= 0) {
+            return;
+        }
+
+        self::$currentCompanyId = (int) ($payment->company_id
+            ?? $customer->company_id
+            ?? Auth::user()?->company_id
+            ?? session('current_tenant_id')
+            ?? 0) ?: null;
+
+        $advanceAccount = self::resolveAccount(
+            'Customer Advance Payments / Customer Deposits',
+            'Liability',
+            ['customer advance', 'customer deposit', 'customer advances', 'customer deposits'],
+            'AUTO-LIB-CADV'
+        );
+        $refundAccount = null;
+        $paymentAccountId = (int) ($payment->payment_account_id ?? $payment->account_id ?? 0);
+        if ($paymentAccountId > 0) {
+            $refundAccount = Account::withoutGlobalScopes()->find($paymentAccountId);
+        }
+        if (!$refundAccount) {
+            $refundAccount = self::resolveCashAccount($payment->method, $payment->branch_id, $payment->branch_name);
+        }
+
+        $reference = $payment->reference ?: ($payment->payment_id ?: ('WREF-' . $payment->id));
+        self::postDoubleEntry(
+            debitAccountId: $advanceAccount->id,
+            creditAccountId: $refundAccount->id,
+            amount: $amount,
+            date: self::resolveDate($payment->created_at),
+            reference: $reference,
+            description: 'Customer wallet refund: ' . $reference,
+            transactionType: Transaction::TYPE_PAYMENT,
+            relatedId: (int) $payment->id,
+            relatedType: Payment::class,
+            userId: $payment->created_by ?? auth()->id(),
+            branchId: $payment->branch_id ?? null,
+            branchName: $payment->branch_name ?? null
+        );
+    }
+
     public static function postExpense(Expense $expense): void
     {
         if (!self::isReady()) {

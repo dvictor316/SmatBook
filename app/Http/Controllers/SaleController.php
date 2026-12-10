@@ -40,6 +40,7 @@ use App\Support\PosSalesAccountFilter;
 use App\Support\SchemaColumnCache;
 use App\Support\TenantOwnershipScope;
 use App\Services\Hotel\HotelFolioService;
+use App\Services\CustomerWalletService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -2020,13 +2021,15 @@ public function store(Request $request)
 	    $availableWalletAmount = 0.0;
 	    $customerIdForWallet = (int) ($request->input('customer_id') ?? 0);
 	    if ($customerIdForWallet > 0 && app(SchemaColumnCache::class)->hasColumn('customers', 'wallet_balance')) {
-	        $availableWalletAmount = round(max(0, (float) $this->scopedCustomers()->whereKey($customerIdForWallet)->value('wallet_balance')), 2);
+	        $walletCustomer = $this->scopedCustomers()->whereKey($customerIdForWallet)->first();
+	        $availableWalletAmount = $walletCustomer
+	            ? app(CustomerWalletService::class)->balance($walletCustomer)
+	            : 0.0;
 	    }
         $walletAmount = min($requestedWalletAmount, $availableWalletAmount, $totalAmount);
     $isChargeToRoom = in_array($paymentMethod, ['chargetoroom', 'charge_to_room', 'charge-room'], true);
     $isCreditSale = $paymentMethod === 'credit';
         if ($isCreditSale) {
-            $walletAmount = 0.0;
             $paidAmount = 0.0;
         }
         $recordedPaymentMethod = $paymentMethod;
@@ -2059,7 +2062,6 @@ public function store(Request $request)
 	        }
         } else {
             $paidAmount = 0;
-            $walletAmount = 0;
 	    }
 
     DB::beginTransaction();
@@ -2444,7 +2446,7 @@ $sale = Sale::create([
         }
         $finalChange = $amountPaid > $calculatedTotal ? $amountPaid - $calculatedTotal : 0;
         $finalPaid = max(0, $amountPaid - $finalChange);
-        $finalBalance = max(0, $calculatedTotal - $finalPaid);
+        $finalBalance = max(0, $calculatedTotal - $finalPaid - $walletAmount);
         if ($isCreditSale && $warning = app(CustomerReceivables::class)->creditLimitWarning($selectedCustomer, $companyId, $finalBalance, (int) $sale->id)) {
             $blocked = $this->authorizePosCreditSale($sale, $clientSaleId, $saleLineAdjustments, $warning);
             if ($blocked !== null) {
@@ -2452,7 +2454,7 @@ $sale = Sale::create([
             }
         }
 
-        $finalPaymentStatus = ($isChargeToRoom || $isCreditSale) ? 'unpaid' : ($finalBalance <= 0 ? 'paid' : ($finalPaid > 0 ? 'partial' : 'unpaid'));
+        $finalPaymentStatus = $isChargeToRoom ? 'unpaid' : ($finalBalance <= 0 ? 'paid' : (($finalPaid + $walletAmount) > 0 ? 'partial' : 'unpaid'));
         if ($paymentMethod === 'split') {
             $unappliedTender = max(0, round(
                 (float) $splitDetails['cash']
@@ -2783,8 +2785,8 @@ $sale = Sale::create([
             return 0.0;
         }
 
-        $walletBalance = round(max(0, (float) ($customer->wallet_balance ?? 0)), 2);
-        $saleBalance = round(max(0, (float) ($sale->balance ?? ((float) ($sale->total ?? 0) - (float) ($sale->amount_paid ?? 0)))), 2);
+        $walletBalance = round(app(CustomerWalletService::class)->balance($customer), 2);
+        $saleBalance = round(max(0, (float) ($sale->total ?? 0) - (float) ($sale->amount_paid ?? $sale->paid ?? 0)), 2);
         $amount = min(round($requestedAmount, 2), $walletBalance, $saleBalance);
         if ($amount <= 0) {
             return 0.0;
@@ -2833,7 +2835,22 @@ $sale = Sale::create([
             'payment_method' => trim(((string) ($sale->payment_method ?? 'Cash')) . ' + Customer Wallet'),
         ]);
 
-        $customer->decrement('wallet_balance', $amount);
+        app(CustomerWalletService::class)->settleSale(
+            $customer,
+            $sale,
+            $amount,
+            'settlement:sale:' . $sale->id . ':payment:' . $payment->id,
+            [
+                'branch_id' => $payment->branch_id,
+                'branch_name' => $payment->branch_name,
+                'transaction_reference' => (string) $payment->reference,
+                'source_type' => Payment::class,
+                'source_id' => $payment->id,
+                'transaction_date' => $payment->created_at,
+                'created_by' => auth()->id(),
+                'description' => 'Customer wallet applied to POS sale.',
+            ]
+        );
         LedgerService::postCustomerWalletSettlement($sale->fresh(), $payment->fresh());
 
         return $amount;

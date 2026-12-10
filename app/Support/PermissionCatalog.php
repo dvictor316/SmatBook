@@ -16,6 +16,7 @@ final class PermissionCatalog
                     'view_no_sell_1month', 'view_no_sell_3months', 'view_no_sell_6months',
                     'view_no_sell_1year', 'view_irrespective', 'create', 'edit', 'delete',
                 ],
+                'wallet' => ['view', 'deposit', 'refund', 'settle', 'adjust'],
             ],
             'vendors' => [
                 'vendors' => ['view', 'view_all', 'view_own', 'create', 'edit', 'delete'],

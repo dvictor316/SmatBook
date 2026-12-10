@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Expense;
 use App\Models\FinanceApproval;
+use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Purchase;
 use App\Support\LedgerService;
+use App\Services\CustomerWalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class FinanceApprovalController extends Controller
 {
@@ -193,6 +196,11 @@ class FinanceApprovalController extends Controller
             return back()->with('info', 'This approval has already been actioned.');
         }
 
+        $snapshot = (array) ($approval->snapshot ?? []);
+        if (!empty($snapshot['wallet_refund']) && (int) $approval->requested_by === (int) Auth::id()) {
+            throw ValidationException::withMessages(['approval' => 'A wallet refund must be approved by a different user.']);
+        }
+
         $validated = $request->validate([
             'decision_notes' => 'nullable|string|max:1000',
         ]);
@@ -258,6 +266,31 @@ class FinanceApprovalController extends Controller
 
     private function finalizePendingPayment(Payment $payment): void
     {
+        if (($payment->source ?? null) === 'customer_wallet_refund') {
+            $customer = Customer::query()->whereKey($payment->customer_id)->lockForUpdate()->firstOrFail();
+            $payment->update(['status' => 'Completed']);
+            app(CustomerWalletService::class)->refund(
+                $customer,
+                (float) ($payment->wallet_amount ?? $payment->amount),
+                (string) ($payment->reference ?: ('WREF-' . $payment->id)),
+                'refund:payment:' . $payment->id,
+                [
+                    'branch_id' => $payment->branch_id,
+                    'branch_name' => $payment->branch_name,
+                    'payment_method' => $payment->method,
+                    'payment_account_id' => $payment->payment_account_id ?? $payment->account_id,
+                    'source_type' => Payment::class,
+                    'source_id' => $payment->id,
+                    'transaction_date' => now(),
+                    'created_by' => $payment->created_by,
+                    'approved_by' => Auth::id(),
+                    'description' => $payment->note ?: 'Customer wallet refund approved.',
+                ]
+            );
+            LedgerService::postCustomerWalletRefund($payment->fresh(), $customer->fresh());
+            return;
+        }
+
         if ($payment->sale) {
             $sale = $payment->sale->fresh();
             $newPaid = min((float) ($sale->total ?? 0), (float) ($sale->paid ?? $sale->amount_paid ?? 0) + (float) $payment->amount);

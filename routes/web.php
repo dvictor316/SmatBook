@@ -1007,6 +1007,12 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
     Route::post('/customers/import', [CustomerController::class, 'import'])->middleware('plan.access:basic,professional,enterprise')->name('customers.import');
     Route::get('/customers/{id}/receive-payment', [CustomerController::class, 'receivePayment'])->middleware('plan.access:basic,professional,enterprise')->name('customers.receive-payment');
     Route::post('/customers/{id}/receive-payment', [CustomerController::class, 'storeReceivedPayment'])->middleware('plan.access:basic,professional,enterprise')->name('customers.store-receive-payment');
+    Route::get('/customers/{id}/wallet/transactions', [CustomerController::class, 'walletTransactions'])->middleware('plan.access:basic,professional,enterprise')->name('customers.wallet.transactions');
+    Route::get('/customers/{id}/wallet/deposit', [CustomerController::class, 'walletDepositForm'])->middleware('plan.access:basic,professional,enterprise')->name('customers.wallet.deposit.form');
+    Route::post('/customers/{id}/wallet/deposit', [CustomerController::class, 'storeWalletDeposit'])->middleware('plan.access:basic,professional,enterprise')->name('customers.wallet.deposit');
+    Route::post('/customers/{id}/wallet/refund', [CustomerController::class, 'refundWallet'])->middleware('plan.access:basic,professional,enterprise')->name('customers.wallet.refund');
+    Route::post('/customers/{id}/wallet/apply-invoice', [CustomerController::class, 'applyWalletToInvoice'])->middleware('plan.access:basic,professional,enterprise')->name('customers.wallet.apply-invoice');
+    Route::get('/customers/wallet/reconciliation', [CustomerController::class, 'walletReconciliation'])->middleware('plan.access:basic,professional,enterprise')->name('customers.wallet.reconciliation');
     Route::get('/active-customers', [CustomerController::class, 'activeView'])->middleware('plan.access:basic,professional,enterprise')->name('active-customers');
     Route::get('/deactive-customers', [CustomerController::class, 'deactiveView'])->middleware('plan.access:basic,professional,enterprise')->name('deactive-customers');
     Route::post('/customers/{id}/export', [CustomerController::class, 'export'])->middleware('plan.access:basic,professional,enterprise')->name('customers.export');

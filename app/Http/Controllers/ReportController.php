@@ -12,6 +12,7 @@ use App\Models\PurchaseReturn;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\Transaction;
+use App\Services\CustomerWalletService;
 use App\Support\AppMailer;
 // 2. Third Party Packages
 use App\Support\BranchInventoryService;
@@ -1439,6 +1440,9 @@ class ReportController extends Controller
                 DB::raw("'Inflow' as type"),
                 DB::raw("'Misc' as label"),
             ])->whereNull('sale_id');
+            if (Schema::hasColumn('payments', 'source')) {
+                $other->whereNotIn('source', ['customer_wallet_deposit', 'customer_wallet_refund', 'customer_wallet_application']);
+            }
             $this->applyReportDateRange($other, 'created_at', $start, $end);
             $this->applyReportableDocumentScope($other, 'payments');
 
@@ -1813,18 +1817,28 @@ class ReportController extends Controller
         });
 
         $collectedPayments = $filteredPayments->whereIn('resolved_status', ['Completed', 'Partial']);
-        $totalRevenue = (float) $collectedPayments->sum('amount');
+        $walletApplications = $collectedPayments->filter(fn ($payment) => ($payment->source ?? null) === 'customer_wallet_application');
+        $walletDeposits = $collectedPayments->filter(fn ($payment) => ($payment->source ?? null) === 'customer_wallet_deposit');
+        $walletRefunds = $collectedPayments->filter(fn ($payment) => ($payment->source ?? null) === 'customer_wallet_refund');
+        $actualReceipts = $collectedPayments->reject(fn ($payment) => in_array(
+            ($payment->source ?? null), ['customer_wallet_application', 'customer_wallet_refund'], true
+        ));
+        $totalRevenue = round((float) $actualReceipts->sum('amount') - (float) $walletRefunds->sum('amount'), 2);
         $summary = [
             'total_transactions' => $filteredPayments->count(),
             'completed_count' => $filteredPayments->where('resolved_status', 'Completed')->count(),
             'pending_count' => $filteredPayments->where('resolved_status', 'Pending')->count(),
             'partial_count' => $filteredPayments->where('resolved_status', 'Partial')->count(),
             'failed_count' => $filteredPayments->whereIn('resolved_status', ['Failed', 'Cancelled'])->count(),
-            'completed_amount' => (float) $filteredPayments->where('resolved_status', 'Completed')->sum('amount'),
+            'completed_amount' => (float) $filteredPayments->where('resolved_status', 'Completed')
+                ->reject(fn ($payment) => in_array(($payment->source ?? null), ['customer_wallet_application', 'customer_wallet_refund'], true))->sum('amount'),
             'pending_amount' => (float) $filteredPayments->where('resolved_status', 'Pending')->sum('amount'),
             'partial_amount' => (float) $filteredPayments->where('resolved_status', 'Partial')->sum('amount'),
             'average_payment' => $collectedPayments->count() > 0 ? ((float) $collectedPayments->sum('amount') / $collectedPayments->count()) : 0,
             'largest_payment' => (float) ($collectedPayments->max('amount') ?? 0),
+            'wallet_deposits' => (float) $walletDeposits->sum('amount'),
+            'wallet_utilisation' => (float) $walletApplications->sum('amount'),
+            'wallet_refunds' => (float) $walletRefunds->sum('amount'),
             'top_method' => (string) ($filteredPayments->groupBy(fn ($payment) => $payment->method ?: 'Unknown')->sortByDesc->count()->keys()->first() ?? 'N/A'),
             'top_channel' => (string) ($filteredPayments->groupBy(fn ($payment) => $payment->resolved_channel ?: 'Not specified')->sortByDesc->count()->keys()->first() ?? 'N/A'),
         ];
@@ -2417,6 +2431,8 @@ class ReportController extends Controller
             ->each(function ($payment) use (&$entries) {
                 $paymentEventAt = $payment->created_at ?: now();
                 $isWalletCredit = ($payment->source ?? null) === 'customer_wallet_deposit';
+                $isWalletRefund = ($payment->source ?? null) === 'customer_wallet_refund';
+                $isWalletOnly = $isWalletCredit || $isWalletRefund;
 
                 $entries->push([
                     'date' => $payment->created_at,
@@ -2425,12 +2441,13 @@ class ReportController extends Controller
                     'sort_type' => 2,
                     'visible' => true,
                     'reference' => $payment->payment_id ?: ('PAY-'.$payment->id),
-                    'type' => 'Payment',
+                    'type' => $isWalletCredit ? 'Wallet Deposit' : ($isWalletRefund ? 'Wallet Refund' : 'Payment'),
                     'description' => $payment->note ?: ($isWalletCredit
                         ? 'Customer advance credited to wallet'
-                        : 'Customer payment received'),
-                    'debit' => 0.0,
-                    'credit' => (float) ($payment->amount ?? 0),
+                        : ($isWalletRefund ? 'Customer wallet refund' : 'Customer payment received')),
+                    'debit' => $isWalletRefund ? (float) ($payment->amount ?? 0) : 0.0,
+                    'credit' => $isWalletCredit || !$isWalletOnly ? (float) ($payment->amount ?? 0) : 0.0,
+                    'affects_receivable' => !$isWalletOnly,
                 ]);
             });
 
@@ -2454,7 +2471,9 @@ class ReportController extends Controller
 
         $runningBalance = 0.0;
         $entries = $entries->map(function ($entry) use (&$runningBalance) {
-            $runningBalance += (float) $entry['debit'] - (float) $entry['credit'];
+            if ($entry['affects_receivable'] ?? true) {
+                $runningBalance += (float) $entry['debit'] - (float) $entry['credit'];
+            }
             $entry['balance'] = $runningBalance;
             $entry['entry_at'] = $entry['sort_at'] ?? $entry['date'];
             unset($entry['sort_at'], $entry['sort_rank'], $entry['sort_sequence'], $entry['sort_id']);
@@ -3722,9 +3741,22 @@ class ReportController extends Controller
             $invoiceStatus = strtolower((string) ($invoice->payment_status ?? ''));
             $invoiceBalance = round((float) ($invoice->balance ?? 0), 2);
             if ($totalAmount > 0 && ! empty($invoice->customer_id) && Schema::hasColumn('customers', 'wallet_balance') && ($invoiceStatus === 'paid' || $invoiceBalance <= 0)) {
-                Customer::query()
-                    ->whereKey((int) $invoice->customer_id)
-                    ->increment('wallet_balance', $totalAmount);
+                $returnCustomer = Customer::query()->whereKey((int) $invoice->customer_id)->lockForUpdate()->first();
+                if ($returnCustomer) {
+                    app(CustomerWalletService::class)->creditSalesReturn(
+                        $returnCustomer,
+                        $totalAmount,
+                        'CN-'.$creditNoteId,
+                        (int) $creditNoteId,
+                        [
+                            'branch_id' => $creditBranchId,
+                            'branch_name' => $creditBranchName,
+                            'transaction_date' => $request->credit_date,
+                            'created_by' => Auth::id(),
+                            'description' => 'Approved sales return credited to customer wallet.',
+                        ]
+                    );
+                }
             }
 
             if ($totalAmount > 0) {

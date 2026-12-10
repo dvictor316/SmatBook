@@ -5,12 +5,15 @@ namespace App\Http\Controllers;
 use App\Models\Account;
 use App\Models\Bank;
 use App\Models\Customer;
+use App\Models\CustomerWalletTransaction;
+use App\Models\FinanceApproval;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Sale;
 use App\Models\Transaction;
 use App\Support\LedgerService;
 use App\Support\TenantOwnershipScope;
+use App\Services\CustomerWalletService;
 use App\Traits\HasUniqueReceiptNumber;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -223,6 +226,7 @@ class CustomerController extends Controller
         $customerQuery = $this->applyTenantScope(Customer::query(), workspaceRead: true);
         $this->withSalesBalances($customerQuery);
         $customer = $customerQuery->findOrFail($id);
+        $walletBalance = app(CustomerWalletService::class)->balance($customer);
         $this->applyCustomerListBalance($customer);
         $salesQuery = Sale::query()->withoutGlobalScope('company_id')->where('customer_id', $customer->id);
         $this->applySaleTenantScope($salesQuery);
@@ -303,7 +307,7 @@ class CustomerController extends Controller
                 ->limit(20)->get(['id', 'invoice_no', 'created_at', 'total', 'payment_status']);
         }
 
-        return view('Customers.customer-details', compact('customer', 'invoices', 'invoicescards', 'recentSales'));
+        return view('Customers.customer-details', compact('customer', 'invoices', 'invoicescards', 'recentSales', 'walletBalance'));
     }
 
     /**
@@ -1271,6 +1275,353 @@ class CustomerController extends Controller
         ));
     }
 
+    public function walletTransactions($id)
+    {
+        $user = auth()->user();
+        abort_unless($user && ($user->isSuperAdmin() || $user->hasPermissionTo('customers.wallet.view')
+            || $user->hasPermissionTo('customers.customers.view_all') || $user->hasPermissionTo('customers.customers.view')
+            || $user->hasPermissionTo('customers.customers.view_own')), 403);
+        $customer = $this->applyTenantScope(Customer::query(), workspaceRead: true)->findOrFail($id);
+        $history = $customer->walletTransactions()->where('status', 'Posted');
+        $totals = (clone $history)->selectRaw("\n            COALESCE(SUM(CASE WHEN direction = 'credit' AND transaction_type = 'Advance Deposit' THEN amount ELSE 0 END), 0) AS deposits,\n            COALESCE(SUM(CASE WHEN direction = 'debit' AND transaction_type IN ('Sales Settlement', 'Invoice Settlement') THEN amount ELSE 0 END), 0) AS utilisation,\n            COALESCE(SUM(CASE WHEN direction = 'debit' AND transaction_type = 'Customer Refund' THEN amount ELSE 0 END), 0) AS refunds\n        ")->first();
+        $transactions = (clone $history)
+            ->latest('transaction_date')
+            ->latest('id')
+            ->paginate(\App\Support\PageSize::resolve());
+
+        $service = app(CustomerWalletService::class);
+        $data = [
+            'customer_id' => $customer->id,
+            'available_balance' => $service->balance($customer),
+            'reconciliation' => $service->reconcile($customer),
+            'transactions' => $transactions,
+        ];
+        if (request()->expectsJson()) {
+            return response()->json($data);
+        }
+
+        $companyId = (int) ($customer->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
+        $accounts = Account::query()->orderBy('name')
+            ->when($companyId > 0 && Schema::hasColumn('accounts', 'company_id'), fn ($query) => $query->where('company_id', $companyId))
+            ->when(Schema::hasColumn('accounts', 'is_active'), fn ($query) => $query->where('is_active', 1))
+            ->get();
+        $openSalesQuery = Sale::query()->withoutGlobalScope('company_id')->where('customer_id', $customer->id)->where('balance', '>', 0);
+        $this->applySaleTenantScope($openSalesQuery);
+        $openSales = $openSalesQuery->orderBy('order_date')->orderBy('id')->get();
+
+        return view('Customers.wallet-transactions', [
+            'customer' => $customer,
+            'transactions' => $transactions,
+            'availableBalance' => $data['available_balance'],
+            'reconciliation' => $data['reconciliation'],
+            'totals' => $totals,
+            'accounts' => $accounts,
+            'openSales' => $openSales,
+        ]);
+    }
+
+    public function applyWalletToInvoice(Request $request, $id)
+    {
+        $customer = $this->applyTenantScope(Customer::query())->findOrFail($id);
+        $user = auth()->user();
+        abort_unless($user && ($user->isSuperAdmin() || $user->hasPermissionTo('customers.wallet.settle')), 403);
+        $validated = $request->validate([
+            'sale_id' => 'required|integer|min:1',
+            'amount' => 'required|numeric|min:0.01',
+            'reference' => 'required|string|max:191',
+        ]);
+        $amount = round((float) $validated['amount'], 2);
+        $activeBranch = $this->getActiveBranchContext();
+
+        try {
+            DB::transaction(function () use ($customer, $validated, $amount, $activeBranch) {
+                $customer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
+                $saleQuery = Sale::query()->withoutGlobalScope('company_id')->whereKey($validated['sale_id'])
+                    ->where('customer_id', $customer->id);
+                $this->applySaleTenantScope($saleQuery);
+                $sale = $saleQuery->lockForUpdate()->firstOrFail();
+                if (round((float) $sale->balance, 2) <= 0 || $amount > round((float) $sale->balance, 2)) {
+                    throw new \RuntimeException('Settlement amount cannot exceed the invoice balance.');
+                }
+                $existing = Payment::query()->withoutGlobalScope('tenant')->where('customer_id', $customer->id)
+                    ->where('reference', $validated['reference'])->first();
+                if ($existing) {
+                    if (($existing->source ?? null) === 'customer_wallet_application'
+                        && round((float) $existing->amount, 2) === $amount
+                        && (int) $existing->sale_id === (int) $sale->id) {
+                        return;
+                    }
+                    throw new \RuntimeException('That reference is already used for a different payment.');
+                }
+                if (app(CustomerWalletService::class)->balance($customer) < $amount) {
+                    throw new \RuntimeException('Insufficient customer wallet balance.');
+                }
+
+                $payload = [
+                    'sale_id' => $sale->id, 'customer_id' => $customer->id,
+                    'reference' => $validated['reference'], 'receipt_no' => $this->generatePaymentReceiptNo(),
+                    'amount' => $amount, 'method' => 'Customer Wallet', 'status' => 'Completed',
+                    'note' => 'Customer wallet applied to outstanding invoice.', 'created_by' => auth()->id(),
+                ];
+                if (Schema::hasColumn('payments', 'wallet_amount')) $payload['wallet_amount'] = $amount;
+                if (Schema::hasColumn('payments', 'source')) $payload['source'] = 'customer_wallet_application';
+                if (Schema::hasColumn('payments', 'company_id')) $payload['company_id'] = $sale->company_id;
+                if (Schema::hasColumn('payments', 'user_id')) $payload['user_id'] = auth()->id();
+                if (Schema::hasColumn('payments', 'branch_id')) $payload['branch_id'] = $activeBranch['id'] ?? $sale->branch_id;
+                if (Schema::hasColumn('payments', 'branch_name')) $payload['branch_name'] = $activeBranch['name'] ?? $sale->branch_name;
+                $payment = Payment::create($payload);
+
+                $newPaid = round((float) ($sale->paid ?? $sale->amount_paid ?? 0) + $amount, 2);
+                $newBalance = round(max(0, (float) $sale->total - $newPaid), 2);
+                $sale->update(['paid' => $newPaid, 'amount_paid' => $newPaid, 'balance' => $newBalance,
+                    'payment_status' => $newBalance <= 0 ? 'paid' : 'partial']);
+                app(CustomerWalletService::class)->settleSale($customer, $sale, $amount,
+                    'settlement:sale:' . $sale->id . ':payment:' . $payment->id, [
+                        'branch_id' => $payment->branch_id, 'branch_name' => $payment->branch_name,
+                        'transaction_reference' => $payment->reference, 'source_type' => Payment::class,
+                        'source_id' => $payment->id, 'created_by' => auth()->id(),
+                        'description' => 'Customer wallet applied to outstanding invoice.',
+                    ]);
+                LedgerService::postCustomerWalletSettlement($sale->fresh(), $payment->fresh());
+            });
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages(['amount' => $exception->getMessage()]);
+        }
+
+        return back()->with('success', 'Wallet funds applied to the selected invoice.');
+    }
+
+    public function walletDepositForm($id)
+    {
+        $user = auth()->user();
+        abort_unless($user && ($user->isSuperAdmin() || $user->hasPermissionTo('customers.wallet.deposit')), 403);
+        $customer = $this->applyTenantScope(Customer::query())->findOrFail($id);
+        $companyId = (int) ($customer->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id ?? 0);
+        $accounts = Account::query()->where('type', 'Asset')->orderBy('name')
+            ->when($companyId > 0 && Schema::hasColumn('accounts', 'company_id'), fn ($query) => $query->where('company_id', $companyId))
+            ->when(Schema::hasColumn('accounts', 'is_active'), fn ($query) => $query->where('is_active', 1))
+            ->get();
+
+        return view('Customers.wallet-deposit', compact('customer', 'accounts'));
+    }
+
+    public function storeWalletDeposit(Request $request, $id)
+    {
+        $customer = $this->applyTenantScope(Customer::query())->findOrFail($id);
+        abort_unless(auth()->user()?->isSuperAdmin() || auth()->user()?->hasPermissionTo('customers.wallet.deposit'), 403);
+        $validated = $request->validate([
+            'amount' => 'required|numeric|min:0.01',
+            'payment_date' => 'required|date',
+            'payment_target' => 'required|string|max:50',
+            'method' => 'required|string|max:100',
+            'reference' => 'nullable|string|max:191',
+            'note' => 'nullable|string|max:1000',
+        ]);
+        $accountId = $this->resolveReceivePaymentAccountId($validated['payment_target']);
+        $account = $accountId ? Account::query()->whereKey($accountId)->where('type', 'Asset')
+            ->when(Schema::hasColumn('accounts', 'is_active'), fn ($query) => $query->where('is_active', 1))->first() : null;
+        if (!$account) {
+            throw ValidationException::withMessages(['payment_target' => 'Select an active cash or bank asset account.']);
+        }
+
+        $amount = round((float) $validated['amount'], 2);
+        $reference = trim((string) ($validated['reference'] ?? '')) ?: 'ADV-' . strtoupper(Str::random(12));
+        $activeBranch = $this->getActiveBranchContext();
+        try {
+            DB::transaction(function () use ($customer, $amount, $reference, $validated, $accountId, $activeBranch) {
+                $lockedCustomer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
+                $duplicate = Payment::query()->withoutGlobalScope('tenant')->where('customer_id', $lockedCustomer->id)
+                    ->where('reference', $reference)->first();
+                if ($duplicate) {
+                    if (($duplicate->source ?? null) !== 'customer_wallet_deposit' || round((float) $duplicate->amount, 2) !== $amount) {
+                        throw ValidationException::withMessages(['reference' => 'That reference is already used for a different payment.']);
+                    }
+                    return;
+                }
+
+                $payload = [
+                    'customer_id' => $lockedCustomer->id,
+                    'reference' => $reference,
+                    'receipt_no' => $this->generatePaymentReceiptNo(),
+                    'amount' => $amount,
+                    'method' => $validated['method'],
+                    'status' => 'Completed',
+                    'note' => $validated['note'] ?: 'Customer advance deposit credited to wallet.',
+                    'created_by' => auth()->id(),
+                ];
+                if (Schema::hasColumn('payments', 'wallet_amount')) $payload['wallet_amount'] = $amount;
+                if (Schema::hasColumn('payments', 'source')) $payload['source'] = 'customer_wallet_deposit';
+                if (Schema::hasColumn('payments', 'company_id')) $payload['company_id'] = $lockedCustomer->company_id ?? session('current_tenant_id');
+                if (Schema::hasColumn('payments', 'user_id')) $payload['user_id'] = auth()->id();
+                if (Schema::hasColumn('payments', 'branch_id')) $payload['branch_id'] = $activeBranch['id'];
+                if (Schema::hasColumn('payments', 'branch_name')) $payload['branch_name'] = $activeBranch['name'];
+                if (Schema::hasColumn('payments', 'payment_account_id')) $payload['payment_account_id'] = $accountId;
+                elseif (Schema::hasColumn('payments', 'account_id')) $payload['account_id'] = $accountId;
+
+                $paymentDate = $this->normalizePaymentTimestamp($validated['payment_date']);
+                $payment = Payment::create($payload);
+                $payment->forceFill(['created_at' => $paymentDate, 'updated_at' => $paymentDate])->saveQuietly();
+                app(CustomerWalletService::class)->recordDeposit($lockedCustomer, $amount, $reference, 'deposit:payment:' . $payment->id, [
+                    'branch_id' => $payment->branch_id,
+                    'branch_name' => $payment->branch_name,
+                    'payment_method' => $payment->method,
+                    'payment_account_id' => $accountId,
+                    'source_type' => Payment::class,
+                    'source_id' => $payment->id,
+                    'transaction_date' => $payment->created_at,
+                    'created_by' => auth()->id(),
+                    'description' => $payment->note,
+                ]);
+                LedgerService::postCustomerAdvanceDeposit($payment->fresh());
+            });
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages(['amount' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('customers.wallet.transactions', $customer->id)->with('success', 'Customer advance deposit posted to the wallet.');
+    }
+
+    public function walletReconciliation(Request $request)
+    {
+        $user = auth()->user();
+        abort_unless($user && ($user->isSuperAdmin() || $user->hasPermissionTo('customers.wallet.view')), 403);
+        $companyId = (int) (session('current_tenant_id') ?? $user->company_id ?? 0);
+        abort_unless($companyId > 0, 403);
+        $validated = $request->validate(['as_of' => 'nullable|date_format:Y-m-d']);
+        $asOf = Carbon::parse($validated['as_of'] ?? now()->toDateString())->endOfDay();
+
+        $walletBalance = (float) CustomerWalletTransaction::withoutGlobalScopes()
+            ->where('company_id', $companyId)->where('status', 'Posted')
+            ->where('transaction_date', '<=', $asOf)
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'credit' THEN amount ELSE -amount END), 0) as balance")
+            ->value('balance');
+
+        $advanceAccounts = Account::withoutGlobalScopes()->where('company_id', $companyId)
+            ->where(function ($query) {
+                $query->whereRaw('LOWER(name) IN (?, ?)', ['customer advances', 'customer advance payments'])
+                    ->orWhereRaw('LOWER(name) = ?', ['customer deposits']);
+            })->get(['id', 'name', 'code']);
+        $glBalance = $advanceAccounts->isEmpty() ? 0.0 : (float) Transaction::withoutGlobalScopes()
+            ->where('company_id', $companyId)->whereIn('account_id', $advanceAccounts->pluck('id'))
+            ->whereNull('deleted_at')->whereDate('transaction_date', '<=', $asOf->toDateString())
+            ->selectRaw('COALESCE(SUM(credit - debit), 0) as balance')->value('balance');
+
+        return view('Customers.wallet-reconciliation', [
+            'companyId' => $companyId,
+            'asOf' => $asOf,
+            'walletBalance' => round($walletBalance, 2),
+            'glBalance' => round($glBalance, 2),
+            'difference' => round($glBalance - $walletBalance, 2),
+            'accounts' => $advanceAccounts,
+        ]);
+    }
+
+    public function refundWallet(Request $request, $id)
+    {
+        $customer = $this->applyTenantScope(Customer::query())->findOrFail($id);
+        $user = auth()->user();
+        abort_unless(
+            $user && ($user->isSuperAdmin() || $user->hasPermissionTo('customers.wallet.refund')),
+            403,
+            'You are not authorised to refund customer wallet balances.'
+        );
+
+        $request->validate([
+            'amount' => 'required|numeric|min:0.01',
+            'payment_target' => 'required|string|max:50',
+            'reference' => 'nullable|string|max:191',
+            'method' => 'nullable|string|max:100',
+            'reason' => 'required|string|max:1000',
+        ]);
+
+        $amount = round((float) $request->input('amount'), 2);
+        $reference = trim((string) $request->input('reference'));
+        $reference = $reference ?: 'WREF-' . strtoupper(Str::random(12));
+        $activeBranch = $this->getActiveBranchContext();
+        $resolvedAccountId = $this->resolveReceivePaymentAccountId($request->input('payment_target'));
+        if (!$resolvedAccountId) {
+            throw ValidationException::withMessages([
+                'payment_target' => 'Select a valid cash or bank account for the refund.',
+            ]);
+        }
+        $refundAccount = Account::query()->whereKey($resolvedAccountId)
+            ->where('type', 'Asset')
+            ->when(Schema::hasColumn('accounts', 'is_active'), fn ($query) => $query->where('is_active', 1))
+            ->first();
+        if (!$refundAccount) {
+            throw ValidationException::withMessages([
+                'payment_target' => 'Refunds must be paid from an active cash or bank asset account.',
+            ]);
+        }
+
+        try {
+            DB::transaction(function () use ($customer, $amount, $reference, $request, $activeBranch, $resolvedAccountId, $user) {
+                $customer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
+                $existing = Payment::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('customer_id', $customer->id)
+                    ->where('reference', $reference)
+                    ->first();
+                if ($existing) {
+                    return;
+                }
+
+                $paymentPayload = [
+                    'customer_id' => $customer->id,
+                    'reference' => $reference,
+                    'amount' => $amount,
+                    'receipt_no' => $this->generatePaymentReceiptNo(),
+                    'method' => $request->input('method') ?: 'Bank Transfer',
+                    'status' => 'Pending Approval',
+                    'note' => 'Customer wallet refund: ' . $request->input('reason'),
+                    'created_by' => auth()->id(),
+                    'payment_account_id' => $resolvedAccountId,
+                    'source' => 'customer_wallet_refund',
+                    'wallet_amount' => $amount,
+                ];
+                if (Schema::hasColumn('payments', 'company_id')) {
+                    $paymentPayload['company_id'] = $customer->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id;
+                }
+                if (Schema::hasColumn('payments', 'branch_id')) {
+                    $paymentPayload['branch_id'] = $activeBranch['id'] ?? null;
+                }
+                if (Schema::hasColumn('payments', 'branch_name')) {
+                    $paymentPayload['branch_name'] = $activeBranch['name'] ?? null;
+                }
+                if (Schema::hasColumn('payments', 'user_id')) {
+                    $paymentPayload['user_id'] = auth()->id();
+                }
+
+                $payment = Payment::create($paymentPayload);
+                $payment->forceFill([
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ])->saveQuietly();
+                FinanceApproval::create([
+                    'company_id' => $payment->company_id,
+                    'branch_id' => $payment->branch_id,
+                    'branch_name' => $payment->branch_name,
+                    'requested_by' => $user->id,
+                    'approval_type' => 'payment',
+                    'approvable_type' => Payment::class,
+                    'approvable_id' => $payment->id,
+                    'reference_no' => $reference,
+                    'title' => 'Customer wallet refund for ' . ($customer->customer_name ?? ('Customer #' . $customer->id)),
+                    'amount' => $amount,
+                    'status' => 'pending',
+                    'submitted_at' => now(),
+                    'snapshot' => ['defer_posting' => true, 'wallet_refund' => true, 'reason' => $request->input('reason')],
+                ]);
+            });
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages([
+                'amount' => $exception->getMessage(),
+            ]);
+        }
+
+        return back()->with('success', 'Customer wallet refund submitted for approval. The wallet balance will change only after approval.');
+    }
+
     public function storeReceivedPayment(Request $request, $id)
     {
         $customer = $this->applyTenantScope(Customer::query())->findOrFail($id);
@@ -1527,9 +1878,23 @@ class CustomerController extends Controller
 	                        'updated_at' => $paymentDate,
 	                    ])->saveQuietly();
 
-	                    if (Schema::hasColumn('customers', 'wallet_balance')) {
-	                        $customer->increment('wallet_balance', $walletAmount);
-	                    }
+	                    app(CustomerWalletService::class)->recordDeposit(
+	                        $customer,
+	                        $walletAmount,
+	                        (string) $walletPayment->reference,
+	                        'deposit:payment:' . $walletPayment->id,
+	                        [
+	                            'branch_id' => $walletPayment->branch_id,
+	                            'branch_name' => $walletPayment->branch_name,
+	                            'payment_method' => $walletPayment->method,
+	                            'payment_account_id' => $resolvedAccountId,
+	                            'source_type' => Payment::class,
+	                            'source_id' => $walletPayment->id,
+	                            'transaction_date' => $walletPayment->created_at,
+	                            'created_by' => auth()->id(),
+	                            'description' => 'Customer advance deposit received.',
+	                        ]
+	                    );
 
 	                    LedgerService::postCustomerAdvanceDeposit($walletPayment->fresh());
 	                    $remainingAmount = 0;

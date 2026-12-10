@@ -144,6 +144,12 @@
             </div>
         </div>
 
+        <div class="alert alert-light border d-flex flex-wrap gap-4 mb-5">
+            <span>Advance deposits received: <strong>{{ \App\Support\GeoCurrency::format($summary['wallet_deposits'] ?? 0, 'NGN', $currencyCode, $currencyLocale) }}</strong></span>
+            <span>Wallet applied to invoices (non-cash): <strong>{{ \App\Support\GeoCurrency::format($summary['wallet_utilisation'] ?? 0, 'NGN', $currencyCode, $currencyLocale) }}</strong></span>
+            <span>Wallet refunds paid: <strong>{{ \App\Support\GeoCurrency::format($summary['wallet_refunds'] ?? 0, 'NGN', $currencyCode, $currencyLocale) }}</strong></span>
+        </div>
+
         <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-200 mb-5 no-print">
             <form action="{{ route('reports.payment-summary') }}" method="GET" class="grid grid-cols-1 md:grid-cols-12 gap-4">
                 <div class="md:col-span-4">
