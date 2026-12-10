@@ -674,8 +674,8 @@ body.spb-dashboard .plan-dashboard .table > tbody > tr > td {
 
 /* Use a brighter blue for the Enterprise dashboard while keeping the sidebar palette intact. */
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header {
-    border-color: #0b5966 !important;
-    background: linear-gradient(110deg, #147a80 0%, #106c79 52%, #0c5b73 100%) !important;
+    border-color: #15548d !important;
+    background: linear-gradient(110deg, #267fc0 0%, #216fae 52%, #195d9d 100%) !important;
     color: #fff !important;
 }
 
@@ -694,8 +694,8 @@ body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboar
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .enterprise-revenue-card {
-    border-color: #0b5966 !important;
-    background: linear-gradient(125deg, #147780 0%, #106c79 58%, #0c5b73 100%) !important;
+    border-color: #15548d !important;
+    background: linear-gradient(125deg, #287fbd 0%, #216eaa 58%, #1a5c98 100%) !important;
     color: #fff !important;
 }
 
@@ -715,7 +715,7 @@ body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-pa
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring::before {
-    background: #0b5263;
+    background: #1b619f;
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring strong,
