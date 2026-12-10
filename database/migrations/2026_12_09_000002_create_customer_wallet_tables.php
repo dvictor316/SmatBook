@@ -125,26 +125,29 @@ return new class extends Migration
             $postedPayments = collect();
             if (Schema::hasTable('payments') && Schema::hasColumn('payments', 'source')
                 && Schema::hasColumn('payments', 'wallet_amount')) {
+                $paymentColumns = [
+                    'id', 'source', 'reference', 'amount', 'wallet_amount', 'sale_id', 'method',
+                    'branch_id', 'branch_name', 'created_by', 'created_at',
+                ];
+                if (Schema::hasColumn('payments', 'payment_account_id')) {
+                    $paymentColumns[] = 'payment_account_id';
+                } elseif (Schema::hasColumn('payments', 'account_id')) {
+                    $paymentColumns[] = 'account_id';
+                }
                 $postedPayments = DB::table('payments')
                     ->where('customer_id', $customer->id)
-                    ->whereIn('source', ['customer_wallet_deposit', 'customer_wallet_application'])
-                    ->whereNotIn('status', ['failed', 'cancelled', 'canceled', 'rejected', 'refunded', 'void'])
+                    ->where(function ($query) {
+                        $query->where(function ($deposit) {
+                            $deposit->where('source', 'customer_wallet_deposit')
+                                ->whereRaw("LOWER(COALESCE(status, '')) IN ('completed', 'paid', 'posted', 'approved')");
+                        })->orWhere(function ($application) {
+                            $application->where('source', 'customer_wallet_application')
+                                ->whereRaw("LOWER(COALESCE(status, '')) NOT IN ('failed', 'error', 'cancelled', 'canceled', 'rejected', 'refunded', 'void', 'pending approval')");
+                        });
+                    })
                     ->orderBy('created_at')
                     ->orderBy('id')
-                    ->get([
-                        'id',
-                        'source',
-                        'reference',
-                        'amount',
-                        'wallet_amount',
-                        'sale_id',
-                        'method',
-                        'payment_account_id',
-                        'branch_id',
-                        'branch_name',
-                        'created_by',
-                        'created_at',
-                    ]);
+                    ->get($paymentColumns);
             }
 
             foreach ($postedPayments as $payment) {
@@ -154,6 +157,11 @@ return new class extends Migration
                 }
 
                 $direction = $payment->source === 'customer_wallet_deposit' ? 'credit' : 'debit';
+                if ($direction === 'debit' && $amount > $walletBalance + 0.005) {
+                    // Preserve the no-negative-balance invariant. Any orphaned legacy debit
+                    // remains visible in the source payment data for manual reconciliation.
+                    continue;
+                }
                 $idempotencyKey = 'legacy:' . $payment->source . ':' . $payment->id;
                 if (DB::table('customer_wallet_transactions')
                     ->where('customer_id', $customer->id)
@@ -180,7 +188,7 @@ return new class extends Migration
                     'balance_before' => $before,
                     'balance_after' => $walletBalance,
                     'payment_method' => $payment->method ?: 'Customer Wallet',
-                    'payment_account_id' => $payment->payment_account_id ?? null,
+                    'payment_account_id' => $payment->payment_account_id ?? $payment->account_id ?? null,
                     'source_type' => 'App\\Models\\Payment',
                     'source_id' => $payment->id,
                     'idempotency_key' => $idempotencyKey,

@@ -22,6 +22,21 @@ class DeletedInvoiceService
             $sale = Sale::withoutGlobalScopes()->where('company_id', $sale->company_id)
                 ->whereNull('deleted_at')->lockForUpdate()->findOrFail($sale->id);
             $pos = $pos || data_get($sale->payment_details, 'source') === 'pos';
+            $walletPaymentQuery = DB::table('payments')->where('sale_id', $sale->id);
+            $walletPaymentQuery->where(function ($query) {
+                if (app(SchemaColumnCache::class)->hasColumn('payments', 'source')) {
+                    $query->whereIn('source', ['customer_wallet_application', 'customer_wallet_refund', 'customer_wallet_deposit']);
+                }
+                if (app(SchemaColumnCache::class)->hasColumn('payments', 'method')) {
+                    $methodQuery = app(SchemaColumnCache::class)->hasColumn('payments', 'source') ? 'orWhereRaw' : 'whereRaw';
+                    $query->{$methodQuery}("LOWER(COALESCE(method, '')) = 'customer wallet'");
+                }
+            });
+            if ($walletPaymentQuery->exists()) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'This invoice has posted customer wallet activity. Reverse it through an authorised wallet workflow before deleting the invoice.',
+                ]);
+            }
             $items = DB::table('sale_items')->where('sale_id', $sale->id)->orderBy('id')->lockForUpdate()->get();
             $payments = $pos
                 ? DB::table('payments')->where('sale_id', $sale->id)->lockForUpdate()->get()

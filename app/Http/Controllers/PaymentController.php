@@ -755,9 +755,9 @@ class PaymentController extends Controller
         $payment = $this->findScopedPayment($payment);
         abort_if(!$payment, 404);
         $payment->loadMissing(['sale.items', 'sale.customer', 'customer', 'creator', 'account']);
-        $saleCompanyId = (int) ($payment->sale?->company_id ?? 0);
-        $company = $saleCompanyId > 0
-            ? Company::withoutGlobalScopes()->find($saleCompanyId)
+        $paymentCompanyId = (int) ($payment->company_id ?? $payment->sale?->company_id ?? 0);
+        $company = $paymentCompanyId > 0
+            ? Company::withoutGlobalScopes()->find($paymentCompanyId)
             : auth()->user()?->company;
         $customer = $payment->customer ?? $payment->sale?->customer;
         $customerId = (int) ($payment->customer_id ?? $payment->sale?->customer_id ?? 0);

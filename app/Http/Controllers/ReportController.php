@@ -3681,9 +3681,17 @@ class ReportController extends Controller
                     $sourceLines = $sourceItems->get((string) $productId, collect());
                     $soldQuantity = (float) $sourceLines->sum($saleQuantityColumn);
                     $sourceLine = $sourceLines->first();
-                    if (! $sourceLine || $quantity > $soldQuantity) {
+                    $previouslyReturned = DB::table('credit_note_items')
+                        ->join('credit_notes', 'credit_note_items.credit_note_id', '=', 'credit_notes.id')
+                        ->where('credit_notes.sale_id', $invoice->id)
+                        ->where('credit_note_items.product_id', $productId)
+                        ->when(Schema::hasColumn('credit_notes', 'deleted_at'), fn ($query) => $query->whereNull('credit_notes.deleted_at'))
+                        ->when(Schema::hasColumn('credit_note_items', 'deleted_at'), fn ($query) => $query->whereNull('credit_note_items.deleted_at'))
+                        ->sum('credit_note_items.' . (Schema::hasColumn('credit_note_items', 'qty') ? 'qty' : 'quantity'));
+                    $remainingQuantity = max(0, $soldQuantity - (float) $previouslyReturned);
+                    if (! $sourceLine || $quantity > $remainingQuantity + 0.0001) {
                         throw \Illuminate\Validation\ValidationException::withMessages([
-                            "items.{$productId}.qty" => 'Return quantity cannot exceed the quantity on the selected sale.',
+                            "items.{$productId}.qty" => 'Return quantity cannot exceed the remaining quantity on the selected sale.',
                         ]);
                     }
 

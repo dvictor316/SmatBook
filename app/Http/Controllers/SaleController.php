@@ -3604,6 +3604,27 @@ public function create()
                 $request->return_date
             );
             LedgerService::postReturnedStockCost((int) $creditNoteId, $sale->id, $companyId, $stockCost, $request->return_date, $branchCtx);
+            $originalSaleWasPaid = strtolower((string) ($sale->payment_status ?? '')) === 'paid'
+                || round((float) ($sale->balance ?? 0), 2) <= 0;
+            if ($totalAmount > 0 && $originalSaleWasPaid && !empty($sale->customer_id)
+                && app(SchemaColumnCache::class)->hasColumn('customers', 'wallet_balance')) {
+                $returnCustomer = Customer::query()->lockForUpdate()->find((int) $sale->customer_id);
+                if ($returnCustomer) {
+                    app(CustomerWalletService::class)->creditSalesReturn(
+                        $returnCustomer,
+                        $totalAmount,
+                        'CN-' . $creditNoteId,
+                        (int) $creditNoteId,
+                        [
+                            'branch_id' => $branchCtx['id'] ?? null,
+                            'branch_name' => $branchCtx['name'] ?? null,
+                            'transaction_date' => $request->return_date,
+                            'created_by' => auth()->id(),
+                            'description' => 'Approved POS sales return credited to customer wallet.',
+                        ]
+                    );
+                }
+            }
             $this->recalculateSaleAfterReturn($sale);
         });
 

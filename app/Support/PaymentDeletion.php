@@ -7,11 +7,20 @@ use App\Models\Payment;
 use App\Models\Transaction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class PaymentDeletion
 {
     public function delete(Payment $payment): void
     {
+        $walletSources = ['customer_wallet_deposit', 'customer_wallet_application', 'customer_wallet_refund'];
+        if (in_array((string) ($payment->source ?? ''), $walletSources, true)
+            || strtolower(trim((string) ($payment->method ?? ''))) === 'customer wallet') {
+            throw ValidationException::withMessages([
+                'payment' => 'Posted customer wallet activity cannot be deleted. Use an authorised wallet reversal so the audit trail and balances remain intact.',
+            ]);
+        }
+
         DB::transaction(function () use ($payment) {
             $sale = $payment->sale()->lockForUpdate()->first();
             Transaction::where('related_id', $payment->id)

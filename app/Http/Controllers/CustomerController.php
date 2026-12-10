@@ -1416,6 +1416,7 @@ class CustomerController extends Controller
             'method' => 'required|string|max:100',
             'reference' => 'nullable|string|max:191',
             'note' => 'nullable|string|max:1000',
+            'attachment' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ]);
         $accountId = $this->resolveReceivePaymentAccountId($validated['payment_target']);
         $account = $accountId ? Account::query()->whereKey($accountId)->where('type', 'Asset')
@@ -1427,8 +1428,9 @@ class CustomerController extends Controller
         $amount = round((float) $validated['amount'], 2);
         $reference = trim((string) ($validated['reference'] ?? '')) ?: 'ADV-' . strtoupper(Str::random(12));
         $activeBranch = $this->getActiveBranchContext();
+        $attachmentPath = null;
         try {
-            DB::transaction(function () use ($customer, $amount, $reference, $validated, $accountId, $activeBranch) {
+            DB::transaction(function () use ($request, $customer, $amount, $reference, $validated, $accountId, $activeBranch, &$attachmentPath) {
                 $lockedCustomer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
                 $duplicate = Payment::query()->withoutGlobalScope('tenant')->where('customer_id', $lockedCustomer->id)
                     ->where('reference', $reference)->first();
@@ -1457,6 +1459,12 @@ class CustomerController extends Controller
                 if (Schema::hasColumn('payments', 'branch_name')) $payload['branch_name'] = $activeBranch['name'];
                 if (Schema::hasColumn('payments', 'payment_account_id')) $payload['payment_account_id'] = $accountId;
                 elseif (Schema::hasColumn('payments', 'account_id')) $payload['account_id'] = $accountId;
+                if ($request->hasFile('attachment') && Schema::hasColumn('payments', 'attachment')) {
+                    $file = $request->file('attachment');
+                    $fileName = now()->format('YmdHis') . '_' . Str::uuid() . '.' . strtolower((string) $file->getClientOriginalExtension());
+                    $attachmentPath = $file->storeAs('payments', $fileName, 'public');
+                    $payload['attachment'] = $attachmentPath;
+                }
 
                 $paymentDate = $this->normalizePaymentTimestamp($validated['payment_date']);
                 $payment = Payment::create($payload);
@@ -1474,11 +1482,21 @@ class CustomerController extends Controller
                 ]);
                 LedgerService::postCustomerAdvanceDeposit($payment->fresh());
             });
-        } catch (\RuntimeException $exception) {
+        } catch (\Throwable $exception) {
+            if ($attachmentPath) {
+                Storage::disk('public')->delete($attachmentPath);
+            }
+            if (!$exception instanceof \RuntimeException) {
+                throw $exception;
+            }
             throw ValidationException::withMessages(['amount' => $exception->getMessage()]);
         }
 
-        return redirect()->route('customers.wallet.transactions', $customer->id)->with('success', 'Customer advance deposit posted to the wallet.');
+        $postedPayment = Payment::query()->where('customer_id', $customer->id)
+            ->where('reference', $reference)->firstOrFail();
+
+        return redirect()->route('payments.receipt', $postedPayment->id)
+            ->with('success', 'Customer advance deposit posted to the wallet.');
     }
 
     public function walletReconciliation(Request $request)
@@ -1497,9 +1515,12 @@ class CustomerController extends Controller
             ->value('balance');
 
         $advanceAccounts = Account::withoutGlobalScopes()->where('company_id', $companyId)
+            ->whereRaw('LOWER(type) = ?', ['liability'])
             ->where(function ($query) {
-                $query->whereRaw('LOWER(name) IN (?, ?)', ['customer advances', 'customer advance payments'])
-                    ->orWhereRaw('LOWER(name) = ?', ['customer deposits']);
+                $query->whereRaw('LOWER(name) IN (?, ?, ?, ?)', [
+                    'customer advances', 'customer advance payments', 'customer deposits',
+                    'customer advance payments / customer deposits',
+                ]);
             })->get(['id', 'name', 'code']);
         $glBalance = $advanceAccounts->isEmpty() ? 0.0 : (float) Transaction::withoutGlobalScopes()
             ->where('company_id', $companyId)->whereIn('account_id', $advanceAccounts->pluck('id'))

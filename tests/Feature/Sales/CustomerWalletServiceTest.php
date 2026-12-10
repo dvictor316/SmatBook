@@ -13,9 +13,11 @@ use App\Models\User;
 use App\Services\CustomerWalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use App\Http\Controllers\FinanceApprovalController;
+use App\Support\PaymentDeletion;
 use Tests\TestCase;
 
 class CustomerWalletServiceTest extends TestCase
@@ -175,5 +177,78 @@ class CustomerWalletServiceTest extends TestCase
         $this->get(route('customers.wallet.reconciliation'))
             ->assertOk()
             ->assertSee('The wallet subledger and customer advance liability control account agree.');
+    }
+
+    public function test_legacy_wallet_backfill_uses_account_id_and_skips_unconfirmed_deposits(): void
+    {
+        [$company, $user, $customer] = $this->customer();
+        $sale = Sale::create([
+            'company_id' => $company->id, 'user_id' => $user->id,
+            'customer_id' => $customer->id, 'invoice_no' => 'LEGACY-WALLET-SALE',
+            'subtotal' => 1000, 'total' => 1000, 'paid' => 0, 'amount_paid' => 0,
+            'balance' => 1000, 'payment_status' => 'unpaid',
+        ]);
+        $columns = array_flip(Schema::getColumnListing('payments'));
+        $insertPayment = function (string $source, string $status, float $amount, string $reference) use ($columns, $customer, $sale): void {
+            $payload = [
+                'customer_id' => $customer->id,
+                'sale_id' => $sale->id,
+                'reference' => $reference,
+                'amount' => $amount,
+                'wallet_amount' => $amount,
+                'method' => 'Bank Transfer',
+                'source' => $source,
+                'status' => $status,
+                'created_by' => auth()->id(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            DB::table('payments')->insert(array_intersect_key($payload, $columns));
+        };
+
+        $insertPayment('customer_wallet_deposit', 'Completed', 100, 'LEGACY-DEP-OK');
+        $insertPayment('customer_wallet_deposit', 'Pending Approval', 900, 'LEGACY-DEP-PENDING');
+        $insertPayment('customer_wallet_application', 'Pending', 30, 'LEGACY-APP-POSTED');
+
+        $migration = require base_path('database/migrations/2026_12_09_000002_create_customer_wallet_tables.php');
+        $migration->up();
+
+        $this->assertSame(70.0, app(CustomerWalletService::class)->balance($customer->fresh()));
+        $this->assertDatabaseCount('customer_wallet_transactions', 2);
+        $this->assertDatabaseMissing('customer_wallet_transactions', [
+            'transaction_reference' => 'LEGACY-DEP-PENDING',
+        ]);
+    }
+
+    public function test_generic_payment_deletion_cannot_purge_posted_wallet_activity(): void
+    {
+        [$company, $user, $customer, $wallets] = $this->customer();
+        $sale = Sale::create([
+            'company_id' => $company->id, 'user_id' => $user->id,
+            'customer_id' => $customer->id, 'invoice_no' => 'WALLET-DELETE-GUARD',
+            'subtotal' => 100, 'total' => 100, 'paid' => 100, 'amount_paid' => 100,
+            'balance' => 0, 'payment_status' => 'paid',
+        ]);
+        $payment = Payment::create([
+            'company_id' => $company->id, 'sale_id' => $sale->id,
+            'customer_id' => $customer->id, 'created_by' => $user->id,
+            'reference' => 'WALLET-DELETE-GUARD', 'amount' => 100,
+            'wallet_amount' => 100, 'method' => 'Customer Wallet',
+            'source' => 'customer_wallet_application', 'status' => 'Completed',
+        ]);
+        $wallets->recordDeposit($customer, 100, 'DEPOSIT-DELETE-GUARD', 'test:deposit:delete-guard');
+        $wallets->settleSale($customer, $sale, 100, 'settlement:delete-guard', [
+            'source_type' => Payment::class, 'source_id' => $payment->id,
+        ]);
+
+        try {
+            app(PaymentDeletion::class)->delete($payment);
+            $this->fail('Generic payment deletion must not purge posted wallet activity.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('payment', $exception->errors());
+        }
+
+        $this->assertDatabaseHas('payments', ['id' => $payment->id]);
+        $this->assertSame(0.0, $wallets->balance($customer->fresh()));
     }
 }
