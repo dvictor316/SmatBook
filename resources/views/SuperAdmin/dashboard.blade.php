@@ -861,14 +861,14 @@
         color: #f5f3ff;
     }
     .executive-kpi {
-        border: none !important;
+        border: 1px solid rgba(28, 52, 78, .12) !important;
         border-radius: 16px !important;
-        min-height: 96px;
-        height: 96px !important;
-        max-height: 96px !important;
+        min-height: 144px;
+        height: auto !important;
+        max-height: none !important;
         overflow: hidden;
         position: relative;
-        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1) !important;
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08) !important;
     }
     .executive-kpi::before {
         content: "";
@@ -880,19 +880,19 @@
     .executive-kpi .card-body {
         position: relative;
         z-index: 1;
-        padding: 0.5rem 0.62rem !important;
+        padding: 0.78rem 0.84rem !important;
     }
     .executive-kpi .kpi-icon-shell {
-        width: 30px;
-        height: 30px;
-        border-radius: 9px;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: rgba(255,255,255,0.2);
-        border: 1px solid rgba(255,255,255,0.34);
-        box-shadow: 0 10px 22px rgba(15,23,42,0.18), inset 0 1px 0 rgba(255,255,255,0.24);
-        color: #fff !important;
+        background: rgba(255,255,255,0.78);
+        border: 1px solid rgba(23,54,86,0.12);
+        box-shadow: 0 3px 8px rgba(15,23,42,0.08), inset 0 1px 0 rgba(255,255,255,0.8);
+        color: #17365e !important;
     }
     .executive-kpi .kpi-icon-shell svg,
     .executive-kpi .kpi-icon-shell i {
@@ -903,8 +903,8 @@
         stroke-width: 2;
         stroke-linecap: round;
         stroke-linejoin: round;
-        color: #ffffff !important;
-        -webkit-text-fill-color: #ffffff !important;
+        color: #17365e !important;
+        -webkit-text-fill-color: #17365e !important;
         opacity: 1 !important;
     }
     .executive-kpi .kpi-icon-shell i {
@@ -917,80 +917,74 @@
         stroke: none;
         fill: currentColor;
     }
-    .executive-kpi.kpi-revenue .kpi-icon-shell i,
-    .executive-kpi.kpi-revenue .kpi-icon-shell svg,
-    .executive-kpi.kpi-subscriptions .kpi-icon-shell i,
-    .executive-kpi.kpi-subscriptions .kpi-icon-shell svg,
-    .executive-kpi.kpi-companies .kpi-icon-shell i,
-    .executive-kpi.kpi-companies .kpi-icon-shell svg {
-        color: #ffffff !important;
-        -webkit-text-fill-color: #ffffff !important;
-    }
     .executive-kpi.kpi-users .kpi-icon-shell {
-        background: rgba(124, 45, 18, 0.82);
-        border-color: rgba(255, 255, 255, 0.52);
+        background: rgba(255,255,255,0.82);
+        border-color: rgba(122,75,10,0.18);
     }
     .executive-kpi.kpi-users .kpi-icon-shell i,
     .executive-kpi.kpi-users .kpi-icon-shell svg {
-        color: #ffffff !important;
-        -webkit-text-fill-color: #ffffff !important;
+        color: #85530a !important;
+        -webkit-text-fill-color: #85530a !important;
     }
     .executive-kpi .kpi-kicker {
         font-family: var(--kpi-ui-font);
-        font-size: 0.48rem;
+        font-size: 0.68rem;
         font-weight: 800;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.045em;
         text-transform: uppercase;
-        color: rgba(255,255,255,0.72) !important;
+        line-height: 1.25;
+        color: #29435f !important;
     }
     .executive-kpi .kpi-value {
         font-family: var(--kpi-display-font);
-        font-size: clamp(0.88rem, 1.05vw, 1.18rem);
-        line-height: 1;
-        letter-spacing: -0.05em;
-        color: #fff !important;
+        font-size: clamp(1.08rem, 1.35vw, 1.4rem);
+        line-height: 1.12;
+        letter-spacing: -0.035em;
+        color: #102b50 !important;
     }
     .executive-kpi .kpi-note {
         font-family: var(--kpi-ui-font);
-        color: rgba(255,255,255,0.78) !important;
-        font-size: 0.52rem;
-        line-height: 1.25;
-        max-width: 95%;
-        white-space: nowrap;
+        color: #405873 !important;
+        font-size: 0.66rem;
+        line-height: 1.35;
+        max-width: 100%;
+        white-space: normal;
         overflow: hidden;
-        text-overflow: ellipsis;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
     }
     .executive-kpi .kpi-badge {
         font-family: var(--kpi-ui-font);
         border-radius: 999px;
-        padding: 0.14rem 0.34rem;
-        font-size: 0.46rem;
+        padding: 0.22rem 0.48rem;
+        font-size: 0.57rem;
         font-weight: 800;
-        letter-spacing: 0.06em;
+        letter-spacing: 0.04em;
         text-transform: uppercase;
-        background: rgba(255,255,255,0.16);
-        color: #fff;
-        border: 1px solid rgba(255,255,255,0.14);
+        background: rgba(255,255,255,0.78);
+        color: #17365e;
+        border: 1px solid rgba(23,54,86,0.1);
     }
     .executive-kpi.kpi-revenue {
         background:
-            radial-gradient(circle at top right, rgba(255,255,255,0.18), transparent 30%),
-            linear-gradient(135deg, #0f172a 0%, #1d4ed8 52%, #38bdf8 100%);
+            radial-gradient(circle at top right, rgba(255,255,255,0.5), transparent 34%),
+            linear-gradient(135deg, #eaf2ff 0%, #d5e6ff 56%, #b8d6ff 100%);
     }
     .executive-kpi.kpi-subscriptions {
         background:
-            radial-gradient(circle at top right, rgba(255,255,255,0.18), transparent 30%),
-            linear-gradient(135deg, #052e16 0%, #059669 55%, #34d399 100%);
+            radial-gradient(circle at top right, rgba(255,255,255,0.55), transparent 34%),
+            linear-gradient(135deg, #e9fbf2 0%, #d1f5e3 56%, #b4ebd0 100%);
     }
     .executive-kpi.kpi-companies {
         background:
-            radial-gradient(circle at top right, rgba(255,255,255,0.18), transparent 30%),
-            linear-gradient(135deg, #083344 0%, #0891b2 52%, #67e8f9 100%);
+            radial-gradient(circle at top right, rgba(255,255,255,0.56), transparent 34%),
+            linear-gradient(135deg, #e5f9fc 0%, #c9f0f6 56%, #a9e4ee 100%);
     }
     .executive-kpi.kpi-users {
         background:
-            radial-gradient(circle at top right, rgba(255,255,255,0.18), transparent 30%),
-            linear-gradient(135deg, #7c2d12 0%, #f59e0b 52%, #fde68a 100%);
+            radial-gradient(circle at top right, rgba(255,255,255,0.56), transparent 34%),
+            linear-gradient(135deg, #fff7df 0%, #ffedbf 56%, #f9dda0 100%);
     }
     .dashboard-primary-metrics,
     .dashboard-account-metrics {
@@ -1460,26 +1454,26 @@
             font-size: 0.88rem;
         }
         .executive-kpi {
-            min-height: 96px;
-            height: 96px !important;
-            max-height: 96px !important;
+            min-height: 140px;
+            height: auto !important;
+            max-height: none !important;
         }
         .dashboard-primary-metrics,
         .dashboard-account-metrics {
             gap: 0.5rem;
         }
         .executive-kpi .card-body {
-            padding: 0.45rem !important;
+            padding: 0.7rem !important;
         }
         .executive-kpi .kpi-kicker {
-            font-size: 0.44rem;
+            font-size: 0.64rem;
             letter-spacing: 0.04em;
         }
         .executive-kpi .kpi-value {
-            font-size: 0.98rem;
+            font-size: 1.18rem;
         }
         .executive-kpi .kpi-note {
-            font-size: 0.54rem;
+            font-size: 0.62rem;
         }
         .tone-card .tone-value {
             font-size: 1.3rem;
