@@ -672,11 +672,12 @@ body.spb-dashboard .plan-dashboard .table > tbody > tr > td {
     }
 }
 
-/* Use a brighter blue for the Enterprise dashboard while keeping the sidebar palette intact. */
+/* Give the Enterprise dashboard a high-contrast gold surface while keeping the sidebar palette intact. */
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header {
-    border-color: #1e40af !important;
-    background: linear-gradient(110deg, #2563eb 0%, #3155e8 52%, #4f46e5 100%) !important;
-    color: #fff !important;
+    border-color: #b88316 !important;
+    border-bottom-color: #a87510 !important;
+    background: linear-gradient(110deg, #ffe8a3 0%, #f4cd69 52%, #e7b33f 100%) !important;
+    color: #102b50 !important;
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header :is(h1, .plan-dashboard-tier, .branch-chip, .branch-chip *) {
@@ -684,24 +685,47 @@ body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboar
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header h1 {
-    color: #fff !important;
-    -webkit-text-fill-color: #fff !important;
+    color: #102b50 !important;
+    -webkit-text-fill-color: #102b50 !important;
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header .plan-dashboard-tier {
+    color: #805400 !important;
+    -webkit-text-fill-color: #805400 !important;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header .branch-chip {
+    color: #17365e !important;
+    -webkit-text-fill-color: #17365e !important;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header .plan-dashboard-actions a.btn-print-action {
+    border-color: rgba(122, 83, 8, .26) !important;
+    background: linear-gradient(145deg, #fffdf6, #fff4d5) !important;
+    color: #17365e !important;
+    -webkit-text-fill-color: #17365e !important;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header .plan-dashboard-actions button.btn-print-action {
+    border-color: #17365e !important;
+    background: linear-gradient(135deg, #1e4778, #102b50) !important;
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header .plan-dashboard-actions button.btn-print-action i {
     color: #ffe08a !important;
-    -webkit-text-fill-color: #ffe08a !important;
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .enterprise-revenue-card {
-    border-color: #1e40af !important;
-    background: linear-gradient(125deg, #2563eb 0%, #3155e8 58%, #4f46e5 100%) !important;
-    color: #fff !important;
+    border-color: #b88316 !important;
+    background: linear-gradient(125deg, #ffedb4 0%, #f3cf72 58%, #e4b13c 100%) !important;
+    color: #102b50 !important;
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-revenue-card :is(.enterprise-kpi-label, .enterprise-kpi-value, .enterprise-kpi-period) {
-    color: #fff !important;
-    -webkit-text-fill-color: #fff !important;
+    color: #102b50 !important;
+    -webkit-text-fill-color: #102b50 !important;
     text-shadow: none !important;
 }
 
@@ -722,7 +746,7 @@ body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-pa
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring::before {
     inset: 7px;
-    background: #294bb0;
+    background: #fff9e8;
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring strong,
@@ -736,11 +760,15 @@ body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-pa
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring strong {
+    color: #102b50 !important;
+    -webkit-text-fill-color: #102b50 !important;
     font-size: .92rem;
     line-height: 1.1;
 }
 
 body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring small {
+    color: #29415f !important;
+    -webkit-text-fill-color: #29415f !important;
     font-size: .58rem !important;
     line-height: 1.1;
 }
