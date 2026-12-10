@@ -969,7 +969,16 @@
     .executive-kpi.kpi-revenue {
         background:
             radial-gradient(circle at top right, rgba(255,255,255,0.5), transparent 34%),
-            linear-gradient(135deg, #d2e1fa 0%, #b1cbf0 56%, #93b6e8 100%);
+            linear-gradient(135deg, #3f70ad 0%, #315c9c 56%, #294f8a 100%);
+    }
+    .executive-kpi.kpi-revenue .kpi-kicker,
+    .executive-kpi.kpi-revenue .kpi-value {
+        color: #fff !important;
+        -webkit-text-fill-color: #fff !important;
+    }
+    .executive-kpi.kpi-revenue .kpi-note {
+        color: #f2f7ff !important;
+        -webkit-text-fill-color: #f2f7ff !important;
     }
     .executive-kpi.kpi-subscriptions {
         background:
