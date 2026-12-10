@@ -672,6 +672,68 @@ body.spb-dashboard .plan-dashboard .table > tbody > tr > td {
     }
 }
 
+/* Use a brighter blue for the Enterprise dashboard while keeping the sidebar palette intact. */
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .plan-dashboard-header {
+    border-color: #15548d !important;
+    background: linear-gradient(110deg, #267fc0 0%, #216fae 52%, #195d9d 100%) !important;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .plan-dashboard .enterprise-revenue-card {
+    border-color: #15548d !important;
+    background: linear-gradient(125deg, #287fbd 0%, #216eaa 58%, #1a5c98 100%) !important;
+    color: #fff !important;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring {
+    box-sizing: border-box;
+    flex: 0 0 84px !important;
+    width: 84px !important;
+    height: 84px !important;
+    padding: 8px;
+    line-height: 1.05;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring::before {
+    background: #1b619f;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring strong,
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring small {
+    display: block;
+    max-width: 62px;
+    margin-inline: auto;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: normal;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring strong {
+    font-size: .92rem;
+    line-height: 1.1;
+}
+
+body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring small {
+    font-size: .58rem !important;
+    line-height: 1.1;
+}
+
+@media (max-width: 767.98px) {
+    body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring {
+        flex-basis: 74px !important;
+        width: 74px !important;
+        height: 74px !important;
+        padding: 6px;
+    }
+
+    body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring strong {
+        font-size: .84rem;
+    }
+
+    body.spb-dashboard[data-dashboard="enterprise"] #spb-page-content .enterprise-paid-ring small {
+        font-size: .54rem !important;
+    }
+}
+
 @media (max-width: 420px) {
     body.spb-dashboard .plan-dashboard .plan-dashboard-actions .branch-chip {
         justify-content: flex-start;
