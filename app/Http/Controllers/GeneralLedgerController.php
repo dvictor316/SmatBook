@@ -160,7 +160,11 @@ class GeneralLedgerController extends Controller
 
         $companyId = (int) (session('current_tenant_id') ?? auth()->user()?->company_id);
         $productIds = $candidates->filter(fn ($entry) => $this->isProductOpening($entry))->pluck('related_id');
-        $existingProducts = Product::withoutGlobalScopes()->where('company_id', $companyId)->whereKey($productIds)->pluck('id')->flip();
+        $existingProductsQuery = Product::withoutGlobalScopes()->where('company_id', $companyId)->whereKey($productIds);
+        if (Schema::hasColumn('products', 'deleted_at')) {
+            $existingProductsQuery->whereNull('deleted_at');
+        }
+        $existingProducts = $existingProductsQuery->pluck('id')->flip();
         $reversed = Transaction::withoutGlobalScopes()->where('company_id', $companyId)
             ->where('related_type', Transaction::class)->where('transaction_type', Transaction::TYPE_ADJUSTMENT)
             ->whereIn('related_id', $candidates->modelKeys())->pluck('related_id')->flip();
@@ -189,7 +193,11 @@ class GeneralLedgerController extends Controller
                 ->where('transaction_type', $entry->transaction_type)
                 ->where('related_type', $entry->related_type)->where('related_id', $entry->related_id);
             if ($this->isProductOpening($entry) && (float) $entry->debit > 0) {
-                if (Product::withoutGlobalScopes()->where('company_id', $companyId)->whereKey($entry->related_id)->exists()
+                $activeProductQuery = Product::withoutGlobalScopes()->where('company_id', $companyId)->whereKey($entry->related_id);
+                if (Schema::hasColumn('products', 'deleted_at')) {
+                    $activeProductQuery->whereNull('deleted_at');
+                }
+                if ($activeProductQuery->exists()
                     || (clone $tenantEntries)->whereNull('deleted_at')->where('related_type', Product::class)
                         ->where('related_id', $entry->related_id)->where('transaction_type', '!=', Transaction::TYPE_OPENING_BALANCE)->exists()) {
                     throw ValidationException::withMessages(['reason' => 'Review the product and its stock movements before correcting this opening balance.']);
