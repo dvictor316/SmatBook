@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Purchase;
 use App\Models\Product;
 use App\Models\Transaction;
+use App\Models\GoodsReceivedNote;
 use Illuminate\Console\Command;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -119,8 +120,67 @@ class AuditInventoryLedger extends Command
                     ->whereColumn('inventory_history.product_id', 'transactions.related_id')
                     ->whereRaw("LOWER(TRIM(inventory_history.reference)) = 'initial stock'")
                     ->whereRaw('CAST(inventory_history.id AS CHAR) = SUBSTR(purchases.purchase_no, 10)')));
+
+            // Product edits and manual stock-ins are represented by STK-ADJ history postings,
+            // not by the synthetic AUTO-STK purchase row. Count those inventory debits as matched.
+            $unmatched->whereNotExists(function ($historyMatch) use ($company, $cutoff, $inventoryAccounts) {
+                $historyMatch->selectRaw('1')->from('inventory_history as h')
+                    ->where('h.company_id', $company->id)
+                    ->whereDate('h.created_at', '<=', $cutoff)
+                    ->whereRaw("LOWER(TRIM(h.type)) = 'in'")
+                    ->where('h.quantity', '>', 0)
+                    ->whereRaw('CAST(h.id AS CHAR) = SUBSTR(purchases.purchase_no, 10)')
+                    ->whereExists(function ($posting) {
+                        $posting->selectRaw('1')->from('transactions as stock_adjustment')
+                            ->whereColumn('stock_adjustment.company_id', 'h.company_id')
+                            ->whereIn('stock_adjustment.account_id', clone $inventoryAccounts)
+                            ->whereColumn('stock_adjustment.related_id', 'h.product_id')
+                            ->whereRaw("stock_adjustment.reference = CONCAT('STK-ADJ-', h.id)")
+                            ->where('stock_adjustment.transaction_type', Transaction::TYPE_ADJUSTMENT)
+                            ->where('stock_adjustment.related_type', Product::class)
+                            ->where('stock_adjustment.debit', '>', 0)
+                            ->whereDate('stock_adjustment.transaction_date', '<=', $cutoff)
+                            ->whereNull('stock_adjustment.deleted_at');
+                        if (Schema::hasColumn('transactions', 'branch_id') && Schema::hasColumn('inventory_history', 'branch_id')) {
+                            $posting->whereColumn('stock_adjustment.branch_id', 'h.branch_id');
+                        }
+                    });
+            });
+
+            // Goods Received Notes post against the GRN itself, rather than the AUTO-STK mirror.
+            if (Schema::hasTable('goods_received_notes')
+                && Schema::hasColumns('goods_received_notes', ['company_id', 'grn_number'])) {
+                $unmatched->whereNotExists(function ($historyMatch) use ($company, $cutoff, $inventoryAccounts) {
+                    $historyMatch->selectRaw('1')->from('inventory_history as h')
+                        ->where('h.company_id', $company->id)
+                        ->whereDate('h.created_at', '<=', $cutoff)
+                        ->whereRaw("LOWER(TRIM(h.type)) = 'in'")
+                        ->where('h.quantity', '>', 0)
+                        ->whereRaw('CAST(h.id AS CHAR) = SUBSTR(purchases.purchase_no, 10)')
+                        ->whereExists(function ($receipt) {
+                            $receipt->selectRaw('1')->from('goods_received_notes as grn')
+                                ->whereColumn('grn.company_id', 'h.company_id')
+                                ->whereRaw("LOWER(h.reference) LIKE CONCAT('%', LOWER(grn.grn_number), '%')")
+                                ->whereExists(function ($posting) {
+                                    $posting->selectRaw('1')->from('transactions as grn_posting')
+                                        ->whereColumn('grn_posting.company_id', 'grn.company_id')
+                                        ->whereIn('grn_posting.account_id', clone $inventoryAccounts)
+                                        ->whereColumn('grn_posting.related_id', 'grn.id')
+                                        ->where('grn_posting.related_type', GoodsReceivedNote::class)
+                                        ->where('grn_posting.transaction_type', Transaction::TYPE_PURCHASE)
+                                        ->where('grn_posting.debit', '>', 0)
+                                        ->whereDate('grn_posting.transaction_date', '<=', $cutoff)
+                                        ->whereColumn('grn_posting.reference', 'grn.grn_number')
+                                        ->whereNull('grn_posting.deleted_at');
+                                    if (Schema::hasColumn('transactions', 'branch_id') && Schema::hasColumn('inventory_history', 'branch_id')) {
+                                        $posting->whereColumn('grn_posting.branch_id', 'h.branch_id');
+                                    }
+                                });
+                        });
+                });
+            }
         }
-        $this->info('Stock-in records without a matching Inventory debit by purchase ID or reference');
+        $this->info('Stock-in records without a matching Inventory debit by purchase, stock-adjustment, or GRN posting');
         $candidates = (clone $unmatched)->select('branch_id', 'branch_name')
             ->selectRaw('COUNT(*) AS records, SUM(total_amount) AS recorded_value')
             ->groupBy('branch_id', 'branch_name')->orderBy('branch_name')->orderBy('branch_id')->get();
