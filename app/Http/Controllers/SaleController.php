@@ -184,8 +184,15 @@ class SaleController extends Controller
             ];
 
             if ($splitTotal > 0 && ($method === 'split' || ($details['source'] ?? null) === 'pos')) {
+                // POS tender details can be stale or inconsistent (for example, an
+                // offline sale may retain its locally entered tender while the saved
+                // sale is still unpaid). Only report amounts supported by the saved
+                // paid total, with wallet settlement reported separately below.
+                $remainingChannelPaid = max(0, $recordedPaid - min($recordedPaid, $wallet));
                 foreach (['cash', 'transfer', 'card'] as $key) {
-                    $addChannel($key, $channelAccounts[$key], (float) $split[$key]);
+                    $channelAmount = min(max(0, (float) $split[$key]), $remainingChannelPaid);
+                    $addChannel($key, $channelAccounts[$key], $channelAmount);
+                    $remainingChannelPaid = round(max(0, $remainingChannelPaid - $channelAmount), 2);
                 }
             } elseif (in_array($method, ['charge_to_room', 'chargetoroom', 'charge-room'], true)) {
                 $add('charge_to_room', 'Charge to Room', (float) ($sale->total ?? 0));
