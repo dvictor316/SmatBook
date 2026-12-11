@@ -731,8 +731,14 @@ class LedgerService
             $unitCost = (float) ($product->purchase_price ?? 0);
         }
         $amount = round(abs($quantityChange) * $unitCost, 2);
-        if (!self::isReady() || $companyId <= 0 || $amount <= 0) {
-            return;
+        if (!self::isReady()) {
+            throw new \RuntimeException('Inventory adjustment was not saved because the accounting ledger is unavailable.');
+        }
+        if ($companyId <= 0) {
+            throw new \RuntimeException('Inventory adjustment was not saved because the business could not be identified.');
+        }
+        if ($amount <= 0) {
+            throw new \RuntimeException('Inventory adjustment was not saved because this product has no valid inventory cost. Enter its cost before adjusting stock.');
         }
 
         self::$currentCompanyId = $companyId;

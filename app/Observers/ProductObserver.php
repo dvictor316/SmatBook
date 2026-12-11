@@ -62,7 +62,7 @@ class ProductObserver
                 return;
             }
 
-            LedgerService::postProductOpeningStock(
+            $posted = LedgerService::postProductOpeningStock(
                 $product,
                 $quantity,
                 $payload['branch_id'] ?? null,
@@ -71,6 +71,9 @@ class ProductObserver
                 $payload['user_id'] ?? null,
                 $product->created_at?->toDateString()
             );
+            if (!$posted) {
+                throw new \RuntimeException('Opening stock was recorded but its inventory journal could not be posted. The product save must be retried after the accounting setup is corrected.');
+            }
             $this->mirrorStockInToPurchase($product, $quantity, (int) $historyId, $payload);
         });
     }
