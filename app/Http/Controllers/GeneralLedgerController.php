@@ -309,15 +309,24 @@ class GeneralLedgerController extends Controller
                 ->whereIn('related_id', $posting->modelKeys())
                 ->exists();
 
-            if ($posting->count() < 2
-                || round((float) $posting->sum('debit'), 2) <= 0
-                || round((float) $posting->sum('debit') - (float) $posting->sum('credit'), 2) !== 0.0
-                || $validAccountCount !== $accountIds->count()
-                || $posting->contains(fn ($line) => $line->account_id === null
-                    || $line->branch_id !== $entry->branch_id
-                    || $line->branch_name !== $entry->branch_name)
-                || $alreadyReversed) {
-                throw ValidationException::withMessages(['reason' => 'This posting is incomplete, already reversed, or needs reconciliation. It was not deleted.']);
+            if ($alreadyReversed) {
+                throw ValidationException::withMessages(['reason' => 'This posting already has a linked reversal. The original and reversal must be reviewed together; nothing was deleted.']);
+            }
+            if ($posting->count() < 2) {
+                throw ValidationException::withMessages(['reason' => 'Fewer than two active lines were found for this posting. It needs reconciliation; nothing was deleted.']);
+            }
+
+            $postingDebit = round((float) $posting->sum('debit'), 2);
+            $postingCredit = round((float) $posting->sum('credit'), 2);
+            if ($postingDebit <= 0 || abs($postingDebit - $postingCredit) >= 0.01) {
+                throw ValidationException::withMessages(['reason' => 'The posting lines do not balance. Review it in Ledger Review; nothing was deleted.']);
+            }
+            if ($validAccountCount !== $accountIds->count() || $posting->contains(fn ($line) => $line->account_id === null)) {
+                throw ValidationException::withMessages(['reason' => 'One or more posting accounts are missing or unavailable. Review it in Ledger Review; nothing was deleted.']);
+            }
+            if ($posting->contains(fn ($line) => $line->branch_id !== $entry->branch_id
+                || $line->branch_name !== $entry->branch_name)) {
+                throw ValidationException::withMessages(['reason' => 'The posting lines do not share the same branch. Review it in Ledger Review; nothing was deleted.']);
             }
 
             $snapshot = $posting->map(fn ($line) => [
