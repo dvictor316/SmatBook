@@ -51,9 +51,9 @@ class AuditInventoryLedger extends Command
                     ->orWhereRaw('LOWER(name) LIKE ?', ['%stock%']);
             });
         $postings = DB::table('transactions')
-            ->where('company_id', $company->id)->whereNull('deleted_at')
-            ->whereDate('transaction_date', '<=', $cutoff)
-            ->whereIn('account_id', $inventoryAccounts);
+            ->where('transactions.company_id', $company->id)->whereNull('transactions.deleted_at')
+            ->whereDate('transactions.transaction_date', '<=', $cutoff)
+            ->whereIn('transactions.account_id', $inventoryAccounts);
 
         $this->info("{$company->name} (company {$company->id}) through {$cutoff}");
         $this->info('Posted inventory by branch and transaction type');
