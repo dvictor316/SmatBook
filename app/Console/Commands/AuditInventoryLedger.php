@@ -232,6 +232,29 @@ class AuditInventoryLedger extends Command
                         });
                 });
             }
+
+            // Deleting a POS invoice restores its stock and soft-deletes the
+            // original sale journals. That stock-in must not be treated as a
+            // new receipt requiring another Inventory debit.
+            if (Schema::hasColumns('inventory_history', ['company_id', 'remarks', 'reference'])
+                && Schema::hasColumns('sales', ['company_id', 'invoice_no', 'deleted_at', 'deletion_snapshot'])) {
+                $unmatched->whereNotExists(function ($historyMatch) use ($company, $cutoff) {
+                    $historyMatch->selectRaw('1')->from('inventory_history as h')
+                        ->where('h.company_id', $company->id)
+                        ->whereDate('h.created_at', '<=', $cutoff)
+                        ->whereRaw("LOWER(TRIM(h.type)) = 'in'")
+                        ->whereRaw("LOWER(TRIM(h.reference)) = 'sale deletion'")
+                        ->where('h.quantity', '>', 0)
+                        ->whereRaw('CAST(h.id AS CHAR) = SUBSTR(purchases.purchase_no, 10)')
+                        ->whereExists(function ($sale) {
+                            $sale->selectRaw('1')->from('sales')
+                                ->whereColumn('sales.company_id', 'h.company_id')
+                                ->whereColumn('sales.invoice_no', 'h.remarks')
+                                ->whereNotNull('sales.deleted_at')
+                                ->whereNotNull('sales.deletion_snapshot');
+                        });
+                });
+            }
         }
         $this->info('Stock-in records without a matching Inventory debit by bill, stock-adjustment, or GRN posting');
         $candidates = (clone $unmatched)->select('branch_id', 'branch_name')
