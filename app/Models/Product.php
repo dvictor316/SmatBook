@@ -40,6 +40,32 @@ class Product extends Model
         return $label;
     }
 
+    public static function hasInventoryContext(): bool
+    {
+        return trim((string) self::$inventoryContext) !== '';
+    }
+
+    public function increment($column, $amount = 1, array $extra = [])
+    {
+        $this->guardStockMutation($column);
+
+        return parent::increment($column, $amount, $extra);
+    }
+
+    public function decrement($column, $amount = 1, array $extra = [])
+    {
+        $this->guardStockMutation($column);
+
+        return parent::decrement($column, $amount, $extra);
+    }
+
+    private function guardStockMutation(string $column): void
+    {
+        if ($column === 'stock' && !$this->skipInventoryHistory && !self::hasInventoryContext()) {
+            throw new \LogicException('Product stock must be changed through a purchase, goods receipt, return, or stock adjustment.');
+        }
+    }
+
     protected $fillable = [
         'user_id',
         'company_id',

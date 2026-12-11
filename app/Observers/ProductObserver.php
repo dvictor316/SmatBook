@@ -13,6 +13,18 @@ use Illuminate\Support\Facades\DB;
 
 class ProductObserver
 {
+    /** Reject model-level stock edits unless the caller identifies a stock workflow. */
+    public function updating(Product $product): void
+    {
+        if ($product->skipInventoryHistory || !$product->isDirty('stock')) {
+            return;
+        }
+
+        if (!Product::hasInventoryContext()) {
+            throw new \LogicException('Product stock must be changed through a purchase, goods receipt, return, or stock adjustment.');
+        }
+    }
+
     // Automatically logs when a NEW product is added
     public function created(Product $product)
     {
@@ -69,7 +81,7 @@ class ProductObserver
         if ($product->skipInventoryHistory) {
             return;
         }
-        if ($product->isDirty('stock')) {
+        if ($product->wasChanged('stock')) {
             $oldStock = $product->getOriginal('stock');
             $newStock = $product->stock;
             $diff = $newStock - $oldStock;

@@ -327,6 +327,7 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
         if (Schema::hasColumn('products', 'stock_quantity')) {
             $product->stock_quantity = $nextStock;
         }
+        Product::setInventoryContext($delta >= 0 ? 'Purchase' : 'Purchase Return');
         $product->save();
         if ($branchQuantity !== null) {
             $branchStock ??= new ProductBranchStock(['product_id' => $product->id, 'branch_id' => (string) $branch['id']]);
