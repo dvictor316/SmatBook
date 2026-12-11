@@ -1778,6 +1778,56 @@ class ReportIntegrityTest extends TestCase
         $this->assertSame(45.0, (float) $breakdown->first()->total);
     }
 
+    public function test_profit_loss_includes_manual_journals_for_revenue_expense_and_cost_of_sales_accounts(): void
+    {
+        [$user, $company] = $this->businessUser();
+        $this->withoutReportAccessMiddleware()->actingAs($user)->withSession($this->branchSession($company));
+
+        $cash = $this->account($company, 'Journal Test Cash', 'Asset', 'Bank');
+        $income = $this->account($company, 'Journal Revenue Account', 'Revenue', 'Other Income');
+        $utilities = $this->account($company, 'Journal Utilities', 'Expense', 'Operating Expense');
+        $costOfSales = $this->account($company, 'Cost of Goods Sold', 'Expense', 'Cost of Sales');
+        $payable = $this->account($company, 'Journal Test Payable', 'Liability', 'Accounts Payable');
+        $inventory = $this->account($company, 'Journal Test Inventory', 'Asset', 'Inventory');
+
+        foreach ([
+            [$cash, 1000, 0], [$income, 0, 1000],
+            [$utilities, 200, 0], [$payable, 0, 200],
+            [$costOfSales, 300, 0], [$inventory, 0, 300],
+        ] as [$account, $debit, $credit]) {
+            DB::table('transactions')->insert([
+                'account_id' => $account->id,
+                'company_id' => $company->id,
+                'branch_id' => 'hq',
+                'branch_name' => 'Headquarters',
+                'transaction_date' => now()->toDateString(),
+                'reference' => 'MANUAL-JOURNAL-PNL-TEST',
+                'description' => 'Manual journal P&L test',
+                'debit' => $debit,
+                'credit' => $credit,
+                'transaction_type' => Transaction::TYPE_JOURNAL,
+                'related_id' => 99001,
+                'related_type' => Transaction::class,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $date = now()->toDateString();
+        $response = $this->get(route('reports.profit-loss', ['start_date' => $date, 'end_date' => $date]))
+            ->assertOk();
+        $totals = $response->viewData('totals');
+
+        $this->assertSame(1000.0, round((float) $totals->total_income, 2));
+        $this->assertSame(300.0, round((float) $totals->total_purchase_expense, 2));
+        $this->assertSame(200.0, round((float) $totals->total_operating_expense, 2));
+        $this->assertSame(500.0, round((float) $totals->total_expense, 2));
+
+        $this->get(route('balance-sheet', ['end_date' => $date]))
+            ->assertOk()
+            ->assertViewHas('netIncome', 500.0);
+    }
+
     public function test_financial_ratios_are_calculated_from_scoped_ledger_balances(): void
     {
         [$user, $company] = $this->businessUser();

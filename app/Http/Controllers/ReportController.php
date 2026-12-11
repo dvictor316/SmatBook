@@ -4398,7 +4398,28 @@ class ReportController extends Controller
         // ── Manual Journal Adjustments: include revenue/expense journals ─────
         $journalIncomeByDate = collect();
         $journalExpenseByDate = collect();
+        $journalCostOfSalesByDate = collect();
         $manualExpenseBreakdown = collect();
+        $revenueAccountTypes = ['revenue', 'revenues', 'income', 'sales', 'turnover'];
+        $expenseAccountTypes = [
+            'expense', 'expenses', 'cost', 'costs', 'cogs', 'cost of sales',
+            'cost of goods sold', 'direct cost', 'direct costs', 'operating expense',
+            'operating expenses', 'administration', 'administrative expense',
+            'selling expense', 'selling expenses', 'overhead', 'overheads',
+        ];
+        $costOfSalesAccounts = function ($query): void {
+            $query->where(function ($classification) {
+                $classification->whereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) LIKE ?", ['%cost of goods sold%'])
+                    ->orWhereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) LIKE ?", ['%cost of sales%'])
+                    ->orWhereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) LIKE ?", ['%cogs%']);
+
+                if (Schema::hasColumn('accounts', 'sub_type')) {
+                    $classification->orWhereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) LIKE ?", ['%cost of goods sold%'])
+                        ->orWhereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) LIKE ?", ['%cost of sales%'])
+                        ->orWhereRaw("LOWER(TRIM(COALESCE(accounts.sub_type, ''))) LIKE ?", ['%cogs%']);
+                }
+            });
+        };
         $excludeCostOfSalesAccounts = function ($query): void {
             $query->whereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) NOT LIKE ?", ['%cost of goods sold%'])
                 ->whereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) NOT LIKE ?", ['%cost of sales%'])
@@ -4421,10 +4442,7 @@ class ReportController extends Controller
                 })
                 ->where('transactions.transaction_date', '>=', $startDate)
                 ->where('transactions.transaction_date', '<', Carbon::parse($endDate)->addDay()->toDateString())
-                ->where(function ($query) {
-                    $query->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['revenue'])
-                        ->orWhereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense']);
-                });
+                ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , array_merge($revenueAccountTypes, $expenseAccountTypes));
 
             if (Schema::hasColumn('transactions', 'deleted_at')) {
                 $journalBaseQuery->whereNull('transactions.deleted_at');
@@ -4438,14 +4456,14 @@ class ReportController extends Controller
             $applyBranch($journalBaseQuery, 'transactions');
 
             $journalIncomeByDate = (clone $journalBaseQuery)
-                ->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['revenue'])
+                ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , $revenueAccountTypes)
                 ->selectRaw('DATE(transactions.transaction_date) as txn_date, SUM(COALESCE(transactions.credit, 0) - COALESCE(transactions.debit, 0)) as total')
                 ->groupByRaw('DATE(transactions.transaction_date)')
                 ->get()
                 ->keyBy('txn_date');
 
             $journalExpenseQuery = (clone $journalBaseQuery)
-                ->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense']);
+                ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , $expenseAccountTypes);
             $excludeCostOfSalesAccounts($journalExpenseQuery);
             $journalExpenseByDate = $journalExpenseQuery
                 ->selectRaw('DATE(transactions.transaction_date) as txn_date, SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0)) as total')
@@ -4454,7 +4472,7 @@ class ReportController extends Controller
                 ->keyBy('txn_date');
 
             $manualExpenseQuery = (clone $journalBaseQuery)
-                ->whereRaw('LOWER(COALESCE(accounts.type, "")) = ?', ['expense']);
+                ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , $expenseAccountTypes);
             $excludeCostOfSalesAccounts($manualExpenseQuery);
             $manualExpenseBreakdown = $manualExpenseQuery
                 ->selectRaw('COALESCE(NULLIF(TRIM(accounts.name), ""), "Manual Journal Expense") as name, SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0)) as total')
@@ -4462,6 +4480,17 @@ class ReportController extends Controller
                 ->havingRaw('ABS(SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0))) > 0.0001')
                 ->orderBy('name')
                 ->get();
+
+            $journalCostOfSalesQuery = (clone $journalBaseQuery)
+                ->where('transactions.transaction_type', Transaction::TYPE_JOURNAL)
+                ->where('transactions.related_type', Transaction::class)
+                ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , $expenseAccountTypes);
+            $costOfSalesAccounts($journalCostOfSalesQuery);
+            $journalCostOfSalesByDate = $journalCostOfSalesQuery
+                ->selectRaw('DATE(transactions.transaction_date) as txn_date, SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0)) as total')
+                ->groupByRaw('DATE(transactions.transaction_date)')
+                ->get()
+                ->keyBy('txn_date');
         }
 
         if ($manualExpenseBreakdown->isNotEmpty()) {
@@ -4501,14 +4530,16 @@ class ReportController extends Controller
             ->merge($stockDamageByDate->keys())
             ->merge($journalIncomeByDate->keys())
             ->merge($journalExpenseByDate->keys())
+            ->merge($journalCostOfSalesByDate->keys())
             ->unique()->sort()->values();
 
-        $dailyRows = $allDates->map(function ($date) use ($salesByDate, $salesReturnsByDate, $cogsByDate, $returnedCogsByDate, $expensesByDate, $depreciationByDate, $stockDamageByDate, $journalIncomeByDate, $journalExpenseByDate) {
+        $dailyRows = $allDates->map(function ($date) use ($salesByDate, $salesReturnsByDate, $cogsByDate, $returnedCogsByDate, $expensesByDate, $depreciationByDate, $stockDamageByDate, $journalIncomeByDate, $journalExpenseByDate, $journalCostOfSalesByDate) {
             $income = (float) ($salesByDate[$date]->total ?? 0)
                 - (float) ($salesReturnsByDate[$date]->total ?? 0)
                 + (float) ($journalIncomeByDate[$date]->total ?? 0);
             $purchases = max(0, (float) ($cogsByDate[$date]->total ?? 0)
-                - (float) ($returnedCogsByDate[$date]->total ?? 0));
+                - (float) ($returnedCogsByDate[$date]->total ?? 0)
+                + (float) ($journalCostOfSalesByDate[$date]->total ?? 0));
             $opex = (float) ($expensesByDate[$date]->total ?? 0)
                 + (float) ($depreciationByDate[$date]->total ?? 0)
                 + (float) ($stockDamageByDate[$date]->total ?? 0)
