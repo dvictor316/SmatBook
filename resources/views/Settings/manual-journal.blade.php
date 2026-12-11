@@ -252,18 +252,49 @@
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
                                 <div>
                                     <h5 class="mb-1">Recent Journal Entries</h5>
-                                    <p class="text-muted mb-0">Latest manual journals grouped by reference.</p>
+                                    <p class="text-muted mb-0">Latest manual journals grouped by entry.</p>
                                 </div>
                             </div>
 
                             @forelse($recentJournalGroups as $reference => $entries)
+                                @php
+                                    $journalPosting = $entries->first(fn ($entry) =>
+                                        $entry->related_type === \App\Models\Transaction::class
+                                        && (int) $entry->related_id === (int) $entry->id
+                                    ) ?? $entries->first();
+                                    $canDeleteJournal = auth()->user()?->canManageRoles()
+                                        && $journalPosting?->related_type === \App\Models\Transaction::class
+                                        && (int) $journalPosting?->related_id === (int) $journalPosting?->id;
+                                @endphp
                                 <div class="border rounded-4 p-3 mb-3">
                                     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                                         <div>
-                                            <strong>{{ $reference }}</strong>
-                                            <div class="text-muted small">{{ optional($entries->first()->transaction_date)->format('d M Y') }}</div>
+                                            <strong>{{ $journalPosting->reference ?: 'JRNL-' . $journalPosting->id }}</strong>
+                                            <div class="text-muted small">{{ optional($journalPosting->transaction_date)->format('d M Y') }}</div>
                                         </div>
-                                        <span class="badge bg-light text-dark">{{ $entries->count() }} line(s)</span>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-light text-dark">{{ $entries->count() }} line(s)</span>
+                                            @if($canDeleteJournal)
+                                                <details>
+                                                    <summary class="btn btn-outline-danger btn-sm">Delete journal</summary>
+                                                    <div class="border rounded p-3 mt-2 bg-white" style="min-width:min(320px, 80vw)">
+                                                        <p class="small mb-2">This removes all lines in this journal from active reports. The deletion reason and original lines are retained in the audit log.</p>
+                                                        <button type="button" class="btn btn-danger btn-sm"
+                                                            onclick="if (window.confirm('Are you sure you are ready to delete this complete journal entry?')) { const form = this.nextElementSibling; form.hidden = false; this.hidden = true; form.querySelector('input[name=reason]').focus(); }">
+                                                            Continue to password
+                                                        </button>
+                                                        <form method="POST" hidden action="{{ route('settings.manual-journal.delete', $journalPosting->id) }}" class="mt-2">
+                                                            @csrf
+                                                            <label class="form-label small mb-1">Reason for deletion</label>
+                                                            <input name="reason" class="form-control form-control-sm mb-2" maxlength="150" required>
+                                                            <label class="form-label small mb-1">Your login password</label>
+                                                            <input name="password" type="password" class="form-control form-control-sm mb-2" autocomplete="current-password" required>
+                                                            <button class="btn btn-danger btn-sm" type="submit">Confirm delete</button>
+                                                        </form>
+                                                    </div>
+                                                </details>
+                                            @endif
+                                        </div>
                                     </div>
                                     <div class="table-responsive">
                                         <table class="table table-sm align-middle mb-0">

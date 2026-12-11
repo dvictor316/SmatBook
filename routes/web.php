@@ -1544,6 +1544,10 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         Route::post('/settings/bank-statement-lines/{line}/unmatch', 'unmatchBankStatementLine')->middleware('plan.access:basic,professional,enterprise')->name('settings.bank-statement-lines.unmatch');
         Route::post('/settings/bank-reconciliation/adjustment', 'storeBankReconciliationAdjustment')->middleware('plan.access:basic,professional,enterprise')->name('settings.bank-reconciliation.adjustment');
         Route::post('/settings/manual-journal', 'storeManualJournal')->middleware('plan.access:basic,professional,enterprise')->name('settings.manual-journal.store');
+        Route::post('/settings/manual-journal/{entryId}/delete', [\App\Http\Controllers\GeneralLedgerController::class, 'deletePosting'])
+            ->whereNumber('entryId')
+            ->middleware(['plan.access:basic,professional,enterprise', 'throttle:6,1,ledger-delete'])
+            ->name('settings.manual-journal.delete');
         Route::prefix('settings')->group(function () {
             Route::get('/bank-account', 'bank_account')->middleware('plan.access:basic,professional,enterprise')->name('bank-account');
             Route::get('/branches', 'branches')->name('branches.index');

@@ -66,6 +66,51 @@ class LedgerReversalTest extends TestCase
             - Transaction::where('account_id', $cash->id)->sum('credit'));
     }
 
+    public function test_manual_journal_can_be_deleted_from_settings_with_confirmation_password_and_audit(): void
+    {
+        $admin = $this->workspace();
+        $cash = Account::create(['company_id' => $admin->company_id, 'name' => 'Manual Delete Cash', 'code' => '101', 'type' => 'Asset']);
+        $equity = Account::create(['company_id' => $admin->company_id, 'name' => 'Manual Delete Equity', 'code' => '301', 'type' => 'Equity']);
+
+        $this->post(route('settings.manual-journal.store'), [
+            'transaction_date' => now()->toDateString(),
+            'reference' => 'MANUAL-DELETE-TEST',
+            'description' => 'Journal created for delete flow test',
+            'lines' => [
+                ['account_id' => $cash->id, 'debit' => 75],
+                ['account_id' => $equity->id, 'credit' => 75],
+            ],
+        ])->assertSessionHas('success');
+
+        $journalLines = Transaction::where('reference', 'MANUAL-DELETE-TEST')->orderBy('id')->get();
+        $this->assertCount(2, $journalLines);
+        $this->assertSame(Transaction::class, $journalLines->first()->related_type);
+        $this->assertSame((int) $journalLines->first()->id, (int) $journalLines->first()->related_id);
+        $this->assertTrue($admin->canManageRoles());
+        $journalPage = $this->get(route('manual-journal'))->assertOk();
+        $listedJournalIds = $journalPage->viewData('recentJournalGroups')->flatten()->pluck('id')->all();
+        $this->assertContains($journalLines->first()->id, $listedJournalIds, json_encode($listedJournalIds));
+        $this->assertTrue(str_contains($journalPage->getContent(), 'Delete journal'));
+        $this->assertTrue(str_contains($journalPage->getContent(), 'Continue to password'));
+
+        $this->post(route('settings.manual-journal.delete', $journalLines->first()->id), [
+            'password' => 'incorrect-password', 'reason' => 'Wrong journal entry',
+        ])->assertSessionHasErrors('password');
+        $this->assertSame(2, Transaction::where('reference', 'MANUAL-DELETE-TEST')->count());
+
+        $this->post(route('settings.manual-journal.delete', $journalLines->first()->id), [
+            'password' => 'ledger-password', 'reason' => 'Wrong journal entry',
+        ])->assertRedirect(route('manual-journal'))->assertSessionHas('success');
+
+        $this->assertSame(0, Transaction::where('reference', 'MANUAL-DELETE-TEST')->count());
+        $this->assertSame(2, Transaction::withTrashed()->where('reference', 'MANUAL-DELETE-TEST')->count());
+        $this->assertDatabaseHas('activity_logs', [
+            'company_id' => $admin->company_id,
+            'module' => 'General Ledger',
+            'action' => 'posting_deleted',
+        ]);
+    }
+
     public function test_deleted_product_opening_requires_an_admin_password_and_reverses_the_whole_journal_once(): void
     {
         $admin = $this->workspace();

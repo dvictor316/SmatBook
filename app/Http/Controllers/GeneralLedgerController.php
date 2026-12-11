@@ -303,7 +303,9 @@ class GeneralLedgerController extends Controller
             $alreadyReversed = Transaction::withoutGlobalScopes()
                 ->where('company_id', $companyId)
                 ->whereNull('deleted_at')
+                ->where('transaction_type', Transaction::TYPE_ADJUSTMENT)
                 ->where('related_type', Transaction::class)
+                ->where('reference', 'like', 'REV-GL-%')
                 ->whereIn('related_id', $posting->modelKeys())
                 ->exists();
 
@@ -347,7 +349,10 @@ class GeneralLedgerController extends Controller
             return (string) $entry->reference;
         }, 3);
 
-        return redirect()->route('general-ledger', ['reference' => $reference])
-            ->with('success', 'The balanced posting was removed from active ledger reports. The deleted lines and reason were retained in the activity log.');
+        $redirect = $request->routeIs('settings.manual-journal.delete')
+            ? redirect()->route('manual-journal')
+            : redirect()->route('general-ledger', ['reference' => $reference]);
+
+        return $redirect->with('success', 'The balanced posting was removed from active ledger reports. The deleted lines and reason were retained in the activity log.');
     }
 }

@@ -979,7 +979,7 @@ class SettingController extends Controller
         if (Schema::hasTable('accounts')) {
             $accounts = Account::query()
                 ->where('is_active', true)
-                ->orderByRaw("FIELD(type, 'Asset', 'Liability', 'Equity', 'Revenue', 'Expense')")
+                ->orderByRaw("CASE type WHEN 'Asset' THEN 1 WHEN 'Liability' THEN 2 WHEN 'Equity' THEN 3 WHEN 'Revenue' THEN 4 WHEN 'Expense' THEN 5 ELSE 6 END")
                 ->orderBy('code')
                 ->get();
         }
@@ -992,7 +992,7 @@ class SettingController extends Controller
                 ->orderByDesc('id')
                 ->limit(60)
                 ->get()
-                ->groupBy(fn ($entry) => $entry->reference ?: 'JRNL-' . $entry->id)
+                ->groupBy(fn ($entry) => (int) ($entry->related_id ?: $entry->id))
                 ->take(12);
         }
 
