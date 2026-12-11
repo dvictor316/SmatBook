@@ -17,7 +17,8 @@ class AuditInventoryLedger extends Command
     protected $signature = 'ledger:audit-inventory
         {company : Exact company name or numeric ID}
         {--as-of= : Report cutoff in YYYY-MM-DD format}
-        {--details : List individual inventory ledger postings for source tracing}';
+        {--details : List individual inventory ledger postings for source tracing}
+        {--trace-limit=15 : Number of unmatched stock-in source rows to print (max 500)}';
 
     protected $description = 'Inspect inventory postings and unmatched stock-in records for one business without making changes';
 
@@ -43,6 +44,7 @@ class AuditInventoryLedger extends Command
         }
 
         $company = $companies->first();
+        $traceLimit = max(1, min(500, (int) $this->option('trace-limit')));
         $inventoryAccounts = DB::table('accounts')->select('id')
             ->where('company_id', $company->id)->whereNull('deleted_at')
             ->whereRaw("LOWER(type) IN ('asset', 'assets', 'inventory', 'stock')")
@@ -241,7 +243,7 @@ class AuditInventoryLedger extends Command
             $row->records,
             $this->money($row->recorded_value),
         ]));
-        $examples = (clone $unmatched)->orderByDesc('total_amount')->orderBy('id')->limit(15)
+        $examples = (clone $unmatched)->orderByDesc('total_amount')->orderBy('id')->limit($traceLimit)
             ->get(['purchase_no', 'branch_name', 'total_amount']);
         if ($examples->isNotEmpty()) {
             $this->table(['Stock-in reference', 'Branch', 'Recorded value'], $examples->map(fn ($row) => [
@@ -251,13 +253,13 @@ class AuditInventoryLedger extends Command
             ]));
         }
 
-        $this->traceStockHistory($unmatched, (int) $company->id, $cutoff);
+        $this->traceStockHistory($unmatched, (int) $company->id, $cutoff, $traceLimit);
         $this->line('Match these records to source documents before posting corrections. Separate journals may already cover some receipts.');
 
         return self::SUCCESS;
     }
 
-    private function traceStockHistory(Builder $unmatched, int $companyId, string $cutoff): void
+    private function traceStockHistory(Builder $unmatched, int $companyId, string $cutoff, int $traceLimit): void
     {
         if (!Schema::hasColumns('inventory_history', ['company_id', 'branch_id', 'branch_name', 'reference'])) {
             return;
@@ -265,8 +267,8 @@ class AuditInventoryLedger extends Command
 
         $groups = [];
         $examples = collect();
-        $unmatched->reorder()->select(['id', 'purchase_no', 'total_amount'])
-            ->chunkById(300, function ($purchases) use ($companyId, $cutoff, &$groups, &$examples) {
+            $unmatched->reorder()->select(['id', 'purchase_no', 'total_amount'])
+            ->chunkById(300, function ($purchases) use ($companyId, $cutoff, &$groups, &$examples, $traceLimit) {
                 $historyId = static function (string $reference): ?int {
                     return preg_match('/^AUTO-STK-([1-9][0-9]*)$/', $reference, $matches) ? (int) $matches[1] : null;
                 };
@@ -307,7 +309,7 @@ class AuditInventoryLedger extends Command
                         'amount' => (float) $purchase->total_amount,
                     ]);
                 }
-                $examples = $examples->sortByDesc('amount')->take(15)->values();
+                $examples = $examples->sortByDesc('amount')->take($traceLimit)->values();
             });
 
         if ($groups === []) {
