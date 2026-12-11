@@ -163,8 +163,7 @@ class GeneralLedgerController extends Controller
 
     private function deletableEntries($entries): array
     {
-        return $entries->filter(fn ($entry) => $this->isManualJournal($entry)
-            || $this->isInventoryCountAdjustment($entry))
+        return $entries->filter(fn ($entry) => $this->isManualJournal($entry))
             ->pluck('id')->flip()->all();
     }
 
@@ -278,8 +277,11 @@ class GeneralLedgerController extends Controller
 
         $reference = DB::transaction(function () use ($request, $entryId, $validated, $companyId, $branch) {
             $entry = $this->statementLedger($request, now(), $branch)->lockForUpdate()->findOrFail($entryId);
-            if (!$this->isManualJournal($entry) && !$this->isInventoryCountAdjustment($entry)) {
-                throw ValidationException::withMessages(['reason' => 'Delete is available only for manual journals and stock count adjustments. Correct other postings from their source document.']);
+            if ($this->isInventoryCountAdjustment($entry)) {
+                throw ValidationException::withMessages(['reason' => 'This stock adjustment is linked to an inventory movement. It cannot be deleted from General Ledger; correct the stock through Inventory so the stock records and ledger stay synchronized.']);
+            }
+            if (!$this->isManualJournal($entry)) {
+                throw ValidationException::withMessages(['reason' => 'Delete is available only for manual journals. Correct other postings from their source document.']);
             }
 
             $posting = Transaction::withoutGlobalScopes()

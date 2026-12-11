@@ -181,6 +181,8 @@
                                                 </form>
                                             </div>
                                         </details>
+                                    @elseif($entry->transaction_type === \App\Models\Transaction::TYPE_ADJUSTMENT && str_starts_with((string) $entry->reference, 'STK-ADJ-'))
+                                        <span class="d-inline-block mt-2 small text-muted">Correct from Inventory to keep stock and ledger aligned.</span>
                                     @endif
                                 </td>
                             </tr>
