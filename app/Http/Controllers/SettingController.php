@@ -1986,6 +1986,7 @@ class SettingController extends Controller
             'transaction_date' => 'required|date',
             'reference' => 'nullable|string|max:100',
             'description' => 'nullable|string|max:1000',
+            'inventory_posting_confirmed' => 'nullable|boolean',
             'lines' => 'required|array|min:2',
             'lines.*.account_id' => 'required|exists:accounts,id',
             'lines.*.debit' => 'nullable|numeric|min:0',
@@ -2027,7 +2028,7 @@ class SettingController extends Controller
 
         $reference = trim((string) ($validated['reference'] ?? ''));
         if ($reference === '') {
-            $reference = 'JRNL-' . now()->format('Ymd-His');
+            $reference = 'JRNL-' . now()->format('Ymd-His') . '-' . Str::upper(Str::random(5));
         }
 
         $companyId = (int) (session('current_tenant_id') ?? $request->user()?->company_id ?? 0);
@@ -2037,13 +2038,49 @@ class SettingController extends Controller
             return redirect()->back()->withInput()->with('error', 'Select an active branch before posting a manual journal.');
         }
 
+        if (preg_match('/^(STK-ADJ-|REV-GL-|PROD-OB-)/i', $reference)) {
+            return redirect()->back()->withInput()->withErrors([
+                'reference' => 'This reference is reserved for a system-generated inventory or ledger posting. Use a new journal reference; correct stock through Inventory or Purchases.',
+            ]);
+        }
+
         DB::transaction(function () use ($validated, $lines, $reference, $request, $companyId, $branchId, $branchName) {
             $transactionColumns = Schema::getColumnListing('transactions');
 
             $accountIds = $lines->pluck('account_id')->unique();
-            if ($companyId <= 0 || Account::withoutGlobalScopes()->whereNull('deleted_at')->where('company_id', $companyId)
-                ->whereIn('id', $accountIds)->count() !== $accountIds->count()) {
+            $selectedAccounts = Account::withoutGlobalScopes()->whereNull('deleted_at')->where('company_id', $companyId)
+                ->whereIn('id', $accountIds)->get(['id', 'name', 'type']);
+            if ($companyId <= 0 || $selectedAccounts->count() !== $accountIds->count()) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['lines' => 'Select accounts from the active business.']);
+            }
+
+            $referenceQuery = DB::table('transactions')
+                ->whereRaw('UPPER(TRIM(reference)) = ?', [Str::upper(trim($reference))]);
+            if (Schema::hasColumn('transactions', 'company_id')) {
+                $referenceQuery->where('company_id', $companyId);
+            }
+            if (Schema::hasColumn('transactions', 'branch_id')) {
+                $branchId === '' ? $referenceQuery->whereNull('branch_id') : $referenceQuery->where('branch_id', $branchId);
+            }
+            if ($referenceQuery->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'reference' => 'This reference is already recorded for this business and branch. Use a unique journal reference to avoid duplicating a source transaction.',
+                ]);
+            }
+
+            $touchesInventory = $selectedAccounts->contains(fn ($account) =>
+                preg_match('/inventory|stock/i', (string) $account->name)
+                || preg_match('/inventory|stock/i', (string) $account->type)
+            );
+            if ($touchesInventory && !($validated['inventory_posting_confirmed'] ?? false)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'inventory_posting_confirmed' => 'Confirm that you checked the stock count and source records, and that this journal does not duplicate a purchase, sale, or inventory adjustment.',
+                ]);
+            }
+            if ($touchesInventory && mb_strlen(trim((string) ($validated['description'] ?? ''))) < 10) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'description' => 'Add a clear reason of at least 10 characters for a journal that changes Inventory or Stock accounts.',
+                ]);
             }
 
             $journalId = null;

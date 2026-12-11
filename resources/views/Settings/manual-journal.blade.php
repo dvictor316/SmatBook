@@ -150,6 +150,9 @@
                 <div class="journal-shell">
                     <div class="card journal-card">
                         <div class="card-body">
+                            <div class="alert alert-info" role="note">
+                                <strong>Inventory safeguard:</strong> Record stock received through Purchases and stock counts through Inventory. Do not reuse stock or reversal references in a manual journal. Journals that change Inventory/Stock accounts require a clear reason and confirmation that the stock count and source records were checked.
+                            </div>
                             <form method="POST" action="{{ route('settings.manual-journal.store') }}" id="manualJournalForm">
                                 @csrf
                                 <div class="row g-3 mb-3">
@@ -238,6 +241,16 @@
 
                                 <div class="journal-line-helper">
                                     Enter only one side per row. Use one row for the debit account and another row for the credit account.
+                                </div>
+
+                                <div class="form-check mt-3">
+                                    <input class="form-check-input" type="checkbox" name="inventory_posting_confirmed" value="1" id="inventoryPostingConfirmed" {{ old('inventory_posting_confirmed') ? 'checked' : '' }}>
+                                    <label class="form-check-label" for="inventoryPostingConfirmed">
+                                        I checked the stock count and source records and confirmed this journal does not duplicate a purchase, sale, or inventory adjustment.
+                                    </label>
+                                    @error('inventory_posting_confirmed')
+                                        <div class="text-danger small mt-1">{{ $message }}</div>
+                                    @enderror
                                 </div>
 
                                 <div class="text-end mt-4">

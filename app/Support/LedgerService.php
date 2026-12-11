@@ -738,12 +738,47 @@ class LedgerService
         self::$currentCompanyId = $companyId;
         $inventory = self::resolveAccount('Inventory', 'Asset', ['inventory', 'stock'], 'AUTO-AST-INV');
         $adjustments = self::resolveAccount('Inventory Adjustments', 'Expense', [], 'AUTO-EXP-INV-ADJ');
+        $reference = 'STK-ADJ-'.$historyId;
+        $existingPostingQuery = Transaction::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('reference', $reference)
+            ->where('transaction_type', Transaction::TYPE_ADJUSTMENT)
+            ->where('related_type', Product::class)
+            ->where('related_id', $product->id);
+        if (Schema::hasColumn('transactions', 'deleted_at')) {
+            $existingPostingQuery->whereNull('deleted_at');
+        }
+        if (Schema::hasColumn('transactions', 'branch_id')) {
+            $branchId = $branch['id'] ?? null;
+            $branchId === null
+                ? $existingPostingQuery->whereNull('branch_id')
+                : $existingPostingQuery->where('branch_id', $branchId);
+        }
+        $existingPosting = $existingPostingQuery->get();
+        if ($existingPosting->isNotEmpty()) {
+            $debitAccountId = $quantityChange > 0 ? $inventory->id : $adjustments->id;
+            $creditAccountId = $quantityChange > 0 ? $adjustments->id : $inventory->id;
+            $isCompleteBalancedPosting = $existingPosting->count() === 2
+                && round((float) $existingPosting->sum('debit'), 2) === $amount
+                && round((float) $existingPosting->sum('credit'), 2) === $amount
+                && $existingPosting->contains(fn ($line) => (int) $line->account_id === (int) $debitAccountId
+                    && round((float) $line->debit, 2) === $amount && (float) $line->credit === 0.0)
+                && $existingPosting->contains(fn ($line) => (int) $line->account_id === (int) $creditAccountId
+                    && round((float) $line->credit, 2) === $amount && (float) $line->debit === 0.0);
+
+            if ($isCompleteBalancedPosting) {
+                return;
+            }
+
+            throw new \RuntimeException('An inventory adjustment ledger posting already exists but does not match this stock movement. Review it in General Ledger before retrying.');
+        }
+
         self::postDoubleEntry(
             debitAccountId: $quantityChange > 0 ? $inventory->id : $adjustments->id,
             creditAccountId: $quantityChange > 0 ? $adjustments->id : $inventory->id,
             amount: $amount,
             date: self::resolveDate(null),
-            reference: 'STK-ADJ-'.$historyId,
+            reference: $reference,
             description: 'Stock count adjustment: '.$product->name,
             transactionType: Transaction::TYPE_ADJUSTMENT,
             relatedId: $product->id,
