@@ -15,7 +15,8 @@ class AuditInventoryLedger extends Command
 {
     protected $signature = 'ledger:audit-inventory
         {company : Exact company name or numeric ID}
-        {--as-of= : Report cutoff in YYYY-MM-DD format}';
+        {--as-of= : Report cutoff in YYYY-MM-DD format}
+        {--details : List individual inventory ledger postings for source tracing}';
 
     protected $description = 'Inspect inventory postings and unmatched stock-in records for one business without making changes';
 
@@ -68,6 +69,32 @@ class AuditInventoryLedger extends Command
             $this->money($row->credits),
             $this->money($row->debits - $row->credits),
         ]));
+
+        if ($this->option('details')) {
+            $entries = (clone $postings)->join('accounts', 'accounts.id', '=', 'transactions.account_id')
+                ->orderBy('transactions.transaction_date')->orderBy('transactions.id')
+                ->limit(1000)
+                ->get([
+                    'transactions.id', 'transactions.transaction_date', 'transactions.reference',
+                    'transactions.transaction_type', 'transactions.related_type', 'transactions.related_id',
+                    'transactions.branch_name', 'accounts.name as account_name',
+                    'transactions.debit', 'transactions.credit',
+                ]);
+            $this->info('Individual inventory postings (first 1,000; use company/date to narrow the audit)');
+            $this->table(['ID', 'Date', 'Reference', 'Type', 'Related source', 'Related ID', 'Branch', 'Account', 'Debit', 'Credit'],
+                $entries->map(fn ($row) => [
+                    $row->id,
+                    substr((string) $row->transaction_date, 0, 10),
+                    $row->reference ?: '—',
+                    $row->transaction_type ?: '—',
+                    $row->related_type ? class_basename($row->related_type) : '—',
+                    $row->related_id ?: '—',
+                    $row->branch_name ?: 'Unassigned',
+                    $row->account_name,
+                    $this->money($row->debit),
+                    $this->money($row->credit),
+                ]));
+        }
 
         $purchaseDate = Schema::hasColumn('purchases', 'purchase_date')
             ? DB::raw('COALESCE(purchases.purchase_date, purchases.created_at)')
