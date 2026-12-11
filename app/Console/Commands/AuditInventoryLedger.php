@@ -147,6 +147,57 @@ class AuditInventoryLedger extends Command
                     });
             });
 
+            // Product stock changes made while recording a normal purchase also create
+            // an AUTO-STK mirror. Match that history movement to its real bill line and
+            // Inventory debit so a correctly posted bill is not reported as missing.
+            $purchaseUnits = Schema::hasColumn('purchase_items', 'stock_units')
+                ? 'COALESCE(NULLIF(i.stock_units, 0), '
+                    .(Schema::hasColumn('purchase_items', 'conversion_factor')
+                        ? 'i.qty * COALESCE(NULLIF(i.conversion_factor, 0), 1)'
+                        : 'i.qty').')'
+                : (Schema::hasColumn('purchase_items', 'conversion_factor')
+                    ? 'i.qty * COALESCE(NULLIF(i.conversion_factor, 0), 1)'
+                    : 'i.qty');
+            if (Schema::hasColumns('purchase_items', ['purchase_id', 'product_id', 'qty', 'created_at'])
+                && Schema::hasColumns('purchases', ['company_id', 'purchase_no', 'created_at'])) {
+                $unmatched->whereNotExists(function ($historyMatch) use ($company, $cutoff, $inventoryAccounts, $purchaseUnits) {
+                    $historyMatch->selectRaw('1')->from('inventory_history as h')
+                        ->where('h.company_id', $company->id)
+                        ->whereDate('h.created_at', '<=', $cutoff)
+                        ->whereRaw("LOWER(TRIM(h.type)) = 'in'")
+                        ->where('h.quantity', '>', 0)
+                        ->whereRaw('CAST(h.id AS CHAR) = SUBSTR(purchases.purchase_no, 10)')
+                        ->whereExists(function ($source) use ($company, $cutoff, $inventoryAccounts, $purchaseUnits) {
+                            $source->selectRaw('1')->from('purchase_items as i')
+                                ->join('purchases as p', 'p.id', '=', 'i.purchase_id')
+                                ->whereColumn('i.product_id', 'h.product_id')
+                                ->where('p.company_id', $company->id)
+                                ->where('p.purchase_no', 'not like', 'AUTO-STK-%')
+                                ->whereRaw('ABS(TIMESTAMPDIFF(SECOND, h.created_at, i.created_at)) <= 2')
+                                ->whereRaw("ABS(h.quantity - {$purchaseUnits}) < 0.00001")
+                                ->whereExists(function ($posting) use ($inventoryAccounts, $cutoff) {
+                                    $posting->selectRaw('1')->from('transactions as purchase_posting')
+                                        ->whereColumn('purchase_posting.company_id', 'p.company_id')
+                                        ->whereIn('purchase_posting.account_id', clone $inventoryAccounts)
+                                        ->where('purchase_posting.debit', '>', 0)
+                                        ->where('purchase_posting.transaction_type', Transaction::TYPE_PURCHASE)
+                                        ->whereNull('purchase_posting.deleted_at')
+                                        ->whereDate('purchase_posting.transaction_date', '<=', $cutoff)
+                                        ->where(function ($reference) {
+                                            $reference->where(function ($related) {
+                                                $related->where('purchase_posting.related_type', Purchase::class)
+                                                    ->whereColumn('purchase_posting.related_id', 'p.id');
+                                            })->orWhereColumn('purchase_posting.reference', 'p.purchase_no');
+                                        });
+                                    if (Schema::hasColumn('transactions', 'branch_id')
+                                        && Schema::hasColumn('inventory_history', 'branch_id')) {
+                                        $posting->whereColumn('purchase_posting.branch_id', 'h.branch_id');
+                                    }
+                                });
+                        });
+                });
+            }
+
             // Goods Received Notes post against the GRN itself, rather than the AUTO-STK mirror.
             if (Schema::hasTable('goods_received_notes')
                 && Schema::hasColumns('goods_received_notes', ['company_id', 'grn_number'])) {
@@ -180,7 +231,7 @@ class AuditInventoryLedger extends Command
                 });
             }
         }
-        $this->info('Stock-in records without a matching Inventory debit by purchase, stock-adjustment, or GRN posting');
+        $this->info('Stock-in records without a matching Inventory debit by bill, stock-adjustment, or GRN posting');
         $candidates = (clone $unmatched)->select('branch_id', 'branch_name')
             ->selectRaw('COUNT(*) AS records, SUM(total_amount) AS recorded_value')
             ->groupBy('branch_id', 'branch_name')->orderBy('branch_name')->orderBy('branch_id')->get();
