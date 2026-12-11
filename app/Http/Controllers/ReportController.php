@@ -4438,7 +4438,10 @@ class ReportController extends Controller
                     $journal->where('transactions.transaction_type', Transaction::TYPE_JOURNAL)
                         ->orWhere(fn ($adjustment) => $adjustment->where('transactions.transaction_type', Transaction::TYPE_ADJUSTMENT)
                             ->where('transactions.related_type', Product::class)
-                            ->where('transactions.reference', 'like', 'STK-ADJ-%'));
+                            ->where('transactions.reference', 'like', 'STK-ADJ-%'))
+                        ->orWhere(fn ($reversal) => $reversal->where('transactions.transaction_type', Transaction::TYPE_ADJUSTMENT)
+                            ->where('transactions.related_type', Transaction::class)
+                            ->where('transactions.reference', 'like', 'REV-GL-%'));
                 })
                 ->where('transactions.transaction_date', '>=', $startDate)
                 ->where('transactions.transaction_date', '<', Carbon::parse($endDate)->addDay()->toDateString())
@@ -4482,8 +4485,15 @@ class ReportController extends Controller
                 ->get();
 
             $journalCostOfSalesQuery = (clone $journalBaseQuery)
-                ->where('transactions.transaction_type', Transaction::TYPE_JOURNAL)
-                ->where('transactions.related_type', Transaction::class)
+                ->where(function ($posting) {
+                    $posting->where(fn ($journal) => $journal
+                        ->where('transactions.transaction_type', Transaction::TYPE_JOURNAL)
+                        ->where('transactions.related_type', Transaction::class))
+                        ->orWhere(fn ($reversal) => $reversal
+                            ->where('transactions.transaction_type', Transaction::TYPE_ADJUSTMENT)
+                            ->where('transactions.related_type', Transaction::class)
+                            ->where('transactions.reference', 'like', 'REV-GL-%'));
+                })
                 ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , $expenseAccountTypes);
             $costOfSalesAccounts($journalCostOfSalesQuery);
             $journalCostOfSalesByDate = $journalCostOfSalesQuery
