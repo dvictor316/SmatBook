@@ -186,8 +186,12 @@
                             <div class="col-md-4" id="edit_total_stock_field">
                                 <div class="form-group">
                                     <label class="field-label" id="edit_stock_label">Current Stock Balance *</label>
-                                    <input type="number" step="0.000001" min="0" name="stock" id="edit_total_stock" class="form-control" value="{{ old('stock', $product->active_branch_stock ?? $product->stock) }}" required>
-                                    <small class="field-note">This is the current sellable stock for the active branch{{ !empty($activeBranch['name'] ?? null) ? ' (' . $activeBranch['name'] . ')' : '' }}. Saving a change records a separate stock adjustment; the original opening balance remains unchanged.</small>
+                                    <input type="number" step="0.000001" min="0" name="stock" id="edit_total_stock" class="form-control" value="{{ old('stock', $product->active_branch_stock ?? $product->stock) }}" required @readonly($stockEntryLocked ?? false)>
+                                    @if($stockEntryLocked ?? false)
+                                        <div class="alert alert-info py-2 mt-2 mb-1">Stock is locked here because this product has stock history. Receive stock through Purchases → Bills. Use Inventory → Stock Adjustment for a counted correction.</div>
+                                    @else
+                                        <small class="field-note">This is the current sellable stock for the active branch{{ !empty($activeBranch['name'] ?? null) ? ' (' . $activeBranch['name'] . ')' : '' }}. Saving a change records a separate stock adjustment; the original opening balance remains unchanged.</small>
+                                    @endif
                                     <a class="small d-inline-block mt-1" href="{{ route('inventory.history', $product->id) }}">View read-only stock history</a>
                                 </div>
                             </div>
@@ -257,10 +261,10 @@
                         @endif
                         <div class="mt-2">
                             <div class="form-check">
-                                <input type="checkbox" class="form-check-input" id="edit_packaging_stock_toggle" @checked(old('stock_entry_mode') === 'packaging')>
+                                <input type="checkbox" class="form-check-input" id="edit_packaging_stock_toggle" @checked(!($stockEntryLocked ?? false) && old('stock_entry_mode') === 'packaging') @disabled($stockEntryLocked ?? false)>
                                 <label class="form-check-label" for="edit_packaging_stock_toggle">Enter stock as cartons, rolls, and loose pieces</label>
                             </div>
-                            <input type="hidden" name="stock_entry_mode" id="edit_stock_entry_mode" value="{{ old('stock_entry_mode', 'total') }}">
+                            <input type="hidden" name="stock_entry_mode" id="edit_stock_entry_mode" value="{{ ($stockEntryLocked ?? false) ? 'total' : old('stock_entry_mode', 'total') }}">
                             <input type="hidden" name="stock" id="edit_packaging_stock_value" value="" disabled>
                             <div id="edit_packaging_stock_fields" class="row mt-2" style="display: none;">
                                 <div class="col-md-4">

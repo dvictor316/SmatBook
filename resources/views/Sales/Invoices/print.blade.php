@@ -466,6 +466,8 @@
             ? $paymentDetails['pos_discount_breakdown']
             : [];
         $splitDetails = is_array($paymentDetails['split'] ?? null) ? $paymentDetails['split'] : [];
+        $walletAppliedAmount = max(0, (float) ($walletAppliedAmount ?? 0));
+        $walletBalanceAfter = isset($walletBalanceAfter) ? (float) $walletBalanceAfter : null;
         $splitLines = [];
 
         foreach ([
@@ -627,6 +629,12 @@
                                 <td class="text-muted">Applied</td>
                                 <td class="text-end fw-bold">₦{{ \App\Support\CompactNumber::format($appliedAmount, 2) }}</td>
                             </tr>
+                            @if($walletAppliedAmount > 0.00001)
+                                <tr><td class="text-muted">Advance Payment Applied</td><td class="text-end fw-bold">₦{{ \App\Support\CompactNumber::format($walletAppliedAmount, 2) }}</td></tr>
+                                @if($walletBalanceAfter !== null)
+                                    <tr><td class="text-muted">Wallet Balance After Payment</td><td class="text-end fw-bold">₦{{ \App\Support\CompactNumber::format($walletBalanceAfter, 2) }}</td></tr>
+                                @endif
+                            @endif
                             @if(abs($changeAmount) > 0.00001)
                                 <tr>
                                     <td class="text-muted">Change</td>

@@ -185,6 +185,12 @@
         $paymentMethodLabel = strtoupper($sale->payment_mode_label);
     @endphp
     <div class="payment-row"><span>Payment:</span><span>{{ $paymentMethodLabel }}</span></div>
+    @if((float) ($walletAppliedAmount ?? 0) > 0)
+        <div class="payment-row"><span>Advance Payment Applied:</span><span>{{ $money($walletAppliedAmount) }}</span></div>
+        @if(isset($walletBalanceAfter) && $walletBalanceAfter !== null)
+        <div class="payment-row"><span>Wallet Balance After Payment:</span><span>{{ $money($walletBalanceAfter) }}</span></div>
+        @endif
+    @endif
     @foreach(['cash' => 'Cash', 'transfer' => 'Transfer', 'card' => 'POS/Card'] as $key => $label)
         @if((float) ($split[$key] ?? 0) > 0)
             <div class="payment-row"><span>{{ $label }}</span><span>{{ $money($split[$key]) }}</span></div>

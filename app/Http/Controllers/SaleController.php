@@ -2676,6 +2676,7 @@ $sale = Sale::create([
         try {
             $receiptSale = $sale->fresh()->load(['items.product:id,name', 'customer', 'user:id,name']);
             $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($receiptSale);
+            $walletReceipt = $this->walletReceiptDetails($receiptSale);
             $receiptPaymentDetails = is_array($receiptSale->payment_details) ? $receiptSale->payment_details : [];
             $receiptInvoiceDiscount = is_array($receiptPaymentDetails['invoice_discount'] ?? null)
                 ? $receiptPaymentDetails['invoice_discount']
@@ -2725,6 +2726,8 @@ $sale = Sale::create([
                 'amount_paid' => (float) ($receiptSale->amount_paid ?? $receiptSale->paid ?? 0),
                 'balance' => (float) ($receiptSale->balance ?? 0),
                 'previous_customer_balance' => $previousCustomerBalance,
+                'wallet_amount' => $walletReceipt['amount'],
+                'wallet_balance_after' => $walletReceipt['balance_after'],
                 'change_amount' => (float) ($receiptSale->change_amount ?? 0),
                 'items' => $receiptItems,
             ];
@@ -2739,6 +2742,8 @@ $sale = Sale::create([
                 'company' => $receiptCompany,
                 'paperWidth' => $paperWidth,
                 'previousCustomerBalance' => $previousCustomerBalance,
+                'walletAppliedAmount' => $walletReceipt['amount'],
+                'walletBalanceAfter' => $walletReceipt['balance_after'],
                 'backUrl' => route('sales.invoice.show', $receiptSale->id),
             ])->render();
         } catch (\Throwable $receiptError) {
@@ -2782,6 +2787,7 @@ $sale = Sale::create([
             'user:id,name',
         ]);
         $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
+        $walletReceipt = $this->walletReceiptDetails($sale);
 
         $format = $request->query('format') === 'thermal' ? 'thermal' : 'standard';
         $paperWidth = in_array((int) $request->query('paper'), [58, 80], true)
@@ -2794,6 +2800,8 @@ $sale = Sale::create([
             'company' => $company,
             'paperWidth' => $paperWidth,
             'previousCustomerBalance' => $previousCustomerBalance,
+            'walletAppliedAmount' => $walletReceipt['amount'],
+            'walletBalanceAfter' => $walletReceipt['balance_after'],
             'backUrl' => route('sales.invoice.show', $sale->id),
         ]);
     }
@@ -2806,6 +2814,7 @@ $sale = Sale::create([
             'user:id,name',
         ]);
         $previousCustomerBalance = app(\App\Support\CustomerReceivables::class)->receiptPreviousBalance($sale);
+        $walletReceipt = $this->walletReceiptDetails($sale);
         $company = Company::find($sale->company_id) ?? auth()->user()?->company;
         $paperHeightMm = min(1500, max(170, 150 + ($sale->items->count() * 18)));
         $paperHeightPoints = $paperHeightMm * 72 / 25.4;
@@ -2815,6 +2824,8 @@ $sale = Sale::create([
             'company' => $company,
             'paperWidth' => 80,
             'previousCustomerBalance' => $previousCustomerBalance,
+            'walletAppliedAmount' => $walletReceipt['amount'],
+            'walletBalanceAfter' => $walletReceipt['balance_after'],
             'pdfMode' => true,
         ])->setPaper([0, 0, 80 * 72 / 25.4, $paperHeightPoints]);
 
@@ -2823,6 +2834,50 @@ $sale = Sale::create([
             'Content-Disposition' => 'attachment; filename="receipt-'.$sale->id.'.pdf"',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    private function walletReceiptDetails(Sale $sale): array
+    {
+        $details = $sale->payment_details;
+        if (is_string($details)) {
+            $details = json_decode($details, true);
+        }
+        $details = is_array($details) ? $details : [];
+        $amount = max(0, (float) ($details['wallet_applied'] ?? $details['wallet_requested'] ?? 0));
+        $paymentIds = [];
+
+        if (Schema::hasTable('payments') && Schema::hasColumn('payments', 'sale_id')) {
+            $payments = DB::table('payments')->where('sale_id', $sale->id);
+            if (Schema::hasColumn('payments', 'source')) {
+                $payments->where('source', 'customer_wallet_application');
+            }
+            if (Schema::hasColumn('payments', 'status')) {
+                $payments->whereNotIn('status', ['failed', 'cancelled', 'canceled', 'rejected', 'refunded', 'void']);
+            }
+            $paymentRows = $payments->get();
+            foreach ($paymentRows as $payment) {
+                $paymentIds[] = (int) $payment->id;
+                $amount = max($amount, (float) ($payment->wallet_amount ?? $payment->amount ?? 0));
+            }
+        }
+
+        $balanceAfter = null;
+        if ($amount > 0 && Schema::hasTable('customer_wallet_transactions')
+            && Schema::hasColumn('customer_wallet_transactions', 'source_type')
+            && Schema::hasColumn('customer_wallet_transactions', 'source_id')
+            && Schema::hasColumn('customer_wallet_transactions', 'balance_after')) {
+            $transactions = DB::table('customer_wallet_transactions')
+                ->where('customer_id', $sale->customer_id)
+                ->where('source_type', Payment::class)
+                ->whereIn('source_id', $paymentIds);
+            if (Schema::hasColumn('customer_wallet_transactions', 'status')) {
+                $transactions->where('status', 'Posted');
+            }
+            $balanceAfter = $transactions->orderByDesc('id')->value('balance_after');
+            $balanceAfter = $balanceAfter === null ? null : (float) $balanceAfter;
+        }
+
+        return ['amount' => $amount, 'balance_after' => $balanceAfter];
     }
 
     private function applyCustomerWalletToPosSale(Sale $sale, Customer $customer, array $activeBranch, float $requestedAmount): float

@@ -1864,6 +1864,7 @@ class ProductController extends Controller
     public function edit($id)
     {
         $product = Product::with('activeProductUnits')->findOrFail($id);
+        $stockEntryLocked = $this->productHasPostedStockMovement($product);
         $activeBranch = $this->getActiveBranchContext();
         $availableBranches = $this->getAvailableBranches();
         if (($activeBranch['scope'] ?? '') === 'all' && $availableBranches !== []) {
@@ -1917,7 +1918,8 @@ class ProductController extends Controller
             'priceLists',
             'priceListPrices',
             'fashionCatalogEnabled',
-            'variantProducts'
+            'variantProducts',
+            'stockEntryLocked'
         ));
     }
 
@@ -2376,6 +2378,12 @@ public function inventory(Request $request)
         }
         $validated['stock'] = (float) ($calculatedStock ?? (float) $product->stock);
         $existingBranchStock = $this->branchInventory->getAvailableStock($product, $stockBranch);
+        $stockEntryLocked = $this->productHasPostedStockMovement($product);
+        if ($stockEntryLocked && abs($validated['stock'] - $existingBranchStock) > 0.00001) {
+            return back()->withErrors([
+                'stock' => 'This product already has stock history. Receive new stock through Purchases → Bills, or correct a count through Inventory → Stock Adjustment.',
+            ])->withInput();
+        }
         if (abs($validated['stock'] - $existingBranchStock) > 0.00001) {
             $this->authorizeStockPermission('inventory.stock.edit');
             if ($validated['stock'] > $existingBranchStock) {
@@ -2402,7 +2410,7 @@ public function inventory(Request $request)
                 'units_per_roll' => 'Enter the number of sachets or loose pieces inside one roll before saving this roll product.'
             ])->withInput();
         }
-        if ($unitTypeChanged && $validated['unit_type'] === 'sachet' && $validated['stock_units'] < 1 && $validated['stock_rolls'] < 1 && $validated['stock_cartons'] < 1) {
+        if (!$stockEntryLocked && $unitTypeChanged && $validated['unit_type'] === 'sachet' && $validated['stock_units'] < 1 && $validated['stock_rolls'] < 1 && $validated['stock_cartons'] < 1) {
             return back()->withErrors([
                 'stock_units' => 'Enter opening stock for sachets, rolls, or cartons before saving this sachet product.'
             ])->withInput();
@@ -2415,8 +2423,11 @@ public function inventory(Request $request)
             unset($validated['reorder_quantity']);
         }
 
-        if (Schema::hasColumn('products', 'stock_quantity')) {
+        if (!$stockEntryLocked && Schema::hasColumn('products', 'stock_quantity')) {
             $validated['stock_quantity'] = $validated['stock'];
+        }
+        if ($stockEntryLocked) {
+            unset($validated['stock'], $validated['stock_quantity'], $validated['stock_cartons'], $validated['stock_rolls'], $validated['stock_units']);
         }
 
         $newImagePath = null;
@@ -2427,7 +2438,7 @@ public function inventory(Request $request)
                 $validated['image'] = $newImagePath;
             }
 
-            DB::transaction(function () use ($product, $validated, $cartonSellingPrice, $salesUnitNames, $priceListPrices, $stockBranch, $existingBranchStock) {
+            DB::transaction(function () use ($product, $validated, $cartonSellingPrice, $salesUnitNames, $priceListPrices, $stockBranch, $existingBranchStock, $stockEntryLocked) {
                 $product->inventoryMovementBranch = $stockBranch;
                 $product->skipInventoryHistory = true;
                 try {
@@ -2436,13 +2447,15 @@ public function inventory(Request $request)
                     $product->inventoryMovementBranch = null;
                     $product->skipInventoryHistory = false;
                 }
-                $this->branchInventory->setBranchStock($product, (float) $validated['stock'], $stockBranch);
-                app(\App\Observers\ProductObserver::class)->recordManualStockEdit(
-                    $product,
-                    (float) $validated['stock'] - $existingBranchStock,
-                    $stockBranch,
-                    (float) $existingBranchStock
-                );
+                if (!$stockEntryLocked) {
+                    $this->branchInventory->setBranchStock($product, (float) $validated['stock'], $stockBranch);
+                    app(\App\Observers\ProductObserver::class)->recordManualStockEdit(
+                        $product,
+                        (float) $validated['stock'] - $existingBranchStock,
+                        $stockBranch,
+                        (float) $existingBranchStock
+                    );
+                }
                 $this->syncProductUnitRows($product->fresh(['unit', 'baseUnit', 'purchaseUnit']), $salesUnitNames);
                 $this->applyCartonSellingPrice($product, $cartonSellingPrice);
                 $this->syncProductPriceListItems($product, $priceListPrices);
@@ -2462,6 +2475,42 @@ public function inventory(Request $request)
         $this->clearDashboardMetricsCache($stockBranch['id'] ?? null);
 
         return redirect()->route('product-list')->with('success', 'Product and stock details updated successfully.');
+    }
+
+    private function productHasPostedStockMovement(Product $product): bool
+    {
+        if (!Schema::hasTable('inventory_history')
+            || !Schema::hasColumn('inventory_history', 'product_id')
+            || !Schema::hasColumn('inventory_history', 'quantity')) {
+            return true;
+        }
+
+        $history = DB::table('inventory_history')
+            ->where('product_id', $product->id)
+            ->where('quantity', '>', 0);
+        if ($product->company_id && Schema::hasColumn('inventory_history', 'company_id')) {
+            $history->where('company_id', $product->company_id);
+        }
+        if ($history->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('transactions')
+            && Schema::hasColumn('transactions', 'related_type')
+            && Schema::hasColumn('transactions', 'related_id')
+            && DB::table('transactions')->where('related_type', Product::class)->where('related_id', $product->id)->exists()) {
+            return true;
+        }
+
+        foreach (['sale_items', 'purchase_items'] as $table) {
+            if (Schema::hasTable($table)
+                && Schema::hasColumn($table, 'product_id')
+                && DB::table($table)->where('product_id', $product->id)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
