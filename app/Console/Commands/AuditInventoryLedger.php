@@ -130,7 +130,7 @@ class AuditInventoryLedger extends Command
                     ->whereRaw("LOWER(TRIM(h.type)) = 'in'")
                     ->where('h.quantity', '>', 0)
                     ->whereRaw('CAST(h.id AS CHAR) = SUBSTR(purchases.purchase_no, 10)')
-                    ->whereExists(function ($posting) {
+                    ->whereExists(function ($posting) use ($inventoryAccounts, $cutoff) {
                         $posting->selectRaw('1')->from('transactions as stock_adjustment')
                             ->whereColumn('stock_adjustment.company_id', 'h.company_id')
                             ->whereIn('stock_adjustment.account_id', clone $inventoryAccounts)
@@ -157,11 +157,11 @@ class AuditInventoryLedger extends Command
                         ->whereRaw("LOWER(TRIM(h.type)) = 'in'")
                         ->where('h.quantity', '>', 0)
                         ->whereRaw('CAST(h.id AS CHAR) = SUBSTR(purchases.purchase_no, 10)')
-                        ->whereExists(function ($receipt) {
+                        ->whereExists(function ($receipt) use ($inventoryAccounts, $cutoff) {
                             $receipt->selectRaw('1')->from('goods_received_notes as grn')
                                 ->whereColumn('grn.company_id', 'h.company_id')
                                 ->whereRaw("LOWER(h.reference) LIKE CONCAT('%', LOWER(grn.grn_number), '%')")
-                                ->whereExists(function ($posting) {
+                                ->whereExists(function ($posting) use ($inventoryAccounts, $cutoff) {
                                     $posting->selectRaw('1')->from('transactions as grn_posting')
                                         ->whereColumn('grn_posting.company_id', 'grn.company_id')
                                         ->whereIn('grn_posting.account_id', clone $inventoryAccounts)
