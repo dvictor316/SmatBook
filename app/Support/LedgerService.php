@@ -141,7 +141,10 @@ class LedgerService
                 );
             }
 
-            $unitCost = (float) ($product->purchase_price ?? 0);
+            $unitCost = (float) ($product->inventory_cost ?? 0);
+            if ($unitCost <= 0) {
+                $unitCost = (float) ($product->purchase_price ?? 0);
+            }
 
             return $stockUnits > 0 && $unitCost > 0
                 ? round($stockUnits * $unitCost, 2)
@@ -675,7 +678,11 @@ class LedgerService
         ?string $date = null
     ): bool {
         $companyId = (int) ($companyId ?? $product->company_id ?? session('current_tenant_id') ?? Auth::user()?->company_id);
-        $amount = round($qty * (float) $product->purchase_price, 2);
+        $unitCost = (float) ($product->inventory_cost ?? 0);
+        if ($unitCost <= 0) {
+            $unitCost = (float) ($product->purchase_price ?? 0);
+        }
+        $amount = round($qty * $unitCost, 2);
         if (!self::isReady() || $companyId <= 0 || $qty <= 0 || $amount <= 0) {
             return false;
         }
@@ -719,7 +726,11 @@ class LedgerService
     public static function postInventoryCountAdjustment(Product $product, float $quantityChange, int $historyId, array $branch): void
     {
         $companyId = (int) ($product->company_id ?? session('current_tenant_id') ?? Auth::user()?->company_id);
-        $amount = round(abs($quantityChange) * (float) $product->purchase_price, 2);
+        $unitCost = (float) ($product->inventory_cost ?? 0);
+        if ($unitCost <= 0) {
+            $unitCost = (float) ($product->purchase_price ?? 0);
+        }
+        $amount = round(abs($quantityChange) * $unitCost, 2);
         if (!self::isReady() || $companyId <= 0 || $amount <= 0) {
             return;
         }

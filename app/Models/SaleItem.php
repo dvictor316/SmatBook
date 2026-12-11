@@ -52,7 +52,10 @@ class SaleItem extends Model
 
     public static function costPerSaleUnit(?Product $product, float $qty, ?string $unitType = null, ?float $stockUnits = null): ?float
     {
-        $baseUnitCost = (float) ($product?->purchase_price ?? 0);
+        $baseUnitCost = (float) ($product?->inventory_cost ?? 0);
+        if ($baseUnitCost <= 0) {
+            $baseUnitCost = (float) ($product?->purchase_price ?? 0);
+        }
         if (!$product || $baseUnitCost <= 0) {
             return null;
         }

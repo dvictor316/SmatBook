@@ -625,7 +625,14 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
                     $itemPayload['branch_name'] = $purchase->branch_name ?? $activeBranch['name'];
                 }
 
-                ReceivingPurchaseCost::apply($product, (float) $item['rate'], $lineUnit['conversion_factor'], $lineUnit['unit']);
+                ReceivingPurchaseCost::apply(
+                    $product,
+                    (float) $item['rate'],
+                    $lineUnit['conversion_factor'],
+                    $lineUnit['unit'],
+                    $stockQuantity,
+                    (float) ($product->stock ?? $product->stock_quantity ?? 0)
+                );
                 ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
                 PurchaseItem::create($itemPayload);
                 $this->applyPurchaseStockChange($product, $stockQuantity, $activeBranch);
@@ -944,7 +951,7 @@ public function show($id)
                 $factor = $lineUnit['conversion_factor'];
                 // An unchanged rate on an older bill must not replace a newer catalogue cost.
                 if (!isset($previousCosts[$product->id][(string) $factor][(string) round($rate, 2)])) {
-                    ReceivingPurchaseCost::apply($product, $rate, $factor, $lineUnit['unit']);
+                    ReceivingPurchaseCost::apply($product, $rate, $factor, $lineUnit['unit'], updateInventoryCost: false);
                 }
                 ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
                 PurchaseItem::create($itemPayload);

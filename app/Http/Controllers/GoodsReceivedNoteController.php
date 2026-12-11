@@ -255,6 +255,17 @@ class GoodsReceivedNoteController extends Controller
                     'total_cost'          => round($receivedQuantity * $unitCost, 2),
                 ]);
 
+                if (isset($item['unit_cost']) || $unitCost > 0) {
+                    ReceivingPurchaseCost::apply(
+                        $product,
+                        $unitCost,
+                        $stockQuantity / $receivedQuantity,
+                        $product->purchaseUnit?->symbol ?? '',
+                        $stockQuantity,
+                        (float) ($product->stock ?? $product->stock_quantity ?? 0)
+                    );
+                }
+
                 $product->inventoryMovementBranch = ['id' => $branchId, 'name' => session('active_branch_name')];
                 if (Schema::hasColumn('products', 'stock')) {
                     Product::setInventoryContext("Goods received {$grn->grn_number}");
@@ -273,10 +284,6 @@ class GoodsReceivedNoteController extends Controller
                     ],
                     (int) ($product->company_id ?? $companyId)
                 );
-                if (isset($item['unit_cost']) || $unitCost > 0) {
-                    ReceivingPurchaseCost::apply($product, $unitCost, $stockQuantity / $receivedQuantity,
-                        $product->purchaseUnit?->symbol ?? '');
-                }
                 ReceivingSellingPrice::apply($product, $item['sales_price'] ?? null);
             }
 

@@ -16,6 +16,13 @@ class ProductObserver
     // Automatically logs when a NEW product is added
     public function created(Product $product)
     {
+        if (app(SchemaColumnCache::class)->hasColumn('products', 'inventory_cost')
+            && (float) ($product->inventory_cost ?? 0) <= 0
+            && (float) ($product->purchase_price ?? 0) > 0) {
+            $product->inventory_cost = $product->purchase_price;
+            $product->saveQuietly();
+        }
+
         $payload = [
             'product_id' => $product->id,
             'quantity'   => $product->stock ?? 0,

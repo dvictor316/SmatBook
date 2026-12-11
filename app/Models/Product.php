@@ -52,6 +52,7 @@ class Product extends Model
         'wholesale_price',
         'special_price',
         'purchase_price', 
+        'inventory_cost',
         'stock', 
         'stock_quantity', // Added to maintain parity with controller logic
         'reorder_level',
@@ -80,6 +81,7 @@ class Product extends Model
         'storefront_photos' => 'array',
         'stock' => 'float',
         'stock_quantity' => 'float',
+        'inventory_cost' => 'decimal:4',
         'units_per_carton' => 'float',
         'units_per_roll' => 'float',
         'conversion_rate' => 'float',

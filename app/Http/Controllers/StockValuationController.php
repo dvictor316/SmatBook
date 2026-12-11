@@ -27,9 +27,8 @@ class StockValuationController extends Controller
         $stockColumn = Schema::hasColumn('products', 'stock')
             ? 'stock'
             : (Schema::hasColumn('products', 'stock_quantity') ? 'stock_quantity' : (Schema::hasColumn('products', 'quantity') ? 'quantity' : null));
-        $unitCostColumn = Schema::hasColumn('products', 'purchase_price')
-            ? 'purchase_price'
-            : (Schema::hasColumn('products', 'cost_price') ? 'cost_price' : (Schema::hasColumn('products', 'cost') ? 'cost' : 'price'));
+        $unitCostColumn = collect(['inventory_cost', 'purchase_price', 'cost_price', 'cost', 'price'])
+            ->first(fn (string $column) => Schema::hasColumn('products', $column)) ?? 'price';
         $hasBranchStocks = Schema::hasTable('product_branch_stocks');
         $hasBranchId = $hasBranchStocks && Schema::hasColumn('product_branch_stocks', 'branch_id');
         $hasBranchName = $hasBranchStocks && Schema::hasColumn('product_branch_stocks', 'branch_name');

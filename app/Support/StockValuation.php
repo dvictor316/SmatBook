@@ -24,7 +24,7 @@ class StockValuation
         }
 
         $stockExpression = $stockColumn ? "products.{$stockColumn}" : '0';
-        $costColumns = collect(['purchase_price', 'cost_price'])
+        $costColumns = collect(['inventory_cost', 'purchase_price', 'cost_price'])
             ->filter(fn (string $column) => Schema::hasColumn('products', $column))
             ->map(fn (string $column) => "NULLIF(products.{$column}, 0)")
             ->values()
