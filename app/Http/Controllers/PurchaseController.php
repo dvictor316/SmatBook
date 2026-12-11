@@ -258,6 +258,43 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
         return round($qty * max(1, $factor ?: 1), 6);
     }
 
+    private function purchaseInventoryLineSignatures(iterable $items, bool $stored): array
+    {
+        $signatures = [];
+
+        foreach ($items as $item) {
+            if ($stored) {
+                $quantity = (float) ($item->qty ?? $item->quantity ?? 0);
+                $stockUnits = $this->purchaseItemStockUnits($item);
+                $rate = (float) ($item->unit_price ?? $item->rate ?? 0);
+                $discount = (float) ($item->unit_discount ?? $item->discount ?? 0);
+                $productId = (int) $item->product_id;
+                $taxId = (string) ($item->tax_id ?? '');
+            } else {
+                $product = Product::query()->with(['unit', 'baseUnit', 'purchaseUnit'])
+                    ->findOrFail((int) ($item['product_id'] ?? 0));
+                $lineUnit = $this->resolvePurchaseLineUnit($product, $item);
+                $quantity = (float) ($item['quantity'] ?? $item['qty'] ?? 0);
+                $stockUnits = (float) $lineUnit['stock_units'];
+                $rate = (float) ($item['rate'] ?? 0);
+                $discount = $this->purchaseUnitDiscount($item);
+                $productId = (int) $product->id;
+                $taxId = (string) ($item['tax_id'] ?? '');
+            }
+
+            $signatures[] = implode('|', [
+                $productId,
+                number_format($stockUnits, 6, '.', ''),
+                number_format(round($quantity * ($rate - $discount), 2), 2, '.', ''),
+                $taxId,
+            ]);
+        }
+
+        sort($signatures, SORT_STRING);
+
+        return $signatures;
+    }
+
     /** Product rows must be locked by the caller and changed inside the purchase transaction. */
     private function applyPurchaseStockChange(Product $product, float $delta, array $branch): void
     {
@@ -519,6 +556,22 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
         }
 
         ReceivingSellingPrice::authorize($validated['products'], $request->user());
+
+        $totals = $this->calculateTotals($request);
+        $hasPostedInventory = Transaction::query()
+            ->where('related_id', $purchase->id)
+            ->where('related_type', Purchase::class)
+            ->where('transaction_type', LedgerTransaction::TYPE_PURCHASE)
+            ->exists();
+        $postedPurchaseAmountsChanged = abs((float) ($totals['total_amount'] ?? 0) - (float) ($purchase->total_amount ?? 0)) > 0.009
+            || abs((float) ($totals['vat_amount'] ?? 0) - (float) ($purchase->tax_amount ?? 0)) > 0.009;
+        if ($hasPostedInventory && ($postedPurchaseAmountsChanged
+            || $this->purchaseInventoryLineSignatures($purchase->items()->get(), true)
+                !== $this->purchaseInventoryLineSignatures($validated['products'], false))) {
+            return back()->withInput()->withErrors([
+                'products' => 'This bill already has inventory ledger postings. Its products, quantities, units, costs, discounts, and tax totals are locked. Record returned goods through Purchase Returns; use an audited accounting adjustment for a posted cost correction.',
+            ]);
+        }
 
         DB::beginTransaction();
         
@@ -863,8 +916,6 @@ public function show($id)
             $signature = PurchaseSignature::resolve($request, $purchase);
 
             // Calculate totals
-            $totals = $this->calculateTotals($request);
-            
             // Update purchase
             $purchasePayload = [
                 'branch_id' => $activeBranch['id'],
@@ -1166,6 +1217,15 @@ public function show($id)
         $this->applyBranchScope($purchaseQuery, 'purchases');
         $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->findOrFail($id);
+
+        $hasPostedInventory = Transaction::query()
+            ->where('related_id', $purchase->id)
+            ->where('related_type', Purchase::class)
+            ->where('transaction_type', LedgerTransaction::TYPE_PURCHASE)
+            ->exists();
+        if ($hasPostedInventory) {
+            return back()->with('error', 'This bill is posted to the inventory ledger and cannot be deleted. Record returned goods through Purchase Returns to preserve stock and accounting history.');
+        }
         
         DB::beginTransaction();
         
