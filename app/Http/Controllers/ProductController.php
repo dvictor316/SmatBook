@@ -55,6 +55,7 @@ class ProductController extends Controller
         $this->middleware('permission:inventory.products.delete')->only(['destroy', 'bulkDestroy', 'removeFromBranch', 'undoLastImport']);
         $this->middleware('permission:inventory.stock.edit')->only([
             'adjust_stock',
+            'destroyUntouchedOpeningStock',
             'update_history',
             'delete_history',
             'storeDamageStock',
@@ -1966,6 +1967,14 @@ public function inventory(Request $request)
     }
 
     $products = $productsQuery->get(['id', 'name']);
+    $adjustmentProductsQuery = Product::query()
+        ->orderBy('name')
+        ->tap(fn ($q) => $applyTenantScope($q, 'products'));
+    $adjustmentProductColumns = array_values(array_filter(
+        ['id', 'name', 'sku'],
+        fn ($column) => Schema::hasColumn('products', $column)
+    ));
+    $adjustmentProducts = $adjustmentProductsQuery->get($adjustmentProductColumns);
 
     $purchaseDateColumn = Schema::hasColumn('purchases', 'purchase_date')
         ? 'purchase_date'
@@ -2201,7 +2210,7 @@ public function inventory(Request $request)
         'NetValue' => (float) $item->total_val_in - (float) $item->total_val_out,
     ]);
 
-    return view('Reports.Reports.stock-report', compact('products', 'stockreports', 'fromDate', 'toDate', 'productId'));
+    return view('Reports.Reports.stock-report', compact('products', 'adjustmentProducts', 'stockreports', 'fromDate', 'toDate', 'productId'));
 }
     /**
      * Update Product
@@ -2553,10 +2562,6 @@ public function inventory(Request $request)
                 'out' => -$quantity,
                 'count' => $quantity - $availableBranchStock,
             };
-            if ($delta > 0) {
-                $this->authorizeStockPermission('inventory.products.add_opening_stock');
-            }
-
             if ($delta < 0 && $availableBranchStock < abs($delta)) {
                 throw ValidationException::withMessages([
                     'quantity' => "The adjustment cannot remove more stock than {$product->name} has in ".($activeBranch['name'] ?? 'the active branch').'.',

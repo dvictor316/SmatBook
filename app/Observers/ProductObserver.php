@@ -134,6 +134,16 @@ class ProductObserver
         $isInitialStock = $delta > 0
             && $previousBranchStock <= 0.00001
             && !$this->hasPriorStockMovement($product);
+        $unitCost = (float) ($product->inventory_cost ?? 0);
+        if ($unitCost <= 0) {
+            $unitCost = (float) ($product->purchase_price ?? 0);
+        }
+        $ledgerUnavailableReason = $unitCost <= 0
+            ? 'Stock movement recorded without a ledger value because this product has no cost configured.'
+            : null;
+        if ($ledgerUnavailableReason) {
+            $remarks = trim(($remarks ? $remarks . ' ' : '') . $ledgerUnavailableReason);
+        }
         $schema = app(SchemaColumnCache::class);
         $payload = $schema->filterPayload('inventory_history', [
             'product_id' => $product->id, 'quantity' => abs($delta), 'type' => $delta > 0 ? 'in' : 'out',
@@ -144,7 +154,7 @@ class ProductObserver
             'branch_name' => $branch['name'] ?? null, 'created_at' => now(), 'updated_at' => now(),
         ]);
         $historyId = DB::table('inventory_history')->insertGetId($payload);
-        if ($isInitialStock) {
+        if ($isInitialStock && !$ledgerUnavailableReason) {
             if (!LedgerService::postProductOpeningStock(
                 $product,
                 $delta,
@@ -156,7 +166,7 @@ class ProductObserver
             )) {
                 throw new \RuntimeException('The initial stock opening journal could not be posted.');
             }
-        } else {
+        } elseif (!$isInitialStock && !$ledgerUnavailableReason) {
             LedgerService::postInventoryCountAdjustment($product, $delta, $historyId, $branch);
         }
         if ($delta > 0) {

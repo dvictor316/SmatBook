@@ -18,6 +18,9 @@
                 </div>
                 <div class="col-auto">
                     <div class="btn-group btn-group-sm shadow-sm">
+                            <button type="button" class="btn btn-primary report-action-btn" data-bs-toggle="modal" data-bs-target="#stock_adjustment_modal">
+                                <i class="fas fa-sliders me-1"></i> Stock Adjustment
+                            </button>
                         <a href="{{ route('reports.stock-movements') }}" class="btn btn-white border text-primary report-action-btn">
                             <i class="feather-activity me-1"></i> Stock Movements
                         </a>
@@ -34,6 +37,9 @@
                 </div>
             </div>
         </div>
+        @if(session('success'))<div class="alert alert-success alert-dismissible fade show no-print" role="alert">{{ session('success') }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>@endif
+        @if(session('error'))<div class="alert alert-danger alert-dismissible fade show no-print" role="alert">{{ session('error') }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>@endif
+        @if($errors->any())<div class="alert alert-danger no-print" role="alert"><strong>Stock adjustment was not saved:</strong> {{ $errors->first() }}</div>@endif
         @include('Reports.partials.context-strip', [
             'reportLabel' => 'Warehouse Inventory Report',
             'periodLabel' => 'Live snapshot as at ' . $toDate,
@@ -201,6 +207,60 @@
             </div>
         </div>
     </div>
+
+    <div class="modal fade no-print" id="stock_adjustment_modal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-light">
+                    <div><h5 class="modal-title mb-1">Stock Adjustment</h5><small class="text-muted">Set the physical count or record a stock increase/decrease.</small></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form action="{{ route('inventory.adjust') }}" method="POST">
+                    @csrf
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="stock-adjustment-product">Product</label>
+                            <select id="stock-adjustment-product" name="product_id" class="form-select" required>
+                                <option value="">Search or select a product</option>
+                                @foreach($adjustmentProducts as $product)
+                                    <option value="{{ $product->id }}" @selected(old('product_id') == $product->id)>{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-sm-6">
+                                <label class="form-label fw-semibold" for="stock-adjustment-type">Adjustment method</label>
+                                <select id="stock-adjustment-type" name="type" class="form-select" required>
+                                    <option value="count" @selected(old('type', 'count') === 'count')>Set physical count</option>
+                                    <option value="in" @selected(old('type') === 'in')>Increase stock by</option>
+                                    <option value="out" @selected(old('type') === 'out')>Decrease stock by</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label fw-semibold" for="stock-adjustment-quantity">Count / quantity</label>
+                                <input id="stock-adjustment-quantity" type="number" name="quantity" class="form-control" min="0" step="0.01" value="{{ old('quantity') }}" placeholder="Enter quantity" required>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <label class="form-label fw-semibold" for="stock-adjustment-reason">Reason</label>
+                            <input id="stock-adjustment-reason" type="text" name="reason" class="form-control" maxlength="120" value="{{ old('reason') }}" placeholder="Physical count, damage, expiry, correction" required>
+                        </div>
+                        <div class="mt-3">
+                            <label class="form-label fw-semibold" for="stock-adjustment-remarks">Notes <span class="text-muted fw-normal">(optional)</span></label>
+                            <textarea id="stock-adjustment-remarks" name="remarks" class="form-control" rows="2" maxlength="1000">{{ old('remarks') }}</textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-check me-1"></i> Save Adjustment</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    @if(request()->boolean('adjust') || $errors->any())
+        <script>document.addEventListener('DOMContentLoaded', function () { const modal = document.getElementById('stock_adjustment_modal'); if (modal && window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(modal).show(); });</script>
+    @endif
 </div>
 
 <style>

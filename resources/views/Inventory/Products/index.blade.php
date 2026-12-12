@@ -973,6 +973,9 @@
                     <a href="<?php echo e(route('add-products')); ?>" class="btn btn-success desktop-add-product-trigger inventory-tool-btn inventory-toolbar-add">
                         <i class="fa fa-plus"></i> Add Product
                     </a>
+                    <a href="{{ route('inventory.Products', ['adjust' => 1]) }}" class="btn btn-primary inventory-tool-btn">
+                        <i class="fas fa-sliders me-1"></i> Stock Adjustment
+                    </a>
                     <?php if (\Illuminate\Support\Facades\Route::has('inventory.damages')) { ?>
                         <a href="<?php echo e(route('inventory.damages')); ?>" class="btn btn-outline-danger inventory-tool-btn inventory-toolbar-damages">
                             <i class="fas fa-triangle-exclamation"></i> Damage &amp; Stock Status

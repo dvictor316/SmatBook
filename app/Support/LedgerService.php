@@ -727,28 +727,35 @@ class LedgerService
     public static function reverseProductOpeningStock(Product $product, int $historyId, array $branch): void
     {
         $companyId = (int) ($product->company_id ?? session('current_tenant_id') ?? Auth::user()?->company_id);
-        if (!self::isReady() || $companyId <= 0) {
-            throw new \RuntimeException('The opening stock cannot be removed because the accounting ledger is unavailable.');
+        if ($companyId <= 0) {
+            throw new \RuntimeException('The business could not be identified for this opening stock.');
         }
 
-        $source = Transaction::withoutGlobalScopes()
-            ->where('company_id', $companyId)
+        $sourceQuery = Transaction::withoutGlobalScopes()
             ->where('related_type', Product::class)
             ->where('related_id', $product->id)
             ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)
-            ->whereNull('deleted_at')
-            ->get();
+            ->whereNull('deleted_at');
+        if (Schema::hasColumn('transactions', 'company_id')) {
+            $sourceQuery->where('company_id', $companyId);
+        }
+        $source = $sourceQuery->get();
         if ($source->isEmpty()) return;
+        if (!self::isReady()) {
+            throw new \RuntimeException('The opening stock has a ledger entry but the accounting ledger is unavailable for its reversal.');
+        }
 
         $reference = 'VOID-PROD-OB-' . $historyId;
-        $existing = Transaction::withoutGlobalScopes()
-            ->where('company_id', $companyId)
+        $existingQuery = Transaction::withoutGlobalScopes()
             ->where('reference', $reference)
             ->where('related_type', Product::class)
             ->where('related_id', $product->id)
             ->where('transaction_type', Transaction::TYPE_ADJUSTMENT)
-            ->whereNull('deleted_at')
-            ->exists();
+            ->whereNull('deleted_at');
+        if (Schema::hasColumn('transactions', 'company_id')) {
+            $existingQuery->where('company_id', $companyId);
+        }
+        $existing = $existingQuery->exists();
         if ($existing) return;
 
         $debitLine = $source->first(fn ($line) => (float) $line->debit > 0);

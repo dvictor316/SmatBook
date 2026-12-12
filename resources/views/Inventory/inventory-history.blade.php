@@ -13,6 +13,10 @@
     <div class="page-wrapper">
         <div class="content container-fluid">
 
+            @if(session('success'))<div class="alert alert-success alert-dismissible fade show no-print" role="alert">{{ session('success') }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>@endif
+            @if(session('error'))<div class="alert alert-danger alert-dismissible fade show no-print" role="alert">{{ session('error') }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>@endif
+            @if($errors->any())<div class="alert alert-danger no-print" role="alert">{{ $errors->first() }}</div>@endif
+
             <div class="page-header mb-4 no-print">
                 <div class="row g-3 align-items-start">
                     <div class="col-lg-8">
@@ -212,7 +216,7 @@
                                                     return str_contains((string) ($movement->remarks ?? ''), 'opening_history_id:' . $history->id);
                                                 });
                                             @endphp
-                                            @if(is_numeric($history->id) && !$openingWasReversed && strtolower((string) $history->type) === 'in' && strtolower(trim((string) ($history->reference ?? ''))) === 'initial stock')
+                                            @if(is_numeric($history->id) && !$openingWasReversed && strtolower((string) $history->type) === 'in' && in_array(strtolower(trim((string) ($history->reference ?? ''))), ['initial stock', 'opening stock', 'opening balance stock'], true))
                                                 <form method="POST" action="{{ route('inventory.opening-stock.destroy', $history->id) }}" onsubmit="return confirm('Delete this opening stock only if none of it has been sold or moved. Continue?')">
                                                     @csrf
                                                     @method('DELETE')

@@ -1081,7 +1081,7 @@ Route::middleware(['auth', 'subscription.active', 'branch.required'])->group(fun
         Route::get('/inventory-history/{id}', 'inventory_history')->name('inventory.history');
         Route::post('/inventory-history/update', 'update_history')->name('inventory.history.update');
         Route::post('/inventory-history/delete', 'delete_history')->name('inventory.history.delete');
-        Route::delete('/inventory-history/{historyId}/opening-stock', 'destroyUntouchedOpeningStock')->name('inventory.opening-stock.destroy');
+        Route::delete('/inventory-history/{historyId}/opening-stock', 'destroyUntouchedOpeningStock')->middleware('permission:inventory.stock.edit')->name('inventory.opening-stock.destroy');
         Route::post('/inventory/adjust', 'adjust_stock')->name('inventory.adjust');
         Route::get('/inventory-damages', 'damageReport')->name('inventory.damages');
         Route::get('/inventory-damages/export/{format}', 'exportDamageReport')
