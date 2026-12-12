@@ -229,7 +229,11 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-semibold" for="stock-adjustment-product">Product</label>
-                            <select id="stock-adjustment-product" name="product_id" class="form-select" required>
+                            <div class="input-group input-group-sm mb-2 stock-adjustment-search">
+                                <span class="input-group-text bg-white"><i class="fas fa-search" aria-hidden="true"></i></span>
+                                <input id="stock-adjustment-product-search" type="search" class="form-control" placeholder="Search item name or SKU" autocomplete="off" aria-label="Search stock adjustment items">
+                            </div>
+                            <select id="stock-adjustment-product" name="product_id" class="form-select stock-adjustment-product-list" size="5" required aria-label="Select product to adjust">
                                 <option value="">Search or select a product</option>
                                 @foreach($adjustmentProducts as $product)
                                     <option value="{{ $product->id }}" @selected((string) old('product_id', request('product_id', '')) === (string) $product->id)>{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}</option>
@@ -270,9 +274,32 @@
     @if(request()->boolean('adjust') || $errors->any())
         <script>document.addEventListener('DOMContentLoaded', function () { const modal = document.getElementById('stock_adjustment_modal'); if (modal && window.bootstrap) window.bootstrap.Modal.getOrCreateInstance(modal).show(); });</script>
     @endif
+    <script>
+        (() => {
+            const search = document.getElementById('stock-adjustment-product-search');
+            const select = document.getElementById('stock-adjustment-product');
+            if (!search || !select) return;
+            const placeholder = select.options[0]?.cloneNode(true);
+            const products = Array.from(select.options).slice(1).map((option) => option.cloneNode(true));
+            search.addEventListener('input', () => {
+                const term = search.value.trim().toLocaleLowerCase();
+                const selected = select.value;
+                const matches = products.filter((option) => option.textContent.toLocaleLowerCase().includes(term));
+                select.replaceChildren(placeholder.cloneNode(true), ...matches);
+                if (matches.some((option) => option.value === selected)) select.value = selected;
+            });
+        })();
+    </script>
 </div>
 
 <style>
+    #stock_adjustment_modal .modal-title { font-size: 1.05rem; }
+    #stock_adjustment_modal .modal-body,
+    #stock_adjustment_modal .form-label,
+    #stock_adjustment_modal .form-control,
+    #stock_adjustment_modal .form-select { font-size: 0.88rem; }
+    #stock_adjustment_modal .stock-adjustment-product-list { min-height: 9rem; }
+    #stock_adjustment_modal .stock-adjustment-product-list option { padding: 0.3rem 0.45rem; font-size: 0.85rem; }
     .bg-indigo { background: #1b2559 !important; }
     .text-indigo { color: #1b2559 !important; }
     .accounting-row:hover { background-color: #f8faff !important; cursor: pointer; }
