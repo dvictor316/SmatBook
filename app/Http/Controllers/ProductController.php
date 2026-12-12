@@ -2534,19 +2534,33 @@ public function inventory(Request $request)
      */
     public function adjust_stock(Request $request)
     {
+        $submittedItems = $request->input('items');
+        if (!is_array($submittedItems)) {
+            $submittedItems = [[
+                'product_id' => $request->input('product_id'),
+                'quantity' => $request->input('quantity'),
+            ]];
+            $request->merge(['items' => $submittedItems]);
+        }
+
         $request->validate([
-            'product_id' => 'required|exists:products,id',
-            'quantity'   => 'required|numeric|min:0',
+            'items'      => 'required|array|min:1',
+            'items.*.product_id' => 'required|integer|distinct|exists:products,id',
+            'items.*.quantity' => 'required|numeric|min:0',
             'type'       => 'required|in:in,out,count',
             'branch_id'  => 'nullable|string|max:100',
             'reason'     => 'required|string|max:120',
             'remarks'    => 'nullable|string|max:1000',
         ]);
-        if ($request->input('type') !== 'count' && (float) $request->input('quantity') <= 0) {
-            throw ValidationException::withMessages(['quantity' => 'Enter a quantity greater than zero for stock in or stock out.']);
+        if ($request->input('type') !== 'count') {
+            foreach ($submittedItems as $index => $item) {
+                if ((float) ($item['quantity'] ?? 0) <= 0) {
+                    throw ValidationException::withMessages(["items.{$index}.quantity" => 'Enter a quantity greater than zero for stock in or stock out.']);
+                }
+            }
         }
 
-        DB::transaction(function () use ($request) {
+        $adjustedCount = DB::transaction(function () use ($request) {
             $requestedBranchId = trim((string) $request->input('branch_id', ''));
             $branches = collect($this->getAvailableBranches());
             $currentBranch = $this->getActiveBranchContext();
@@ -2561,70 +2575,70 @@ public function inventory(Request $request)
                 throw ValidationException::withMessages(['quantity' => 'Select a branch before adjusting stock.']);
             }
 
-            $product = Product::query()->lockForUpdate()->findOrFail($request->product_id);
-            if (Schema::hasTable('product_branch_stocks') && filled($activeBranch['id'])) {
-                $product->load(['branchStocks' => fn ($stocks) => $stocks->withoutGlobalScope('tenant')
-                    ->where(fn ($owner) => $owner->where('company_id', $product->company_id)->orWhereNull('company_id'))]);
-            }
-            $availableBranchStock = $this->branchInventory->getAvailableStock($product, $activeBranch);
+            $adjusted = 0;
+            foreach ($request->input('items', []) as $index => $item) {
+                $product = Product::query()->lockForUpdate()->findOrFail((int) $item['product_id']);
+                if (Schema::hasTable('product_branch_stocks') && filled($activeBranch['id'])) {
+                    $product->load(['branchStocks' => fn ($stocks) => $stocks->withoutGlobalScope('tenant')
+                        ->where(fn ($owner) => $owner->where('company_id', $product->company_id)->orWhereNull('company_id'))]);
+                }
+                $availableBranchStock = $this->branchInventory->getAvailableStock($product, $activeBranch);
 
-            if ($product->relationLoaded('branchStocks') && !$product->branchStocks->contains('branch_id', $activeBranch['id'])
-                && ($product->branchStocks->isNotEmpty() || (filled($product->branch_id) && (string) $product->branch_id !== $activeBranch['id']))) {
-                $availableBranchStock = 0.0;
+                if ($product->relationLoaded('branchStocks') && !$product->branchStocks->contains('branch_id', $activeBranch['id'])
+                    && ($product->branchStocks->isNotEmpty() || (filled($product->branch_id) && (string) $product->branch_id !== $activeBranch['id']))) {
+                    $availableBranchStock = 0.0;
+                }
+
+                $quantity = (float) $item['quantity'];
+                $delta = match ($request->type) {
+                    'in' => $quantity,
+                    'out' => -$quantity,
+                    'count' => $quantity - $availableBranchStock,
+                };
+                if ($delta < 0 && $availableBranchStock < abs($delta)) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.quantity" => "The adjustment cannot remove more stock than {$product->name} has in ".($activeBranch['name'] ?? 'the selected branch').'.',
+                    ]);
+                }
+                if (abs($delta) < 0.000001) continue;
+
+                $updatedStock = (float) ($product->stock ?? $product->stock_quantity ?? 0) + $delta;
+                if ($updatedStock < 0) {
+                    throw ValidationException::withMessages(["items.{$index}.quantity" => "The adjustment would make total stock negative for {$product->name}."]);
+                }
+                $stockUpdate = ['updated_at' => now()];
+                if (Schema::hasColumn('products', 'stock')) $stockUpdate['stock'] = $updatedStock;
+                if (Schema::hasColumn('products', 'stock_quantity')) $stockUpdate['stock_quantity'] = $updatedStock;
+
+                DB::table('products')->where('id', $product->id)->update($stockUpdate);
+                $product->setAttribute('stock', $updatedStock);
+                $product->setAttribute('stock_quantity', $updatedStock);
+                $this->branchInventory->setBranchStock(
+                    $product,
+                    $availableBranchStock + $delta,
+                    $activeBranch,
+                    (int) ($product->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id ?? 0)
+                );
+
+                app(\App\Observers\ProductObserver::class)->recordManualStockEdit(
+                    $product,
+                    $delta,
+                    $activeBranch,
+                    $availableBranchStock,
+                    'Stock Adjustment - ' . trim((string) $request->input('reason')),
+                    trim((string) $request->input('remarks')) ?: null
+                );
+                $adjusted++;
             }
 
-            $quantity = (float) $request->quantity;
-            $delta = match ($request->type) {
-                'in' => $quantity,
-                'out' => -$quantity,
-                'count' => $quantity - $availableBranchStock,
-            };
-            if ($delta < 0 && $availableBranchStock < abs($delta)) {
-                throw ValidationException::withMessages([
-                    'quantity' => "The adjustment cannot remove more stock than {$product->name} has in ".($activeBranch['name'] ?? 'the active branch').'.',
-                ]);
-            }
-
-            if (abs($delta) < 0.000001) {
-                return;
-            }
-
-            $updatedStock = (float) ($product->stock ?? $product->stock_quantity ?? 0) + $delta;
-            if ($updatedStock < 0) {
-                throw ValidationException::withMessages(['quantity' => 'The adjustment would make total stock negative.']);
-            }
-            $stockUpdate = ['updated_at' => now()];
-            if (Schema::hasColumn('products', 'stock')) {
-                $stockUpdate['stock'] = $updatedStock;
-            }
-            if (Schema::hasColumn('products', 'stock_quantity')) {
-                $stockUpdate['stock_quantity'] = $updatedStock;
-            }
-
-            DB::table('products')->where('id', $product->id)->update($stockUpdate);
-            $product->setAttribute('stock', $updatedStock);
-            $product->setAttribute('stock_quantity', $updatedStock);
-
-            $this->branchInventory->setBranchStock(
-                $product,
-                $availableBranchStock + $delta,
-                $activeBranch,
-                (int) ($product->company_id ?? session('current_tenant_id') ?? auth()->user()?->company_id ?? 0)
-            );
-
-            app(\App\Observers\ProductObserver::class)->recordManualStockEdit(
-                $product,
-                $delta,
-                $activeBranch,
-                $availableBranchStock,
-                'Stock Adjustment - ' . trim((string) $request->input('reason')),
-                trim((string) $request->input('remarks')) ?: null
-            );
+            return $adjusted;
         });
 
         $this->clearDashboardMetricsCache();
 
-        return redirect()->back()->with('success', 'Stock adjustment saved and recorded in inventory history.');
+        return redirect()->back()->with('success', $adjustedCount > 0
+            ? "Stock adjustment saved for {$adjustedCount} item(s) and recorded in inventory history."
+            : 'No stock changed; all entered counts already match the selected branch.');
     }
 
     public function destroyUntouchedOpeningStock(int $historyId)

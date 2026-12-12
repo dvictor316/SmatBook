@@ -212,7 +212,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 shadow">
                 <div class="modal-header bg-light">
-                    <div><h5 class="modal-title mb-1">Stock Adjustment</h5><small class="text-muted">Set the physical count or record a stock increase/decrease.</small></div>
+                    <div><h5 class="modal-title mb-1">Stock Adjustment</h5><small class="text-muted">Add multiple items and adjust them together for one branch.</small></div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form action="{{ route('inventory.adjust') }}" method="POST">
@@ -227,32 +227,40 @@
                                 @endforeach
                             </select>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold" for="stock-adjustment-product">Product</label>
-                            <div class="input-group input-group-sm mb-2 stock-adjustment-search">
-                                <span class="input-group-text bg-white"><i class="fas fa-search" aria-hidden="true"></i></span>
-                                <input id="stock-adjustment-product-search" type="search" class="form-control" placeholder="Search item name or SKU" autocomplete="off" aria-label="Search stock adjustment items">
-                            </div>
-                            <select id="stock-adjustment-product" name="product_id" class="form-select stock-adjustment-product-list" size="5" required aria-label="Select product to adjust">
-                                <option value="">Search or select a product</option>
-                                @foreach($adjustmentProducts as $product)
-                                    <option value="{{ $product->id }}" @selected((string) old('product_id', request('product_id', '')) === (string) $product->id)>{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}</option>
-                                @endforeach
-                            </select>
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <label class="form-label fw-semibold mb-0">Items to adjust</label>
+                            <button id="add-stock-adjustment-item" type="button" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i> Add another item</button>
                         </div>
-                        <div class="row g-3">
-                            <div class="col-sm-6">
-                                <label class="form-label fw-semibold" for="stock-adjustment-type">Adjustment method</label>
-                                <select id="stock-adjustment-type" name="type" class="form-select" required>
-                                    <option value="count" @selected(old('type', 'count') === 'count')>Set physical count</option>
-                                    <option value="in" @selected(old('type') === 'in')>Increase stock by</option>
-                                    <option value="out" @selected(old('type') === 'out')>Decrease stock by</option>
+                        @php($adjustmentRows = old('items', [['product_id' => request('product_id'), 'quantity' => '']]))
+                        <div id="stock-adjustment-items" class="d-grid gap-2">
+                            @foreach($adjustmentRows as $rowIndex => $adjustmentRow)
+                            <div class="stock-adjustment-row border rounded-3 p-2" data-index="{{ $rowIndex }}">
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="stock-adjustment-row-title fw-semibold">Item {{ $rowIndex + 1 }}</span>
+                                    <button type="button" class="btn btn-sm btn-link text-danger p-0 remove-stock-adjustment-item" aria-label="Remove item" @disabled(count($adjustmentRows) === 1)><i class="fas fa-times"></i></button>
+                                </div>
+                                <div class="input-group input-group-sm mb-2 stock-adjustment-search">
+                                    <span class="input-group-text bg-white"><i class="fas fa-search" aria-hidden="true"></i></span>
+                                    <input type="search" class="form-control stock-adjustment-product-search" placeholder="Search item name or SKU" autocomplete="off" aria-label="Search stock adjustment items">
+                                </div>
+                                <select name="items[{{ $rowIndex }}][product_id]" class="form-select stock-adjustment-product-list mb-2" size="4" required aria-label="Select product to adjust">
+                                    <option value="">Choose an item</option>
+                                    @foreach($adjustmentProducts as $product)
+                                        <option value="{{ $product->id }}" @selected((string) ($adjustmentRow['product_id'] ?? '') === (string) $product->id)>{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}</option>
+                                    @endforeach
                                 </select>
+                                <label class="form-label small mb-1">Count / quantity</label>
+                                <input type="number" name="items[{{ $rowIndex }}][quantity]" class="form-control" min="0" step="0.01" value="{{ $adjustmentRow['quantity'] ?? '' }}" placeholder="Enter count or quantity" required>
                             </div>
-                            <div class="col-sm-6">
-                                <label class="form-label fw-semibold" for="stock-adjustment-quantity">Count / quantity</label>
-                                <input id="stock-adjustment-quantity" type="number" name="quantity" class="form-control" min="0" step="0.01" value="{{ old('quantity') }}" placeholder="Enter quantity" required>
-                            </div>
+                            @endforeach
+                        </div>
+                        <div class="mt-3">
+                            <label class="form-label fw-semibold" for="stock-adjustment-type">Adjustment method for all items</label>
+                            <select id="stock-adjustment-type" name="type" class="form-select" required>
+                                <option value="count" @selected(old('type', 'count') === 'count')>Set physical count</option>
+                                <option value="in" @selected(old('type') === 'in')>Increase each item by</option>
+                                <option value="out" @selected(old('type') === 'out')>Decrease each item by</option>
+                            </select>
                         </div>
                         <div class="mt-3">
                             <label class="form-label fw-semibold" for="stock-adjustment-reason">Reason</label>
@@ -276,18 +284,54 @@
     @endif
     <script>
         (() => {
-            const search = document.getElementById('stock-adjustment-product-search');
-            const select = document.getElementById('stock-adjustment-product');
-            if (!search || !select) return;
-            const placeholder = select.options[0]?.cloneNode(true);
-            const products = Array.from(select.options).slice(1).map((option) => option.cloneNode(true));
-            search.addEventListener('input', () => {
+            const rows = document.getElementById('stock-adjustment-items');
+            const addButton = document.getElementById('add-stock-adjustment-item');
+            if (!rows || !addButton) return;
+            const initialSelect = rows.querySelector('.stock-adjustment-product-list');
+            const placeholder = initialSelect?.options[0]?.cloneNode(true);
+            const productOptions = Array.from(initialSelect?.options || []).slice(1).map((option) => option.cloneNode(true));
+
+            const filterRow = (row) => {
+                const search = row.querySelector('.stock-adjustment-product-search');
+                const select = row.querySelector('.stock-adjustment-product-list');
                 const term = search.value.trim().toLocaleLowerCase();
                 const selected = select.value;
-                const matches = products.filter((option) => option.textContent.toLocaleLowerCase().includes(term));
-                select.replaceChildren(placeholder.cloneNode(true), ...matches);
+                const matches = productOptions.filter((option) => option.textContent.toLocaleLowerCase().includes(term));
+                select.replaceChildren(placeholder.cloneNode(true), ...matches.map((option) => option.cloneNode(true)));
                 if (matches.some((option) => option.value === selected)) select.value = selected;
+            };
+
+            const renumberRows = () => {
+                Array.from(rows.querySelectorAll('.stock-adjustment-row')).forEach((row, index) => {
+                    row.dataset.index = String(index);
+                    row.querySelector('.stock-adjustment-row-title').textContent = `Item ${index + 1}`;
+                    row.querySelector('.stock-adjustment-product-list').name = `items[${index}][product_id]`;
+                    row.querySelector('input[type="number"]').name = `items[${index}][quantity]`;
+                    row.querySelector('.remove-stock-adjustment-item').disabled = rows.querySelectorAll('.stock-adjustment-row').length === 1;
+                });
+            };
+
+            rows.addEventListener('input', (event) => {
+                if (event.target.matches('.stock-adjustment-product-search')) filterRow(event.target.closest('.stock-adjustment-row'));
             });
+            rows.addEventListener('click', (event) => {
+                const remove = event.target.closest('.remove-stock-adjustment-item');
+                if (remove && rows.querySelectorAll('.stock-adjustment-row').length > 1) {
+                    remove.closest('.stock-adjustment-row').remove();
+                    renumberRows();
+                }
+            });
+            addButton.addEventListener('click', () => {
+                const row = rows.querySelector('.stock-adjustment-row').cloneNode(true);
+                row.querySelector('.stock-adjustment-product-search').value = '';
+                row.querySelector('.stock-adjustment-product-list').replaceChildren(placeholder.cloneNode(true), ...productOptions.map((option) => option.cloneNode(true)));
+                row.querySelector('.stock-adjustment-product-list').value = '';
+                row.querySelector('input[type="number"]').value = '';
+                rows.appendChild(row);
+                renumberRows();
+                row.querySelector('.stock-adjustment-product-search').focus();
+            });
+            renumberRows();
         })();
     </script>
 </div>
@@ -300,6 +344,7 @@
     #stock_adjustment_modal .form-select { font-size: 0.88rem; }
     #stock_adjustment_modal .stock-adjustment-product-list { min-height: 9rem; }
     #stock_adjustment_modal .stock-adjustment-product-list option { padding: 0.3rem 0.45rem; font-size: 0.85rem; }
+    #stock_adjustment_modal .stock-adjustment-row-title { font-size: 0.82rem; }
     .bg-indigo { background: #1b2559 !important; }
     .text-indigo { color: #1b2559 !important; }
     .accounting-row:hover { background-color: #f8faff !important; cursor: pointer; }
