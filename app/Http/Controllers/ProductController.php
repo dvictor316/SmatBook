@@ -1926,6 +1926,15 @@ class ProductController extends Controller
 
 public function inventory(Request $request)
 {
+    if (!$request->boolean('adjust') && !$request->boolean('report')) {
+        return view('Inventory.stock-actions', [
+            'activeBranch' => $this->getActiveBranchContext(),
+            'adjustmentUrl' => route('inventory.Products', ['adjust' => 1]),
+            'movementsUrl' => route('reports.stock-movements'),
+            'reportUrl' => route('inventory.Products', ['report' => 1]),
+        ]);
+    }
+
     $fromDate = $request->input('from_date');
     $toDate = $request->input('to_date');
     $productId = $request->input('product_id');

@@ -17,12 +17,12 @@
                     <p class="text-muted mb-0 report-page-subtitle">Live stock on hand for the active branch warehouse.</p>
                 </div>
                 <div class="col-auto">
-                    <div class="btn-group btn-group-sm shadow-sm">
-                            <button type="button" class="btn btn-primary report-action-btn" data-bs-toggle="modal" data-bs-target="#stock_adjustment_modal">
-                                <i class="fas fa-sliders me-1"></i> Stock Adjustment
-                            </button>
+                    <div class="warehouse-report-actions">
+                        <button type="button" class="btn btn-primary report-action-btn" data-bs-toggle="modal" data-bs-target="#stock_adjustment_modal">
+                            <i class="fas fa-sliders me-1"></i> Adjust Stock
+                        </button>
                         <a href="{{ route('reports.stock-movements') }}" class="btn btn-white border text-primary report-action-btn">
-                            <i class="feather-activity me-1"></i> Stock Movements
+                            <i class="feather-activity me-1"></i> Movements
                         </a>
                         <button onclick="window.print()" class="btn btn-white border report-action-btn">
                             <i class="feather-printer me-1"></i> Print
@@ -396,6 +396,8 @@
     .report-action-btn {
         font-size: 0.82rem;
     }
+    .warehouse-report-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.45rem; }
+    .warehouse-report-actions .report-action-btn { min-height:40px; padding:.5rem .75rem; border-radius:9px !important; white-space:nowrap; }
     .report-filter-label {
         display: block;
         margin-bottom: 0.45rem;
@@ -435,6 +437,8 @@
         font-size: 0.94rem;
     }
     @media (max-width: 767.98px) {
+        .warehouse-report-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+        .warehouse-report-actions .report-action-btn { width:100%; min-width:0; min-height:42px; padding:.45rem .35rem; font-size:.78rem; }
         .report-metric-value {
             font-size: 0.88rem;
         }
