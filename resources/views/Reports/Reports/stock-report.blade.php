@@ -219,11 +219,20 @@
                     @csrf
                     <div class="modal-body">
                         <div class="mb-3">
+                            <label class="form-label fw-semibold" for="stock-adjustment-branch">Branch</label>
+                            <select id="stock-adjustment-branch" name="branch_id" class="form-select" required>
+                                <option value="">Choose branch</option>
+                                @foreach($adjustmentBranches as $branch)
+                                    <option value="{{ $branch['id'] }}" @selected((string) old('branch_id', request('branch_id', $activeBranch['id'] ?? '')) === (string) $branch['id'])>{{ $branch['name'] }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="mb-3">
                             <label class="form-label fw-semibold" for="stock-adjustment-product">Product</label>
                             <select id="stock-adjustment-product" name="product_id" class="form-select" required>
                                 <option value="">Search or select a product</option>
                                 @foreach($adjustmentProducts as $product)
-                                    <option value="{{ $product->id }}" @selected(old('product_id') == $product->id)>{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}</option>
+                                    <option value="{{ $product->id }}" @selected((string) old('product_id', request('product_id', '')) === (string) $product->id)>{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}</option>
                                 @endforeach
                             </select>
                         </div>

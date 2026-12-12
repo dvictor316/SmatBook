@@ -1954,6 +1954,13 @@ public function inventory(Request $request)
     };
 
     $activeBranch = $this->getActiveBranchContext();
+    $adjustmentBranches = $this->getAvailableBranches();
+    if ($adjustmentBranches === [] && !empty($activeBranch['id'])) {
+        $adjustmentBranches = [[
+            'id' => (string) $activeBranch['id'],
+            'name' => (string) ($activeBranch['name'] ?? 'Active Branch'),
+        ]];
+    }
     $productsQuery = Product::query()
         ->orderBy('name', 'asc')
         ->tap(fn ($q) => $applyTenantScope($q, 'products'));
@@ -2210,7 +2217,7 @@ public function inventory(Request $request)
         'NetValue' => (float) $item->total_val_in - (float) $item->total_val_out,
     ]);
 
-    return view('Reports.Reports.stock-report', compact('products', 'adjustmentProducts', 'stockreports', 'fromDate', 'toDate', 'productId'));
+    return view('Reports.Reports.stock-report', compact('products', 'adjustmentProducts', 'adjustmentBranches', 'activeBranch', 'stockreports', 'fromDate', 'toDate', 'productId'));
 }
     /**
      * Update Product
@@ -2531,6 +2538,7 @@ public function inventory(Request $request)
             'product_id' => 'required|exists:products,id',
             'quantity'   => 'required|numeric|min:0',
             'type'       => 'required|in:in,out,count',
+            'branch_id'  => 'nullable|string|max:100',
             'reason'     => 'required|string|max:120',
             'remarks'    => 'nullable|string|max:1000',
         ]);
@@ -2539,7 +2547,16 @@ public function inventory(Request $request)
         }
 
         DB::transaction(function () use ($request) {
-            $activeBranch = $this->resolveBranchContext();
+            $requestedBranchId = trim((string) $request->input('branch_id', ''));
+            $branches = collect($this->getAvailableBranches());
+            $currentBranch = $this->getActiveBranchContext();
+            if ($branches->isEmpty() && !empty($currentBranch['id'])) {
+                $branches->push(['id' => (string) $currentBranch['id'], 'name' => (string) ($currentBranch['name'] ?? 'Active Branch')]);
+            }
+            if ($requestedBranchId !== '' && !$branches->contains(fn ($branch) => (string) ($branch['id'] ?? '') === $requestedBranchId)) {
+                throw ValidationException::withMessages(['branch_id' => 'Select a valid branch for this stock adjustment.']);
+            }
+            $activeBranch = $this->resolveBranchContext($requestedBranchId !== '' ? $requestedBranchId : null);
             if (blank($activeBranch['id'])) {
                 throw ValidationException::withMessages(['quantity' => 'Select a branch before adjusting stock.']);
             }
@@ -2624,7 +2641,7 @@ public function inventory(Request $request)
                 $movement = $movementQuery->lockForUpdate()->first();
                 abort_if(!$movement, 404);
                 abort_unless(strtolower((string) ($movement->type ?? '')) === 'in'
-                    && strtolower(trim((string) ($movement->reference ?? ''))) === 'initial stock', 403,
+                    && in_array(strtolower(trim((string) ($movement->reference ?? ''))), ['initial stock', 'opening stock', 'opening balance stock'], true), 403,
                     'Only an untouched initial opening-stock movement can be deleted.');
 
                 $productQuery = Product::query()->tap(fn ($query) => $this->applyTenantScope($query, 'products'));

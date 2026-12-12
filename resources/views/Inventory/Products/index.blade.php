@@ -1100,6 +1100,7 @@
                                                 <div class="dropdown-menu dropdown-menu-end product-action-menu">
                                                     <a class="dropdown-item" href="<?php echo e(route('inventory.history', $product->id)); ?>"><i class="fas fa-chart-line me-2"></i>Run Report</a>
                                                     <a class="dropdown-item" href="<?php echo e(route('inventory.Products.edit', $product->id)); ?>"><i class="far fa-edit me-2"></i>Edit</a>
+                                                    <a class="dropdown-item" href="{{ route('inventory.Products', ['adjust' => 1, 'product_id' => $product->id, 'branch_id' => $activeBranch['id'] ?? null]) }}"><i class="fas fa-sliders me-2"></i>Adjust stock</a>
                                                     <?php if (\Illuminate\Support\Facades\Route::has('inventory.damage.store')) { ?>
                                                         <button type="button" class="dropdown-item text-warning product-damage-btn"
                                                             data-product-id="<?php echo e($product->id); ?>"
