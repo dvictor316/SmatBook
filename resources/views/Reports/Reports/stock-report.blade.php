@@ -209,7 +209,7 @@
     </div>
 
     <div class="modal fade no-print" id="stock_adjustment_modal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content border-0 shadow">
                 <div class="modal-header bg-light">
                     <div><h5 class="modal-title mb-1">Stock Adjustment</h5><small class="text-muted">Add multiple items and adjust them together for one branch.</small></div>
@@ -229,31 +229,27 @@
                         </div>
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <label class="form-label fw-semibold mb-0">Items to adjust</label>
-                            <button id="add-stock-adjustment-item" type="button" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i> Add another item</button>
+                            <button id="add-stock-adjustment-item" type="button" class="btn btn-sm btn-outline-primary"><i class="fas fa-plus me-1"></i> Add line</button>
                         </div>
+                        <div class="stock-adjustment-sheet-head"><span>#</span><span>Product / item</span><span>Count / qty</span><span></span></div>
                         @php($adjustmentRows = old('items', [['product_id' => request('product_id'), 'quantity' => '']]))
                         <div id="stock-adjustment-items" class="d-grid gap-2">
                             @foreach($adjustmentRows as $rowIndex => $adjustmentRow)
-                            <div class="stock-adjustment-row border rounded-3 p-2" data-index="{{ $rowIndex }}">
-                                <div class="d-flex align-items-center justify-content-between mb-2">
-                                    <span class="stock-adjustment-row-title fw-semibold">Item {{ $rowIndex + 1 }}</span>
-                                    <button type="button" class="btn btn-sm btn-link text-danger p-0 remove-stock-adjustment-item" aria-label="Remove item" @disabled(count($adjustmentRows) === 1)><i class="fas fa-times"></i></button>
-                                </div>
-                                <div class="input-group input-group-sm mb-2 stock-adjustment-search">
-                                    <span class="input-group-text bg-white"><i class="fas fa-search" aria-hidden="true"></i></span>
-                                    <input type="search" class="form-control stock-adjustment-product-search" placeholder="Search item name or SKU" autocomplete="off" aria-label="Search stock adjustment items">
-                                </div>
-                                <select name="items[{{ $rowIndex }}][product_id]" class="form-select stock-adjustment-product-list mb-2" size="4" required aria-label="Select product to adjust">
-                                    <option value="">Choose an item</option>
-                                    @foreach($adjustmentProducts as $product)
-                                        <option value="{{ $product->id }}" @selected((string) ($adjustmentRow['product_id'] ?? '') === (string) $product->id)>{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}</option>
-                                    @endforeach
-                                </select>
-                                <label class="form-label small mb-1">Count / quantity</label>
-                                <input type="number" name="items[{{ $rowIndex }}][quantity]" class="form-control" min="0" step="0.01" value="{{ $adjustmentRow['quantity'] ?? '' }}" placeholder="Enter count or quantity" required>
+                            @php($selectedAdjustmentProduct = $adjustmentProducts->firstWhere('id', $adjustmentRow['product_id'] ?? null))
+                            <div class="stock-adjustment-row" data-index="{{ $rowIndex }}">
+                                <span class="stock-adjustment-row-number">{{ $rowIndex + 1 }}</span>
+                                <input type="search" class="form-control stock-adjustment-product-search" list="stock-adjustment-product-options" autocomplete="off" value="{{ $selectedAdjustmentProduct ? $selectedAdjustmentProduct->name . ($selectedAdjustmentProduct->sku ? ' · ' . $selectedAdjustmentProduct->sku : '') : '' }}" placeholder="Search product or SKU" aria-label="Search item {{ $rowIndex + 1 }}">
+                                <input type="hidden" name="items[{{ $rowIndex }}][product_id]" class="stock-adjustment-product-id" value="{{ $adjustmentRow['product_id'] ?? '' }}">
+                                <input type="number" name="items[{{ $rowIndex }}][quantity]" class="form-control stock-adjustment-quantity" min="0" step="0.01" value="{{ $adjustmentRow['quantity'] ?? '' }}" placeholder="0" aria-label="Count or quantity for item {{ $rowIndex + 1 }}">
+                                <button type="button" class="btn btn-sm btn-link text-danger p-0 remove-stock-adjustment-item" aria-label="Remove item {{ $rowIndex + 1 }}" @disabled(count($adjustmentRows) === 1)><i class="fas fa-times"></i></button>
                             </div>
                             @endforeach
                         </div>
+                        <datalist id="stock-adjustment-product-options">
+                            @foreach($adjustmentProducts as $product)
+                                <option value="{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}" data-product-id="{{ $product->id }}"></option>
+                            @endforeach
+                        </datalist>
                         <div class="mt-3">
                             <label class="form-label fw-semibold" for="stock-adjustment-type">Adjustment method for all items</label>
                             <select id="stock-adjustment-type" name="type" class="form-select" required>
@@ -287,32 +283,49 @@
             const rows = document.getElementById('stock-adjustment-items');
             const addButton = document.getElementById('add-stock-adjustment-item');
             if (!rows || !addButton) return;
-            const initialSelect = rows.querySelector('.stock-adjustment-product-list');
-            const placeholder = initialSelect?.options[0]?.cloneNode(true);
-            const productOptions = Array.from(initialSelect?.options || []).slice(1).map((option) => option.cloneNode(true));
-
-            const filterRow = (row) => {
-                const search = row.querySelector('.stock-adjustment-product-search');
-                const select = row.querySelector('.stock-adjustment-product-list');
-                const term = search.value.trim().toLocaleLowerCase();
-                const selected = select.value;
-                const matches = productOptions.filter((option) => option.textContent.toLocaleLowerCase().includes(term));
-                select.replaceChildren(placeholder.cloneNode(true), ...matches.map((option) => option.cloneNode(true)));
-                if (matches.some((option) => option.value === selected)) select.value = selected;
-            };
+            const productIdByLabel = new Map(Array.from(document.querySelectorAll('#stock-adjustment-product-options option'))
+                .map((option) => [option.value.trim().toLocaleLowerCase(), option.dataset.productId]));
 
             const renumberRows = () => {
                 Array.from(rows.querySelectorAll('.stock-adjustment-row')).forEach((row, index) => {
                     row.dataset.index = String(index);
-                    row.querySelector('.stock-adjustment-row-title').textContent = `Item ${index + 1}`;
-                    row.querySelector('.stock-adjustment-product-list').name = `items[${index}][product_id]`;
-                    row.querySelector('input[type="number"]').name = `items[${index}][quantity]`;
+                    row.querySelector('.stock-adjustment-row-number').textContent = String(index + 1);
+                    row.querySelector('.stock-adjustment-product-search').setAttribute('aria-label', `Search item ${index + 1}`);
+                    row.querySelector('.stock-adjustment-product-id').name = `items[${index}][product_id]`;
+                    row.querySelector('.stock-adjustment-quantity').name = `items[${index}][quantity]`;
                     row.querySelector('.remove-stock-adjustment-item').disabled = rows.querySelectorAll('.stock-adjustment-row').length === 1;
                 });
             };
 
+            const addRow = (focus = true) => {
+                const row = rows.querySelector('.stock-adjustment-row').cloneNode(true);
+                row.querySelector('.stock-adjustment-product-search').value = '';
+                row.querySelector('.stock-adjustment-product-id').value = '';
+                row.querySelector('.stock-adjustment-quantity').value = '';
+                rows.appendChild(row);
+                renumberRows();
+                if (focus) row.querySelector('.stock-adjustment-product-search').focus();
+            };
+
+            const removeTrailingBlankRows = () => {
+                const currentRows = Array.from(rows.querySelectorAll('.stock-adjustment-row'));
+                while (currentRows.length > 1) {
+                    const last = currentRows[currentRows.length - 1];
+                    if (last.querySelector('.stock-adjustment-product-search').value.trim()
+                        || last.querySelector('.stock-adjustment-product-id').value
+                        || last.querySelector('.stock-adjustment-quantity').value.trim()) break;
+                    last.remove();
+                    currentRows.pop();
+                }
+                renumberRows();
+            };
+
             rows.addEventListener('input', (event) => {
-                if (event.target.matches('.stock-adjustment-product-search')) filterRow(event.target.closest('.stock-adjustment-row'));
+                if (!event.target.matches('.stock-adjustment-product-search')) return;
+                const row = event.target.closest('.stock-adjustment-row');
+                const productId = productIdByLabel.get(event.target.value.trim().toLocaleLowerCase()) || '';
+                row.querySelector('.stock-adjustment-product-id').value = productId;
+                if (productId && row === rows.lastElementChild) addRow();
             });
             rows.addEventListener('click', (event) => {
                 const remove = event.target.closest('.remove-stock-adjustment-item');
@@ -321,17 +334,26 @@
                     renumberRows();
                 }
             });
-            addButton.addEventListener('click', () => {
-                const row = rows.querySelector('.stock-adjustment-row').cloneNode(true);
-                row.querySelector('.stock-adjustment-product-search').value = '';
-                row.querySelector('.stock-adjustment-product-list').replaceChildren(placeholder.cloneNode(true), ...productOptions.map((option) => option.cloneNode(true)));
-                row.querySelector('.stock-adjustment-product-list').value = '';
-                row.querySelector('input[type="number"]').value = '';
-                rows.appendChild(row);
-                renumberRows();
-                row.querySelector('.stock-adjustment-product-search').focus();
+            addButton.addEventListener('click', () => addRow());
+            rows.closest('form').addEventListener('submit', (event) => {
+                removeTrailingBlankRows();
+                const incomplete = Array.from(rows.querySelectorAll('.stock-adjustment-row')).find((row) => (
+                    !row.querySelector('.stock-adjustment-product-id').value
+                    || row.querySelector('.stock-adjustment-quantity').value.trim() === ''
+                ));
+                if (incomplete) {
+                    event.preventDefault();
+                    incomplete.querySelector('.stock-adjustment-product-search').focus();
+                    incomplete.querySelector('.stock-adjustment-product-search').setCustomValidity('Select an item from the suggestions.');
+                    incomplete.querySelector('.stock-adjustment-product-search').reportValidity();
+                    incomplete.querySelector('.stock-adjustment-product-search').addEventListener('input', function clearValidity() {
+                        this.setCustomValidity('');
+                        this.removeEventListener('input', clearValidity);
+                    });
+                }
             });
             renumberRows();
+            if (rows.lastElementChild?.querySelector('.stock-adjustment-product-id').value) addRow(false);
         })();
     </script>
 </div>
@@ -342,9 +364,24 @@
     #stock_adjustment_modal .form-label,
     #stock_adjustment_modal .form-control,
     #stock_adjustment_modal .form-select { font-size: 0.88rem; }
-    #stock_adjustment_modal .stock-adjustment-product-list { min-height: 9rem; }
-    #stock_adjustment_modal .stock-adjustment-product-list option { padding: 0.3rem 0.45rem; font-size: 0.85rem; }
-    #stock_adjustment_modal .stock-adjustment-row-title { font-size: 0.82rem; }
+    #stock_adjustment_modal .stock-adjustment-sheet-head,
+    #stock_adjustment_modal .stock-adjustment-row {
+        display: grid;
+        grid-template-columns: 1.5rem minmax(0, 1fr) 6rem 1.25rem;
+        gap: 0.45rem;
+        align-items: center;
+    }
+    #stock_adjustment_modal .stock-adjustment-sheet-head { padding: 0 0.25rem 0.35rem; color: #64748b; font-size: 0.72rem; font-weight: 700; }
+    #stock_adjustment_modal .stock-adjustment-row { padding: 0.35rem 0.25rem; border-bottom: 1px solid #e8edf4; }
+    #stock_adjustment_modal .stock-adjustment-row-number { color: #64748b; font-size: 0.78rem; text-align: center; }
+    #stock_adjustment_modal .stock-adjustment-row .form-control { min-width: 0; padding: 0.45rem 0.5rem; }
+    #stock_adjustment_modal .stock-adjustment-row .btn { line-height: 1; }
+    @media (max-width: 575.98px) {
+        #stock_adjustment_modal .stock-adjustment-sheet-head,
+        #stock_adjustment_modal .stock-adjustment-row { grid-template-columns: 1.25rem minmax(0, 1fr) 5rem 1rem; gap: 0.3rem; }
+        #stock_adjustment_modal .stock-adjustment-product-search { font-size: 0.78rem; }
+        #stock_adjustment_modal .stock-adjustment-quantity { font-size: 0.8rem; }
+    }
     .bg-indigo { background: #1b2559 !important; }
     .text-indigo { color: #1b2559 !important; }
     .accounting-row:hover { background-color: #f8faff !important; cursor: pointer; }
