@@ -237,7 +237,7 @@
                                                                         data-units='@json($invoiceUnitOptions)'
                                                                         data-sales-units-configured="{{ $invoiceSalesUnitsConfigured ? '1' : '0' }}"
                                                                         {{ (string) ($item['product_id'] ?? '') === (string) $product->id ? 'selected' : '' }}>
-                                                                        {{ $product->name }}
+                                                                        {{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}
                                                                     </option>
                                                                 @endforeach
                                                             </select>
@@ -434,7 +434,7 @@
         });
         $scope.find('.product-select').not('.select2-hidden-accessible').select2({
             width: '100%',
-            placeholder: 'Type an item name or code to search',
+            placeholder: 'Search item name or SKU',
             allowClear: true,
             minimumResultsForSearch: 0
         });
@@ -645,7 +645,7 @@
                                 data-special="{{ $product->special_price ?? 0 }}"
                                 data-units='@json($rowUnitOptions)'
                                 data-sales-units-configured="{{ $rowSalesUnitsConfigured ? '1' : '0' }}">
-                                {{ $product->name }}
+                                {{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }}
                             </option>
                         @endforeach
                     </select>

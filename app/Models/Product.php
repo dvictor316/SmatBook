@@ -225,6 +225,21 @@ class Product extends Model
             })
             ->values();
 
+        // Keep the inventory base unit sellable as a safety fallback when unit
+        // records exist but every unit has been accidentally disabled for sales.
+        if ($options->isEmpty() && $selectionConfigured && $activeUnits->isNotEmpty()) {
+            $base = $activeUnits->first(fn ($unit) => (bool) ($unit->is_base_unit ?? false));
+            $baseName = (string) ($base?->unit_name ?: $base?->unit_symbol ?: $this->base_unit_name ?: $this->stockUnitSymbol());
+            $options->push([
+                'name' => $baseName,
+                'symbol' => (string) ($base?->unit_symbol ?: $baseName),
+                'conversion_factor' => 1,
+                'selling_price' => $base?->selling_price ?? $this->price ?? $this->retail_price ?? 0,
+                'wholesale_price' => $base?->wholesale_price ?? $this->wholesale_price ?? 0,
+                'is_default_sales_unit' => true,
+            ]);
+        }
+
         if ($options->isEmpty() && !$selectionConfigured) {
             $baseUnitName = (string) ($this->base_unit_name ?: 'pcs');
             $options->push([

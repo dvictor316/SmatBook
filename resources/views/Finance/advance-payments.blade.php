@@ -25,6 +25,15 @@
 
         <div class="card border-0 shadow-sm">
             <div class="card-body">
+                @if($mode === 'customers')
+                    <form method="GET" action="{{ route('advance-payments.customers') }}" class="row g-2 mb-3">
+                        <div class="col-sm-8 col-md-5">
+                            <input type="search" name="search" value="{{ $search ?? '' }}" class="form-control" placeholder="Search customer name, phone or email" aria-label="Search customers">
+                        </div>
+                        <div class="col-auto"><button class="btn btn-primary" type="submit"><i class="fas fa-search me-1"></i> Search</button></div>
+                        @if(filled($search ?? ''))<div class="col-auto"><a class="btn btn-white border" href="{{ route('advance-payments.customers') }}">Clear</a></div>@endif
+                    </form>
+                @endif
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
                         <thead>

@@ -1221,15 +1221,6 @@ public function show($id)
         $this->applyPurchaseOwnerPermissionScope($purchaseQuery);
         $purchase = $purchaseQuery->findOrFail($id);
 
-        $hasPostedInventory = Transaction::query()
-            ->where('related_id', $purchase->id)
-            ->where('related_type', Purchase::class)
-            ->where('transaction_type', LedgerTransaction::TYPE_PURCHASE)
-            ->exists();
-        if ($hasPostedInventory) {
-            return back()->with('error', 'This bill is posted to the inventory ledger and cannot be deleted. Record returned goods through Purchase Returns to preserve stock and accounting history.');
-        }
-        
         DB::beginTransaction();
         
         try {
@@ -1238,6 +1229,10 @@ public function show($id)
                 DB::rollBack();
 
                 return back()->with('error', 'Use Purchase Orders to delete this order. Reverse any linked Goods Received Notes first.');
+            }
+            if (Schema::hasTable('purchase_returns') && $purchase->returns()->exists()) {
+                DB::rollBack();
+                return back()->with('error', 'This bill has purchase returns. Reverse those returns before deleting the bill.');
             }
             // Signature files can also belong to the business default or other purchases.
 
@@ -1261,6 +1256,19 @@ public function show($id)
             
             // Delete purchase items
             $purchase->items()->delete();
+
+            if (Schema::hasTable('supplier_payments')) {
+                $payments = SupplierPayment::query()->where('purchase_id', $purchase->id)->get();
+                foreach ($payments as $payment) {
+                    LedgerTransaction::query()
+                        ->where('related_id', $purchase->id)
+                        ->where('related_type', Purchase::class)
+                        ->where('transaction_type', LedgerTransaction::TYPE_PAYMENT)
+                        ->where('reference', $payment->reference)
+                        ->delete();
+                    $payment->delete();
+                }
+            }
 
             Transaction::query()
                 ->where('related_id', $purchase->id)

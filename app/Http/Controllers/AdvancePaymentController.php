@@ -12,6 +12,17 @@ class AdvancePaymentController extends Controller
     public function customers(Request $request)
     {
         $query = $this->scopedCustomerQuery();
+        $search = trim((string) $request->query('search', ''));
+
+        if ($search !== '') {
+            $query->where(function ($customerQuery) use ($search) {
+                foreach (['customer_name', 'name', 'email', 'phone'] as $column) {
+                    if (Schema::hasColumn('customers', $column)) {
+                        $customerQuery->orWhere($column, 'like', '%' . $search . '%');
+                    }
+                }
+            });
+        }
 
         if (Schema::hasTable('sales') && Schema::hasColumn('sales', 'balance')) {
             $query->withSum(['sales as sales_balance_sum' => function ($salesQuery) {
@@ -32,6 +43,7 @@ class AdvancePaymentController extends Controller
             'title' => 'Customer Advances',
             'subtitle' => 'Receive deposits or overpayments from customers. Excess payments become wallet/customer advance credit.',
             'records' => $customers,
+            'search' => $search,
         ]);
     }
 

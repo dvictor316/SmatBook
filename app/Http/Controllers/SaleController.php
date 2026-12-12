@@ -354,9 +354,8 @@ class SaleController extends Controller
         if (app(SchemaColumnCache::class)->hasColumn('product_units', 'is_sales_unit')) {
             $activeUnits = $product->productUnits()->where('status', 'active')->get();
             if ($activeUnits->isNotEmpty()) {
-                if (!$activeUnits->contains(fn ($unit) => (bool) ($unit->is_sales_unit ?? true))) {
-                    throw new \RuntimeException("{$product->name} has no units enabled for sale.");
-                }
+                $hasEnabledSalesUnit = $activeUnits->contains(fn ($unit) => (bool) ($unit->is_sales_unit ?? true));
+                $baseUnitName = strtolower(trim((string) ($product->base_unit_name ?: $product->stockUnitSymbol())));
 
                 $hasConfiguredCartonUnit = $activeUnits->contains(function ($unit) {
                     $unitName = strtolower(trim((string) ($unit->unit_name ?: $unit->unit_symbol)));
@@ -378,7 +377,13 @@ class SaleController extends Controller
                 if (!$matchedUnit && !$isImplicitStandaloneCarton) {
                     throw new \RuntimeException("The {$requestedUnit} unit is not configured for sale for {$product->name}.");
                 }
-                if ($matchedUnit && !($matchedUnit->is_sales_unit ?? true)) {
+                $isBaseUnitFallback = !$hasEnabledSalesUnit
+                    && $matchedUnit
+                    && ((bool) ($matchedUnit->is_base_unit ?? false)
+                        || in_array(strtolower(trim((string) $matchedUnit->unit_name)), ['', $baseUnitName], true)
+                        || in_array(strtolower(trim((string) $matchedUnit->unit_symbol)), ['', $baseUnitName], true))
+                    && in_array($requestedUnit, [$baseUnitName, strtolower(trim((string) $matchedUnit->unit_name)), strtolower(trim((string) $matchedUnit->unit_symbol))], true);
+                if ($matchedUnit && !($matchedUnit->is_sales_unit ?? true) && !$isBaseUnitFallback) {
                     throw new \RuntimeException("The {$requestedUnit} unit is not enabled for sale for {$product->name}.");
                 }
             }
