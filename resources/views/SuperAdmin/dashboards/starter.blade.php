@@ -26,7 +26,7 @@
         <section class="starter-hero spb-dashboard-heading plan-dashboard-header">
             <div class="plan-dashboard-title">
                 <span class="plan-dashboard-tier">Starter</span>
-                <h1 class="starter-title">Sales &amp; inventory</h1>
+                @include('SuperAdmin.partials.dashboard-business-identity', ['dashboardViewLabel' => 'Sales & inventory'])
             </div>
             <div class="starter-actions plan-dashboard-actions">
                 <a href="{{ route('sales.showPos') }}" class="starter-action"><i class="fas fa-plus-circle"></i> New Sale</a>

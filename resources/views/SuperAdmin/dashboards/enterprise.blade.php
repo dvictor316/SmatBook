@@ -174,7 +174,7 @@
     <div class="spb-dashboard-heading plan-dashboard-header enterprise-header">
         <div class="plan-dashboard-title">
             <span class="plan-dashboard-tier">Enterprise</span>
-            <h1>Business performance</h1>
+            @include('SuperAdmin.partials.dashboard-business-identity', ['dashboardViewLabel' => 'Business performance'])
         </div>
         <div class="plan-dashboard-actions">
             <span class="branch-chip">

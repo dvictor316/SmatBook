@@ -68,6 +68,24 @@ body.spb-dashboard .plan-dashboard .plan-dashboard-title h1 {
     letter-spacing: -.025em;
 }
 
+body.spb-dashboard #spb-page-content .plan-dashboard .plan-dashboard-title .plan-dashboard-business-name {
+    margin: 0;
+    color: #fff !important;
+    -webkit-text-fill-color: #fff !important;
+    font-size: clamp(1.15rem, 3.8vw, 1.55rem) !important;
+    font-weight: 850;
+    line-height: 1.12;
+    letter-spacing: -.025em;
+    overflow-wrap: anywhere;
+}
+
+.plan-dashboard-view-label {
+    color: rgba(255, 255, 255, .84);
+    font-size: .82rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
 .plan-dashboard-tier {
     color: #f7d986;
     font-size: .65rem;

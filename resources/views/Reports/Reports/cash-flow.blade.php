@@ -2,24 +2,24 @@
 
 @section('content')
 <style>
-    .report-container { max-width: 980px; margin: 0 auto; }
+    .report-container { width: min(100%, 1320px); margin: 0 auto; }
 
     .report-header { 
         border-bottom: 1px solid #dbe7f5; 
-        padding-bottom: 1rem; 
-        margin-bottom: 1.5rem; 
+        padding: 0.1rem 0 0.75rem;
+        margin-bottom: 0.75rem;
     }
 
     /* Summary Cards */
     .summary-grid {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
-        gap: 1rem;
-        margin-bottom: 2.5rem;
+        gap: 0.75rem;
+        margin-bottom: 1.25rem;
     }
     .summary-card {
-        padding: 1.25rem;
-        border-radius: 18px;
+        padding: 0.85rem 1rem;
+        border-radius: 14px;
         background: #ffffff;
         border: 1px solid #dbe7f5;
         text-align: center;
@@ -51,14 +51,14 @@
         font-size: 0.78rem; 
         font-weight: 800; 
         text-transform: uppercase; 
-        margin-top: 1.5rem;
-        border-radius: 14px 14px 0 0;
+        margin-top: 1.1rem;
+        border-radius: 10px 10px 0 0;
         letter-spacing: 0.06em;
     }
     .cash-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .cash-table { width: 100%; min-width: 640px; border-collapse: collapse; background: #fff; border: 1px solid #dbe7f5; border-top: 0; border-radius: 0 0 18px 18px; overflow: hidden; }
     .cash-table tr { border-bottom: 1px solid #f1f5f9; }
-    .cash-table td { padding: 0.75rem 0.75rem; font-size: 0.9rem; }
+    .cash-table td { padding: 0.6rem 0.7rem; font-size: 0.9rem; }
     .amt-col { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 
     .total-row {
@@ -71,7 +71,7 @@
     }
 
     .cash-report-company {
-        font-size: 1.35rem;
+        font-size: 1.25rem;
         font-weight: 800;
         color: #102a5a;
         letter-spacing: -0.02em;
@@ -82,13 +82,108 @@
         font-size: 0.74rem !important;
     }
 
+    .cash-report-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        padding: 0.65rem;
+        margin-bottom: 1rem;
+        background: #f8fafc;
+        border: 1px solid #dbe7f5;
+        border-radius: 12px;
+    }
+
+    .cash-filter-form {
+        display: grid;
+        grid-template-columns: minmax(220px, 1.5fr) minmax(145px, 0.8fr) minmax(145px, 0.8fr) auto;
+        align-items: center;
+        gap: 0.5rem;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .cash-filter-form .form-select,
+    .cash-filter-form .form-control,
+    .cash-filter-form .btn,
+    .cash-report-actions .btn {
+        min-height: 38px;
+        white-space: nowrap;
+    }
+
+    .cash-report-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex: 0 0 auto;
+    }
+
+    .cash-report-actions .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        padding-inline: 0.75rem;
+    }
+
+    .cash-report-toolbar .btn { font-size: 0.82rem; }
+    .cash-trend-card { margin-bottom: 1rem !important; }
+    .cash-trend-card .card-body { padding: 0.85rem 1rem; }
+
+    @media (max-width: 1199.98px) {
+        .cash-report-toolbar {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .cash-filter-form {
+            grid-template-columns: minmax(0, 1.5fr) minmax(130px, 0.8fr) minmax(130px, 0.8fr) auto;
+        }
+    }
+
     @media (max-width: 767.98px) {
+        .summary-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.5rem;
+        }
+
+        .cash-report-toolbar {
+            align-items: stretch;
+            flex-direction: column;
+        }
+
+        .cash-filter-form {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .cash-filter-form select,
+        .cash-filter-form button {
+            grid-column: 1 / -1;
+        }
+
+        .cash-report-actions .btn {
+            flex: 1 1 auto;
+        }
+
+        .cash-report-company {
+            font-size: 1.08rem;
+        }
+
         .summary-grid {
             grid-template-columns: 1fr;
         }
 
-        .cash-report-company {
-            font-size: 1.15rem;
+        .cash-filter-form {
+            grid-template-columns: 1fr;
+        }
+
+        .cash-filter-form select,
+        .cash-filter-form button {
+            grid-column: auto;
+        }
+
+        .cash-report-actions {
+            width: 100%;
         }
     }
 
@@ -112,16 +207,16 @@
             'periodLabel' => 'Period: ' . $start->format('d M Y') . ' to ' . $end->format('d M Y'),
         ])
 
-        <div class="report-header d-flex justify-content-between align-items-end">
+        <div class="report-header">
             <div>
                 <div class="text-primary fw-bold small text-uppercase cash-report-kicker">Statement of Cash Flows</div>
                 <h1 class="cash-report-company m-0">{{ $cashFlowCompanyName }}</h1>
-                <div class="text-muted small">{{ $accountLabel }}</div>
-                <div class="text-muted small" style="font-size: 0.82rem;">Period: <strong>{{ $start->format('d M Y') }}</strong> to <strong>{{ $end->format('d M Y') }}</strong></div>
+                <div class="text-muted small">{{ $accountLabel }} <span class="mx-1">·</span> {{ $start->format('d M Y') }} – {{ $end->format('d M Y') }}</div>
             </div>
+        </div>
 
-            <div class="d-flex flex-wrap gap-2 no-print">
-                <form action="{{ route('reports.cash-flow') }}" method="GET" class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="cash-report-toolbar no-print">
+                <form action="{{ route('reports.cash-flow') }}" method="GET" class="cash-filter-form">
                     <select name="account" class="form-select form-select-sm w-auto" aria-label="Cash or bank account">
                         <option value="">All Cash &amp; Bank Accounts</option>
                         <option value="cash" @selected($accountFilter === 'cash')>Cash Accounts</option>
@@ -132,19 +227,20 @@
                     </select>
                     <input type="date" name="start_date" aria-label="Start date" value="{{ $start->toDateString() }}" class="form-control form-control-sm">
                     <input type="date" name="end_date" aria-label="End date" value="{{ $end->toDateString() }}" class="form-control form-control-sm">
-                    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+                    <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter" aria-hidden="true"></i> Filter</button>
                 </form>
-                <a href="{{ route('reports.cash-flow.export', ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'account' => $accountFilter]) }}" class="btn btn-outline-success btn-sm fw-bold">
-                    EXPORT CSV
-                </a>
-                <button onclick="window.print()" class="btn btn-outline-dark btn-sm fw-bold">PRINT</button>
-            </div>
+                <div class="cash-report-actions">
+                    <a href="{{ route('reports.cash-flow.export', ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'account' => $accountFilter]) }}" class="btn btn-outline-success btn-sm fw-bold">
+                        <i class="fas fa-file-csv" aria-hidden="true"></i> Export CSV
+                    </a>
+                    <button type="button" onclick="window.print()" class="btn btn-outline-dark btn-sm fw-bold"><i class="fas fa-print" aria-hidden="true"></i> Print</button>
+                </div>
         </div>
 
-        <div class="card border-0 bg-light mb-4 no-print">
+        <div class="card border-0 bg-light mb-4 no-print cash-trend-card">
             <div class="card-body">
                 <h6 class="small fw-bold text-muted text-uppercase mb-3">Cash Trend (Last 6 Months)</h6>
-                <canvas id="cashFlowChart" style="max-height: 250px;"></canvas>
+                <canvas id="cashFlowChart" style="max-height: 180px;"></canvas>
             </div>
         </div>
 

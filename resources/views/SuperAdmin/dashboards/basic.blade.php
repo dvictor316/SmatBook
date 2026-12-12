@@ -260,7 +260,7 @@
     <div class="spb-dashboard-heading plan-dashboard-header">
         <div class="plan-dashboard-title">
             <span class="plan-dashboard-tier">Basic</span>
-            <h1>Business overview</h1>
+            @include('SuperAdmin.partials.dashboard-business-identity', ['dashboardViewLabel' => 'Business overview'])
         </div>
         <div class="plan-dashboard-actions">
             <span class="branch-chip">
