@@ -91,7 +91,7 @@ class InvoiceController extends Controller
             ->update($updates);
     }
 
-    private function decrementSellableStock(Product $product, float $quantity, ?array $branch = null): void
+    private function decrementSellableStock(Product $product, float $quantity, Sale $sale, SaleItem $saleItem, ?array $branch = null): void
     {
         if ($quantity <= 0) {
             return;
@@ -120,7 +120,7 @@ class InvoiceController extends Controller
                 ->where('id', $product->id)
                 ->update($updates);
 
-            $this->writeInventoryHistorySale($product, $quantity, $branch);
+            $this->writeInventoryHistorySale($product, $quantity, $sale, $saleItem, $branch);
             return;
         }
 
@@ -142,10 +142,10 @@ class InvoiceController extends Controller
             throw new \RuntimeException("Insufficient stock for {$product->name}. Negative stock is not allowed.");
         }
 
-        $this->writeInventoryHistorySale($product, $quantity, $branch);
+        $this->writeInventoryHistorySale($product, $quantity, $sale, $saleItem, $branch);
     }
 
-    private function writeInventoryHistorySale(Product $product, float $quantity, ?array $branch = null): void
+    private function writeInventoryHistorySale(Product $product, float $quantity, Sale $sale, SaleItem $saleItem, ?array $branch = null): void
     {
         if (!Schema::hasTable('inventory_history')) {
             return;
@@ -171,6 +171,13 @@ class InvoiceController extends Controller
         }
         if (!empty($branch['name']) && Schema::hasColumn('inventory_history', 'branch_name')) {
             $row['branch_name'] = $branch['name'];
+        }
+        if (Schema::hasColumn('inventory_history', 'remarks')) {
+            $row['remarks'] = json_encode([
+                'sale_id' => $sale->id,
+                'sale_item_id' => $saleItem->id,
+                'invoice_no' => $sale->invoice_no,
+            ], JSON_THROW_ON_ERROR);
         }
         DB::table('inventory_history')->insert($row);
     }
@@ -808,6 +815,7 @@ class InvoiceController extends Controller
                 ->values();
 
             if ($items->isEmpty()) {
+                DB::rollBack();
                 return back()->withInput()->with('error', 'Add at least one invoice item before saving.');
             }
 
@@ -1028,10 +1036,10 @@ class InvoiceController extends Controller
                     $saleItemPayload['product_name'] = $item['name'] ?? $product?->name ?? null;
                 }
 
-                $sale->items()->create($this->onlyExistingColumns('sale_items', $saleItemPayload));
+                $saleItem = $sale->items()->create($this->onlyExistingColumns('sale_items', $saleItemPayload));
 
                 if ($product && $stockUnits > 0) {
-                    $this->decrementSellableStock($product, $stockUnits, $activeBranch);
+                    $this->decrementSellableStock($product, $stockUnits, $sale, $saleItem, $activeBranch);
 
                     $this->branchInventory->adjustBranchStock(
                         $product,

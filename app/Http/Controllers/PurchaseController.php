@@ -559,20 +559,6 @@ private function applyBranchScope($query, string $table = 'purchases', ?array $a
         ReceivingSellingPrice::authorize($validated['products'], $request->user());
 
         $totals = $this->calculateTotals($request);
-        $hasPostedInventory = Transaction::query()
-            ->where('related_id', $purchase->id)
-            ->where('related_type', Purchase::class)
-            ->where('transaction_type', LedgerTransaction::TYPE_PURCHASE)
-            ->exists();
-        $postedPurchaseAmountsChanged = abs((float) ($totals['total_amount'] ?? 0) - (float) ($purchase->total_amount ?? 0)) > 0.009
-            || abs((float) ($totals['vat_amount'] ?? 0) - (float) ($purchase->tax_amount ?? 0)) > 0.009;
-        if ($hasPostedInventory && ($postedPurchaseAmountsChanged
-            || $this->purchaseInventoryLineSignatures($purchase->items()->get(), true)
-                !== $this->purchaseInventoryLineSignatures($validated['products'], false))) {
-            return back()->withInput()->withErrors([
-                'products' => 'This bill already has inventory ledger postings. Its products, quantities, units, costs, discounts, and tax totals are locked. Record returned goods through Purchase Returns; use an audited accounting adjustment for a posted cost correction.',
-            ]);
-        }
 
         DB::beginTransaction();
         
@@ -910,6 +896,22 @@ public function show($id)
         ]);
 
         ReceivingSellingPrice::authorize($validated['products'], $request->user());
+
+        $totals = $this->calculateTotals($request);
+        $hasPostedInventory = Transaction::query()
+            ->where('related_id', $purchase->id)
+            ->where('related_type', Purchase::class)
+            ->where('transaction_type', LedgerTransaction::TYPE_PURCHASE)
+            ->exists();
+        $postedPurchaseAmountsChanged = abs((float) ($totals['total_amount'] ?? 0) - (float) ($purchase->total_amount ?? 0)) > 0.009
+            || abs((float) ($totals['vat_amount'] ?? 0) - (float) ($purchase->tax_amount ?? 0)) > 0.009;
+        if ($hasPostedInventory && ($postedPurchaseAmountsChanged
+            || $this->purchaseInventoryLineSignatures($purchase->items()->get(), true)
+                !== $this->purchaseInventoryLineSignatures($validated['products'], false))) {
+            return back()->withInput()->withErrors([
+                'products' => 'This bill already has inventory ledger postings. Its products, quantities, units, costs, discounts, and tax totals are locked. Record returned goods through Purchase Returns; use an audited accounting adjustment for a posted cost correction.',
+            ]);
+        }
 
         DB::beginTransaction();
         

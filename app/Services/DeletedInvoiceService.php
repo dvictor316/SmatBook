@@ -60,6 +60,11 @@ class DeletedInvoiceService
                 })->lockForUpdate()->get(['id', 'account_id']);
 
             $stock = $pos ? $this->verifiedStock($sale, $items) : [];
+            if ($pos && $stock === null) {
+                throw ValidationException::withMessages([
+                    'invoice' => 'This invoice has missing or ambiguous stock-out records. Review its stock and accounting before deleting it.',
+                ]);
+            }
             if ($stock !== null) {
                 $this->moveStock($sale, $stock, true);
             }

@@ -45,6 +45,15 @@ class Product extends Model
         return trim((string) self::$inventoryContext) !== '';
     }
 
+    public static function hasSupportedInventoryContext(): bool
+    {
+        $context = strtolower(trim((string) self::$inventoryContext));
+
+        return in_array($context, ['purchase', 'purchase return', 'stock return'], true)
+            || str_starts_with($context, 'goods received grn-')
+            || str_starts_with($context, 'reversed goods receipt grn-');
+    }
+
     public function increment($column, $amount = 1, array $extra = [])
     {
         $this->guardStockMutation($column);
@@ -61,8 +70,8 @@ class Product extends Model
 
     private function guardStockMutation(string $column): void
     {
-        if ($column === 'stock' && !$this->skipInventoryHistory && !self::hasInventoryContext()) {
-            throw new \LogicException('Product stock must be changed through a purchase, goods receipt, return, or stock adjustment.');
+        if ($column === 'stock' && !$this->skipInventoryHistory && !self::hasSupportedInventoryContext()) {
+            throw new \LogicException('Product stock must be changed through a supported, posted purchase, goods receipt, return, or stock adjustment workflow.');
         }
     }
 

@@ -213,7 +213,33 @@ class AuditInventoryLedger extends Command
                         ->whereExists(function ($receipt) use ($inventoryAccounts, $cutoff) {
                             $receipt->selectRaw('1')->from('goods_received_notes as grn')
                                 ->whereColumn('grn.company_id', 'h.company_id')
-                                ->whereRaw("LOWER(h.reference) LIKE CONCAT('%', LOWER(grn.grn_number), '%')")
+                                ->where(function ($source) use ($cutoff) {
+                                    // Some legacy stock-in history rows say only "Stock In".
+                                    // When their units, cost, product, and date exactly match a
+                                    // GRN item, use that source link instead of requiring the
+                                    // GRN number to have been copied into the history text.
+                                    $source->whereRaw("LOWER(h.reference) LIKE CONCAT('%', LOWER(grn.grn_number), '%')")
+                                        ->orWhereExists(function ($itemMatch) use ($cutoff) {
+                                            $historyUnits = Schema::hasColumn('grn_items', 'stock_units')
+                                                ? 'COALESCE(NULLIF(gi.stock_units, 0), gi.received_quantity)'
+                                                : 'gi.received_quantity';
+                                            $itemMatch->selectRaw('1')->from('grn_items as gi')
+                                                ->join('purchase_items as auto_item', function ($join) {
+                                                    $join->on('auto_item.purchase_id', '=', 'purchases.id')
+                                                        ->on('auto_item.product_id', '=', 'h.product_id');
+                                                })
+                                                ->whereColumn('gi.grn_id', 'grn.id')
+                                                ->whereColumn('gi.product_id', 'h.product_id')
+                                                ->whereRaw("ABS(h.quantity - {$historyUnits}) < 0.00001")
+                                                ->whereRaw('ABS(auto_item.unit_price - COALESCE(gi.unit_cost, 0)) < 0.01')
+                                                ->whereRaw('DATE(h.created_at) = grn.received_date');
+                                            if (Schema::hasColumn('goods_received_notes', 'branch_id')
+                                                && Schema::hasColumn('inventory_history', 'branch_id')) {
+                                                $itemMatch->whereColumn('grn.branch_id', 'h.branch_id');
+                                            }
+                                        });
+                                })
+                                ->whereNull('grn.deleted_at')
                                 ->whereExists(function ($posting) use ($inventoryAccounts, $cutoff) {
                                     $posting->selectRaw('1')->from('transactions as grn_posting')
                                         ->whereColumn('grn_posting.company_id', 'grn.company_id')
@@ -230,6 +256,53 @@ class AuditInventoryLedger extends Command
                                     }
                                 });
                         });
+                });
+            }
+
+            // A deleted GRN that has a matching reversal stock-out is not an
+            // outstanding receipt. Its original stock-in history remains in the
+            // audit trail, but must not be posted again as opening inventory.
+            if (Schema::hasTable('goods_received_notes') && Schema::hasTable('grn_items')) {
+                $unmatched->whereNotExists(function ($reversedReceipt) use ($company, $cutoff) {
+                    $historyUnits = Schema::hasColumn('grn_items', 'stock_units')
+                        ? 'COALESCE(NULLIF(gi.stock_units, 0), gi.received_quantity)'
+                        : 'gi.received_quantity';
+                    $reversedReceipt->selectRaw('1')->from('inventory_history as h')
+                        ->join('grn_items as gi', 'gi.product_id', '=', 'h.product_id')
+                        ->join('purchases as auto_purchase', function ($join) {
+                            $join->on('auto_purchase.company_id', '=', 'h.company_id')
+                                ->whereRaw('auto_purchase.purchase_no = CONCAT(CHAR(65,85,84,79,45,83,84,75,45), h.id)');
+                        })
+                        ->join('purchase_items as auto_item', function ($join) {
+                            $join->on('auto_item.purchase_id', '=', 'auto_purchase.id')
+                                ->on('auto_item.product_id', '=', 'h.product_id');
+                        })
+                        ->join('goods_received_notes as grn', function ($join) {
+                            $join->on('grn.id', '=', 'gi.grn_id')->on('grn.company_id', '=', 'h.company_id');
+                        })
+                        ->where('h.company_id', $company->id)
+                        ->whereDate('h.created_at', '<=', $cutoff)
+                        ->whereRaw("LOWER(TRIM(h.type)) = 'in'")
+                        ->where('h.quantity', '>', 0)
+                        ->whereRaw('CAST(h.id AS CHAR) = SUBSTR(purchases.purchase_no, 10)')
+                        ->whereNotNull('grn.deleted_at')
+                        ->whereRaw("ABS(h.quantity - {$historyUnits}) < 0.00001")
+                        ->whereRaw('ABS(COALESCE(gi.unit_cost, 0) - auto_item.unit_price) < 0.01')
+                        ->whereRaw('DATE(h.created_at) = grn.received_date')
+                        ->whereExists(function ($reversal) use ($company, $cutoff) {
+                            $reversal->selectRaw('1')->from('inventory_history as reversed')
+                                ->where('reversed.company_id', $company->id)
+                                ->whereColumn('reversed.product_id', 'h.product_id')
+                                ->whereColumn('reversed.branch_id', 'h.branch_id')
+                                ->where('reversed.type', 'out')
+                                ->whereRaw("reversed.reference = CONCAT('Reversed goods receipt ', grn.grn_number)")
+                                ->whereRaw('ABS(reversed.quantity - h.quantity) < 0.00001')
+                                ->whereDate('reversed.created_at', '<=', $cutoff);
+                        });
+                    if (Schema::hasColumn('goods_received_notes', 'branch_id')
+                        && Schema::hasColumn('inventory_history', 'branch_id')) {
+                        $reversedReceipt->whereColumn('grn.branch_id', 'h.branch_id');
+                    }
                 });
             }
 

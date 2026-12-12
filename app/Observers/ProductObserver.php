@@ -20,8 +20,8 @@ class ProductObserver
             return;
         }
 
-        if (!Product::hasInventoryContext()) {
-            throw new \LogicException('Product stock must be changed through a purchase, goods receipt, return, or stock adjustment.');
+        if (!Product::hasSupportedInventoryContext()) {
+            throw new \LogicException('Product stock must be changed through a supported, posted purchase, goods receipt, return, or stock adjustment workflow.');
         }
     }
 
