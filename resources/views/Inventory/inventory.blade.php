@@ -106,38 +106,47 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content border-0 shadow">
                 <div class="modal-header bg-light">
-                    <h5 class="modal-title">Manual Stock Adjustment</h5>
+                    <h5 class="modal-title">Stock Adjustment</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form action="{{ url('inventory/adjust') }}" method="POST">
                     @csrf
                     <div class="modal-body">
                         <div class="mb-3">
-                            <label class="form-label fw-semibold">Select Product</label>
+                            <label class="form-label fw-semibold">Product</label>
                             <select name="product_id" class="form-control" required>
                                 <option value="">-- Choose Product --</option>
                                 @foreach($products as $product)
-                                    <option value="{{ $product->id }}" @selected(old('product_id') == $product->id)>{{ $product->name }} (Current Stock: {{ $product->stock }})</option>
+                                    <option value="{{ $product->id }}" @selected(old('product_id') == $product->id)>{{ $product->name }}{{ $product->sku ? ' · ' . $product->sku : '' }} ({{ \App\Support\CompactNumber::format((float) $product->stock, 2) }} {{ $product->stockUnitSymbol() }})</option>
                                 @endforeach
                             </select>
                         </div>
                         <div class="row">
                             <div class="col-md-6 mb-3">
-                                <label class="form-label fw-semibold">Action Type</label>
+                                <label class="form-label fw-semibold">Adjustment method</label>
                                 <select name="type" class="form-control" required>
-                                    <option value="in" @selected(old('type', 'in') === 'in')>Stock In (+)</option>
-                                    <option value="out" @selected(old('type') === 'out')>Stock Out (-)</option>
+                                    <option value="count" @selected(old('type', 'count') === 'count')>Set physical counted stock</option>
+                                    <option value="in" @selected(old('type') === 'in')>Increase stock by</option>
+                                    <option value="out" @selected(old('type') === 'out')>Decrease stock by</option>
                                 </select>
                             </div>
                             <div class="col-md-6 mb-3">
-                                <label class="form-label fw-semibold">Quantity</label>
-                                <input type="number" name="quantity" class="form-control" min="1" step="1" value="{{ old('quantity') }}" placeholder="e.g. 10" required>
+                                <label class="form-label fw-semibold">Count / quantity</label>
+                                <input type="number" name="quantity" class="form-control" min="0" step="0.01" value="{{ old('quantity') }}" placeholder="Enter the count or adjustment quantity" required>
                             </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Reason</label>
+                            <input type="text" name="reason" class="form-control" maxlength="120" value="{{ old('reason') }}" placeholder="e.g. Physical count correction, damage, expiry" required>
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label fw-semibold">Notes <span class="text-muted fw-normal">(optional)</span></label>
+                            <textarea name="remarks" class="form-control" rows="2" maxlength="1000" placeholder="Add a short note for the audit history">{{ old('remarks') }}</textarea>
                         </div>
                     </div>
                     <div class="modal-footer bg-light">
                         <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary px-4">Save Movement</button>
+                        <button type="submit" class="btn btn-primary px-4">Save Adjustment</button>
                     </div>
                 </form>
             </div>

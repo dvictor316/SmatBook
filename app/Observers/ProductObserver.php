@@ -124,7 +124,8 @@ class ProductObserver
         float $delta,
         array $branch,
         float $previousBranchStock,
-        ?string $adjustmentReference = null
+        ?string $adjustmentReference = null,
+        ?string $remarks = null
     ): void
     {
         if (abs($delta) < 0.000001) {
@@ -137,6 +138,7 @@ class ProductObserver
         $payload = $schema->filterPayload('inventory_history', [
             'product_id' => $product->id, 'quantity' => abs($delta), 'type' => $delta > 0 ? 'in' : 'out',
             'reference' => $isInitialStock ? 'Initial Stock' : ($adjustmentReference ?: 'Product Edit Stock Adjustment'),
+            'remarks' => $remarks,
             'company_id' => $product->company_id,
             'user_id' => auth()->id(), 'branch_id' => $branch['id'] ?? null,
             'branch_name' => $branch['name'] ?? null, 'created_at' => now(), 'updated_at' => now(),

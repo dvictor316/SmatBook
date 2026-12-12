@@ -2520,12 +2520,13 @@ public function inventory(Request $request)
     {
         $request->validate([
             'product_id' => 'required|exists:products,id',
-            'quantity'   => 'required|numeric|min:0.01',
-            'type'       => 'required|in:in,out',
+            'quantity'   => 'required|numeric|min:0',
+            'type'       => 'required|in:in,out,count',
+            'reason'     => 'required|string|max:120',
+            'remarks'    => 'nullable|string|max:1000',
         ]);
-
-        if ($request->type === 'in') {
-            $this->authorizeStockPermission('inventory.products.add_opening_stock');
+        if ($request->input('type') !== 'count' && (float) $request->input('quantity') <= 0) {
+            throw ValidationException::withMessages(['quantity' => 'Enter a quantity greater than zero for stock in or stock out.']);
         }
 
         DB::transaction(function () use ($request) {
@@ -2546,15 +2547,30 @@ public function inventory(Request $request)
                 $availableBranchStock = 0.0;
             }
 
-            if ($request->type === 'out' && $availableBranchStock < (float) $request->quantity) {
+            $quantity = (float) $request->quantity;
+            $delta = match ($request->type) {
+                'in' => $quantity,
+                'out' => -$quantity,
+                'count' => $quantity - $availableBranchStock,
+            };
+            if ($delta > 0) {
+                $this->authorizeStockPermission('inventory.products.add_opening_stock');
+            }
+
+            if ($delta < 0 && $availableBranchStock < abs($delta)) {
                 throw ValidationException::withMessages([
-                    'quantity' => "Insufficient stock for {$product->name} in ".($activeBranch['name'] ?? 'the active branch').'.',
+                    'quantity' => "The adjustment cannot remove more stock than {$product->name} has in ".($activeBranch['name'] ?? 'the active branch').'.',
                 ]);
             }
 
-            $quantity = (float) $request->quantity;
-            $delta = $request->type === 'in' ? $quantity : -$quantity;
-            $updatedStock = max(0, (float) ($product->stock ?? $product->stock_quantity ?? 0) + $delta);
+            if (abs($delta) < 0.000001) {
+                return;
+            }
+
+            $updatedStock = (float) ($product->stock ?? $product->stock_quantity ?? 0) + $delta;
+            if ($updatedStock < 0) {
+                throw ValidationException::withMessages(['quantity' => 'The adjustment would make total stock negative.']);
+            }
             $stockUpdate = ['updated_at' => now()];
             if (Schema::hasColumn('products', 'stock')) {
                 $stockUpdate['stock'] = $updatedStock;
@@ -2579,13 +2595,92 @@ public function inventory(Request $request)
                 $delta,
                 $activeBranch,
                 $availableBranchStock,
-                $activeBranch['name'] ? 'Manual Adjustment - ' . $activeBranch['name'] : 'Manual Adjustment'
+                'Stock Adjustment - ' . trim((string) $request->input('reason')),
+                trim((string) $request->input('remarks')) ?: null
             );
         });
 
         $this->clearDashboardMetricsCache();
 
-        return redirect()->back()->with('success', 'Inventory state updated on ' . env('SESSION_DOMAIN'));
+        return redirect()->back()->with('success', 'Stock adjustment saved and recorded in inventory history.');
+    }
+
+    public function destroyUntouchedOpeningStock(int $historyId)
+    {
+        abort_unless(Schema::hasTable('inventory_history'), 404);
+
+        try {
+            DB::transaction(function () use ($historyId) {
+                $movementQuery = DB::table('inventory_history')->where('id', $historyId);
+                $companyId = $this->tenantCompanyId();
+                if ($companyId > 0 && Schema::hasColumn('inventory_history', 'company_id')) {
+                    $movementQuery->where('company_id', $companyId);
+                }
+                $movement = $movementQuery->lockForUpdate()->first();
+                abort_if(!$movement, 404);
+                abort_unless(strtolower((string) ($movement->type ?? '')) === 'in'
+                    && strtolower(trim((string) ($movement->reference ?? ''))) === 'initial stock', 403,
+                    'Only an untouched initial opening-stock movement can be deleted.');
+
+                $productQuery = Product::query()->tap(fn ($query) => $this->applyTenantScope($query, 'products'));
+                $product = $productQuery->lockForUpdate()->findOrFail((int) $movement->product_id);
+                $openingQuantity = (float) $movement->quantity;
+                $branch = [
+                    'id' => $movement->branch_id ?? null,
+                    'name' => $movement->branch_name ?? null,
+                ];
+                $branchStock = $this->branchInventory->getAvailableStock($product, $branch);
+                $otherMovements = DB::table('inventory_history')
+                    ->where('product_id', $product->id)
+                    ->where('id', '<>', $historyId)
+                    ->where('quantity', '>', 0);
+                if ($companyId > 0 && Schema::hasColumn('inventory_history', 'company_id')) {
+                    $otherMovements->where('company_id', $companyId);
+                }
+                if ($otherMovements->exists() || abs((float) ($product->stock ?? 0) - $openingQuantity) > 0.00001
+                    || abs($branchStock - $openingQuantity) > 0.00001) {
+                    throw new \RuntimeException('This opening stock has later stock activity or has already been partly sold. Use Stock Adjustment to correct the current count.');
+                }
+                if (Schema::hasTable('sale_items') && DB::table('sale_items')->where('product_id', $product->id)->exists()) {
+                    throw new \RuntimeException('This opening stock is linked to sales and cannot be deleted. Use Stock Adjustment to correct the current count.');
+                }
+
+                $purchaseNo = 'AUTO-STK-' . $historyId;
+                if (Schema::hasTable('purchases') && Schema::hasColumn('purchases', 'purchase_no')) {
+                    $syntheticPurchaseQuery = Purchase::query()->where('purchase_no', $purchaseNo);
+                    if ($companyId > 0 && Schema::hasColumn('purchases', 'company_id')) {
+                        $syntheticPurchaseQuery->where('company_id', $companyId);
+                    }
+                    $syntheticPurchase = $syntheticPurchaseQuery->first();
+                    if ($syntheticPurchase) {
+                        $syntheticPurchase->items()->delete();
+                        $syntheticPurchase->delete();
+                    }
+                }
+                $openingLedgerQuery = Transaction::query()
+                    ->where('related_type', Product::class)
+                    ->where('related_id', $product->id)
+                    ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE);
+                if ($companyId > 0 && Schema::hasColumn('transactions', 'company_id')) {
+                    $openingLedgerQuery->where('company_id', $companyId);
+                }
+                $openingLedgerQuery->delete();
+                DB::table('inventory_history')->where('id', $historyId)->delete();
+
+                $stockPayload = ['updated_at' => now()];
+                if (Schema::hasColumn('products', 'stock')) $stockPayload['stock'] = 0;
+                if (Schema::hasColumn('products', 'stock_quantity')) $stockPayload['stock_quantity'] = 0;
+                DB::table('products')->where('id', $product->id)->update($stockPayload);
+                $product->setAttribute('stock', 0);
+                $product->setAttribute('stock_quantity', 0);
+                $this->branchInventory->setBranchStock($product, 0, $branch, $companyId);
+            });
+        } catch (\Throwable $exception) {
+            return redirect()->back()->with('error', $exception->getMessage());
+        }
+
+        $this->clearDashboardMetricsCache();
+        return redirect()->back()->with('success', 'Untouched opening stock was removed and inventory records were updated.');
     }
 
     public function createTransferDocument()

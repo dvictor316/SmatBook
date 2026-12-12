@@ -134,6 +134,7 @@
                                     <th class="text-end">Stock change ({{ $stockUnitLabel }})</th>
                                     <th class="text-end">Balance After Movement ({{ $stockUnitLabel }})</th>
                                     <th class="text-end">Estimated Value at Current Cost</th>
+                                    <th class="text-end no-print">Action</th>
                                 </tr>
                             </thead>
                             <tbody style="font-size: 12px;">
@@ -157,6 +158,9 @@
                                         </td>
                                         <td>
                                             <div>{{ $history->reference ?? 'System Movement' }}</div>
+                                            @if(filled($history->remarks ?? null))
+                                                <div class="small text-muted mt-1">{{ $history->remarks }}</div>
+                                            @endif
                                             @if(!empty($history->sale_id))
                                                 <div class="d-flex align-items-center gap-2 mt-1">
                                                     @if(!empty($history->source_invoice_url))
@@ -202,10 +206,21 @@
                                         <td class="text-end {{ $history->stock_value < 0 ? 'text-danger' : '' }}">
                                             {{ \App\Support\GeoCurrency::format((float) $history->stock_value, 'NGN', $currencyCode, $currencyLocale) }}
                                         </td>
+                                        <td class="text-end no-print">
+                                            @if(is_numeric($history->id) && strtolower((string) $history->type) === 'in' && strtolower(trim((string) ($history->reference ?? ''))) === 'initial stock')
+                                                <form method="POST" action="{{ route('inventory.opening-stock.destroy', $history->id) }}" onsubmit="return confirm('Delete this opening stock only if none of it has been sold or moved. Continue?')">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete opening stock</button>
+                                                </form>
+                                            @else
+                                                <span class="text-muted">—</span>
+                                            @endif
+                                        </td>
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="10" class="text-center p-5 text-muted">
+                                        <td colspan="11" class="text-center p-5 text-muted">
                                             No movement history found for this item.
                                         </td>
                                     </tr>
