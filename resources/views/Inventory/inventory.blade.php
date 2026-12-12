@@ -30,7 +30,7 @@
                     <div class="col-auto d-flex">
 
                         <button class="btn btn-primary me-2 shadow-sm" data-bs-toggle="modal" data-bs-target="#stock_adjustment_modal">
-                            <i class="feather-plus-circle me-1"></i> Quick Adjustment
+                            <i class="feather-sliders me-1"></i> Stock Adjustment
                         </button>
 
                         <a href="{{ url('add-products') }}" class="btn btn-outline-primary shadow-sm">

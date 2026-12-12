@@ -207,7 +207,12 @@
                                             {{ \App\Support\GeoCurrency::format((float) $history->stock_value, 'NGN', $currencyCode, $currencyLocale) }}
                                         </td>
                                         <td class="text-end no-print">
-                                            @if(is_numeric($history->id) && strtolower((string) $history->type) === 'in' && strtolower(trim((string) ($history->reference ?? ''))) === 'initial stock')
+                                            @php
+                                                $openingWasReversed = is_numeric($history->id) && $inventoryHistories->contains(function ($movement) use ($history) {
+                                                    return str_contains((string) ($movement->remarks ?? ''), 'opening_history_id:' . $history->id);
+                                                });
+                                            @endphp
+                                            @if(is_numeric($history->id) && !$openingWasReversed && strtolower((string) $history->type) === 'in' && strtolower(trim((string) ($history->reference ?? ''))) === 'initial stock')
                                                 <form method="POST" action="{{ route('inventory.opening-stock.destroy', $history->id) }}" onsubmit="return confirm('Delete this opening stock only if none of it has been sold or moved. Continue?')">
                                                     @csrf
                                                     @method('DELETE')

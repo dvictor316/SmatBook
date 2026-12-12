@@ -2645,27 +2645,22 @@ public function inventory(Request $request)
                     throw new \RuntimeException('This opening stock is linked to sales and cannot be deleted. Use Stock Adjustment to correct the current count.');
                 }
 
-                $purchaseNo = 'AUTO-STK-' . $historyId;
-                if (Schema::hasTable('purchases') && Schema::hasColumn('purchases', 'purchase_no')) {
-                    $syntheticPurchaseQuery = Purchase::query()->where('purchase_no', $purchaseNo);
-                    if ($companyId > 0 && Schema::hasColumn('purchases', 'company_id')) {
-                        $syntheticPurchaseQuery->where('company_id', $companyId);
-                    }
-                    $syntheticPurchase = $syntheticPurchaseQuery->first();
-                    if ($syntheticPurchase) {
-                        $syntheticPurchase->items()->delete();
-                        $syntheticPurchase->delete();
-                    }
-                }
-                $openingLedgerQuery = Transaction::query()
-                    ->where('related_type', Product::class)
-                    ->where('related_id', $product->id)
-                    ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE);
-                if ($companyId > 0 && Schema::hasColumn('transactions', 'company_id')) {
-                    $openingLedgerQuery->where('company_id', $companyId);
-                }
-                $openingLedgerQuery->delete();
-                DB::table('inventory_history')->where('id', $historyId)->delete();
+                \App\Support\LedgerService::reverseProductOpeningStock($product, $historyId, $branch);
+
+                $reversalPayload = app(SchemaColumnCache::class)->filterPayload('inventory_history', [
+                    'product_id' => $product->id,
+                    'quantity' => $openingQuantity,
+                    'type' => 'out',
+                    'reference' => 'Opening Stock Deletion Reversal',
+                    'remarks' => 'opening_history_id:' . $historyId . '; Original opening stock retained for audit. Removed by user #' . (auth()->id() ?? 'system') . '.',
+                    'user_id' => auth()->id(),
+                    'company_id' => $companyId > 0 ? $companyId : null,
+                    'branch_id' => $branch['id'] ?? null,
+                    'branch_name' => $branch['name'] ?? null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                DB::table('inventory_history')->insert($reversalPayload);
 
                 $stockPayload = ['updated_at' => now()];
                 if (Schema::hasColumn('products', 'stock')) $stockPayload['stock'] = 0;

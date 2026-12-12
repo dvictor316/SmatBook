@@ -723,6 +723,58 @@ class LedgerService
         });
     }
 
+    /** Keep the original opening entry and post an equal, linked reversal. */
+    public static function reverseProductOpeningStock(Product $product, int $historyId, array $branch): void
+    {
+        $companyId = (int) ($product->company_id ?? session('current_tenant_id') ?? Auth::user()?->company_id);
+        if (!self::isReady() || $companyId <= 0) {
+            throw new \RuntimeException('The opening stock cannot be removed because the accounting ledger is unavailable.');
+        }
+
+        $source = Transaction::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('related_type', Product::class)
+            ->where('related_id', $product->id)
+            ->where('transaction_type', Transaction::TYPE_OPENING_BALANCE)
+            ->whereNull('deleted_at')
+            ->get();
+        if ($source->isEmpty()) return;
+
+        $reference = 'VOID-PROD-OB-' . $historyId;
+        $existing = Transaction::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('reference', $reference)
+            ->where('related_type', Product::class)
+            ->where('related_id', $product->id)
+            ->where('transaction_type', Transaction::TYPE_ADJUSTMENT)
+            ->whereNull('deleted_at')
+            ->exists();
+        if ($existing) return;
+
+        $debitLine = $source->first(fn ($line) => (float) $line->debit > 0);
+        $creditLine = $source->first(fn ($line) => (float) $line->credit > 0);
+        if (!$debitLine || !$creditLine || round((float) $debitLine->debit, 2) !== round((float) $creditLine->credit, 2)) {
+            throw new \RuntimeException('The opening stock ledger entry is incomplete or unbalanced. Review it before removing opening stock.');
+        }
+
+        self::$currentCompanyId = $companyId;
+        self::postDoubleEntry(
+            debitAccountId: (int) $creditLine->account_id,
+            creditAccountId: (int) $debitLine->account_id,
+            amount: (float) $debitLine->debit,
+            date: self::resolveDate(null),
+            reference: $reference,
+            description: 'Reversal of unused opening stock: ' . $product->name . ' (history #' . $historyId . ')',
+            transactionType: Transaction::TYPE_ADJUSTMENT,
+            relatedId: $product->id,
+            relatedType: Product::class,
+            userId: Auth::id(),
+            branchId: $branch['id'] ?? null,
+            branchName: $branch['name'] ?? null,
+            companyId: $companyId
+        );
+    }
+
     public static function postInventoryCountAdjustment(Product $product, float $quantityChange, int $historyId, array $branch): void
     {
         $companyId = (int) ($product->company_id ?? session('current_tenant_id') ?? Auth::user()?->company_id);
