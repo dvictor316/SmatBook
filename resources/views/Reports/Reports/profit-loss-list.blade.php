@@ -18,18 +18,20 @@
 
     // Grand Totals for Summary Cards (From Controller)
     $grandIncome = $totals->total_income ?? 0;
+    $grandOtherIncome = $totals->total_other_income ?? 0;
     $grandOperatingExpense = $totals->total_operating_expense ?? 0;
     $grandPurchaseExpense = $totals->total_purchase_expense ?? 0;
     $grandExpense = $totals->total_expense ?? ($grandOperatingExpense + $grandPurchaseExpense);
     $grandGrossProfit = $grandIncome - $grandPurchaseExpense;
-    $grandNet = $grandIncome - $grandExpense;
+    $grandNet = $grandIncome + $grandOtherIncome - $grandExpense;
 
     // Current Page Totals for Table Footer
     $pageIncome = $profitLossData->sum('income');
+    $pageOtherIncome = $profitLossData->sum('other_income');
     $pageOperatingExpense = $profitLossData->sum('operating_expense');
     $pagePurchaseExpense = $profitLossData->sum('purchase_expense');
     $pageExpense = $profitLossData->sum('expense');
-    $pageNet = $pageIncome - $pageExpense;
+    $pageNet = $pageIncome + $pageOtherIncome - $pageExpense;
 
     $currentUser = auth()->user();
     $currentPlanLabel = strtolower((string) (
@@ -405,6 +407,16 @@
                             <td>Gross Profit</td>
                             <td class="pl-amount">{{ $fmt($grandGrossProfit) }}</td>
                         </tr>
+                        @if(abs((float) $grandOtherIncome) > 0.0001)
+                            <tr class="pl-section">
+                                <td>Other Income</td>
+                                <td></td>
+                            </tr>
+                            <tr class="pl-line">
+                                <td>Inventory Adjustment Gains</td>
+                                <td class="pl-amount">{{ $fmt($grandOtherIncome) }}</td>
+                            </tr>
+                        @endif
                         <tr class="pl-section">
                             <td>Operating Expenses</td>
                             <td></td>
@@ -432,7 +444,7 @@
                 </table>
 
                 <div class="pl-note">
-                    Inventory purchases remain stock assets until items are sold; Cost of Goods Sold reflects only the cost of sold inventory units.
+                    Inventory purchases remain stock assets until items are sold. Stock count increases appear as inventory adjustment gains, while decreases appear as operating losses; reconcile count increases to physical stock and receipt records.
                 </div>
 
                 <div class="pl-breakdown">
@@ -443,6 +455,7 @@
                             <tr>
                                 <th>{{ __('Transaction Date') }}</th>
                                 <th>{{ __('Income (₦)') }}</th>
+                                <th>{{ __('Other Income (₦)') }}</th>
                                 <th>{{ __('COGS (₦)') }}</th>
                                 <th>{{ __('OpEx (₦)') }}</th>
                                 <th>{{ __('Total Costs (₦)') }}</th>
@@ -451,10 +464,11 @@
                         </thead>
                         <tbody>
                             @foreach($profitLossData as $item)
-                                @php $dailyProfit = $item->income - $item->expense; @endphp
+                                @php $dailyProfit = $item->income + ($item->other_income ?? 0) - $item->expense; @endphp
                                 <tr>
                                     <td class="fw-semibold" data-order="{{ $item->report_date }}">{{ \Carbon\Carbon::parse($item->report_date)->format('D, d M Y') }}</td>
                                     <td class="text-success">+{{ \App\Support\CompactNumber::format($item->income, 2) }}</td>
+                                    <td class="text-success">{{ (float) ($item->other_income ?? 0) > 0 ? '+' : '' }}{{ \App\Support\CompactNumber::format($item->other_income ?? 0, 2) }}</td>
                                     <td class="text-muted">{{ $signedCost($item->purchase_expense ?? 0) }}</td>
                                     <td class="text-muted">{{ $signedCost($item->operating_expense ?? 0) }}</td>
                                     <td class="text-danger">{{ $signedCost($item->expense) }}</td>
@@ -468,6 +482,7 @@
                             <tr>
                                 <td>PAGE TOTALS</td>
                                 <td class="text-success">₦{{ \App\Support\CompactNumber::format($pageIncome, 2) }}</td>
+                                <td class="text-success">₦{{ \App\Support\CompactNumber::format($pageOtherIncome, 2) }}</td>
                                 <td class="text-muted">₦{{ \App\Support\CompactNumber::format($pagePurchaseExpense, 2) }}</td>
                                 <td class="text-muted">₦{{ \App\Support\CompactNumber::format($pageOperatingExpense, 2) }}</td>
                                 <td class="text-danger">₦{{ \App\Support\CompactNumber::format($pageExpense, 2) }}</td>
@@ -535,6 +550,7 @@ $(document).ready(function() {
         const body =
             "Hello,\n\nHere is the financial summary for the selected period:\n\n" +
             "Grand Total Revenue: ₦{{ \App\Support\CompactNumber::format($grandIncome, 2) }}\n" +
+            "Inventory Adjustment Gains: ₦{{ \App\Support\CompactNumber::format($grandOtherIncome, 2) }}\n" +
             "Purchase Cost: ₦{{ \App\Support\CompactNumber::format($grandPurchaseExpense, 2) }}\n" +
             "Operating Expenses: ₦{{ \App\Support\CompactNumber::format($grandOperatingExpense, 2) }}\n" +
             "Grand Total Expenses: ₦{{ \App\Support\CompactNumber::format($grandExpense, 2) }}\n" +

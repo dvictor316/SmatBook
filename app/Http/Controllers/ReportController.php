@@ -4399,6 +4399,8 @@ class ReportController extends Controller
         $journalIncomeByDate = collect();
         $journalExpenseByDate = collect();
         $journalCostOfSalesByDate = collect();
+        $inventoryAdjustmentGainByDate = collect();
+        $inventoryAdjustmentLossByDate = collect();
         $manualExpenseBreakdown = collect();
         $revenueAccountTypes = ['revenue', 'revenues', 'income', 'sales', 'turnover'];
         $expenseAccountTypes = [
@@ -4458,6 +4460,49 @@ class ReportController extends Controller
             }
             $applyBranch($journalBaseQuery, 'transactions');
 
+            // Show stock count gains and losses separately. Netting these
+            // postings makes stock gains appear as negative operating expense.
+            $inventoryAdjustmentRows = function ($query): void {
+                $query->where('transactions.transaction_type', Transaction::TYPE_ADJUSTMENT)
+                    ->where('transactions.related_type', Product::class)
+                    ->where('transactions.reference', 'like', 'STK-ADJ-%')
+                    ->where(function ($account) {
+                        $account->whereRaw("LOWER(TRIM(COALESCE(accounts.name, ''))) = ?", ['inventory adjustments']);
+                        if (Schema::hasColumn('accounts', 'code')) {
+                            $account->orWhere('accounts.code', 'like', 'AUTO-EXP-INV-ADJ%');
+                        }
+                    });
+            };
+
+            $inventoryAdjustmentGainQuery = clone $journalBaseQuery;
+            $inventoryAdjustmentRows($inventoryAdjustmentGainQuery);
+            $inventoryAdjustmentGainByDate = $inventoryAdjustmentGainQuery
+                ->selectRaw('DATE(transactions.transaction_date) as txn_date, SUM(COALESCE(transactions.credit, 0)) as total')
+                ->groupByRaw('DATE(transactions.transaction_date)')
+                ->get()
+                ->keyBy('txn_date');
+
+            $inventoryAdjustmentLossQuery = clone $journalBaseQuery;
+            $inventoryAdjustmentRows($inventoryAdjustmentLossQuery);
+            $inventoryAdjustmentLossByDate = $inventoryAdjustmentLossQuery
+                ->selectRaw('DATE(transactions.transaction_date) as txn_date, SUM(COALESCE(transactions.debit, 0)) as total')
+                ->groupByRaw('DATE(transactions.transaction_date)')
+                ->get()
+                ->keyBy('txn_date');
+
+            $excludeInventoryAdjustmentRows = function ($query): void {
+                $accountCondition = "LOWER(TRIM(COALESCE(accounts.name, ''))) = ?";
+                $bindings = [Transaction::TYPE_ADJUSTMENT, Product::class, 'STK-ADJ-%', 'inventory adjustments'];
+                if (Schema::hasColumn('accounts', 'code')) {
+                    $accountCondition .= " OR COALESCE(accounts.code, '') LIKE ?";
+                    $bindings[] = 'AUTO-EXP-INV-ADJ%';
+                }
+                $query->whereRaw(
+                    "NOT (COALESCE(transactions.transaction_type, '') = ? AND COALESCE(transactions.related_type, '') = ? AND COALESCE(transactions.reference, '') LIKE ? AND ({$accountCondition}))",
+                    $bindings
+                );
+            };
+
             $journalIncomeByDate = (clone $journalBaseQuery)
                 ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , $revenueAccountTypes)
                 ->selectRaw('DATE(transactions.transaction_date) as txn_date, SUM(COALESCE(transactions.credit, 0) - COALESCE(transactions.debit, 0)) as total')
@@ -4468,6 +4513,7 @@ class ReportController extends Controller
             $journalExpenseQuery = (clone $journalBaseQuery)
                 ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , $expenseAccountTypes);
             $excludeCostOfSalesAccounts($journalExpenseQuery);
+            $excludeInventoryAdjustmentRows($journalExpenseQuery);
             $journalExpenseByDate = $journalExpenseQuery
                 ->selectRaw('DATE(transactions.transaction_date) as txn_date, SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0)) as total')
                 ->groupByRaw('DATE(transactions.transaction_date)')
@@ -4477,6 +4523,7 @@ class ReportController extends Controller
             $manualExpenseQuery = (clone $journalBaseQuery)
                 ->whereIn(DB::raw("LOWER(TRIM(COALESCE(accounts.type, '')))") , $expenseAccountTypes);
             $excludeCostOfSalesAccounts($manualExpenseQuery);
+            $excludeInventoryAdjustmentRows($manualExpenseQuery);
             $manualExpenseBreakdown = $manualExpenseQuery
                 ->selectRaw('COALESCE(NULLIF(TRIM(accounts.name), ""), "Manual Journal Expense") as name, SUM(COALESCE(transactions.debit, 0) - COALESCE(transactions.credit, 0)) as total')
                 ->groupByRaw('COALESCE(NULLIF(TRIM(accounts.name), ""), "Manual Journal Expense")')
@@ -4516,6 +4563,20 @@ class ReportController extends Controller
                 ->sortBy('name')
                 ->values();
         }
+        $inventoryAdjustmentLossTotal = (float) $inventoryAdjustmentLossByDate->sum(fn ($row) => (float) ($row->total ?? 0));
+        if ($inventoryAdjustmentLossTotal > 0.0001) {
+            $operatingExpenseBreakdown = $operatingExpenseBreakdown
+                ->push((object) ['name' => 'Inventory Adjustment Losses', 'total' => $inventoryAdjustmentLossTotal])
+                ->groupBy('name')
+                ->map(function ($group, $name) {
+                    return (object) [
+                        'name' => $name,
+                        'total' => (float) collect($group)->sum(fn ($row) => (float) ($row->total ?? 0)),
+                    ];
+                })
+                ->sortBy('name')
+                ->values();
+        }
         if ($stockDamageTotal > 0.0001) {
             $operatingExpenseBreakdown = $operatingExpenseBreakdown
                 ->push((object) ['name' => 'Stock Damage / Spoilage Loss', 'total' => $stockDamageTotal])
@@ -4541,9 +4602,11 @@ class ReportController extends Controller
             ->merge($journalIncomeByDate->keys())
             ->merge($journalExpenseByDate->keys())
             ->merge($journalCostOfSalesByDate->keys())
+            ->merge($inventoryAdjustmentGainByDate->keys())
+            ->merge($inventoryAdjustmentLossByDate->keys())
             ->unique()->sort()->values();
 
-        $dailyRows = $allDates->map(function ($date) use ($salesByDate, $salesReturnsByDate, $cogsByDate, $returnedCogsByDate, $expensesByDate, $depreciationByDate, $stockDamageByDate, $journalIncomeByDate, $journalExpenseByDate, $journalCostOfSalesByDate) {
+        $dailyRows = $allDates->map(function ($date) use ($salesByDate, $salesReturnsByDate, $cogsByDate, $returnedCogsByDate, $expensesByDate, $depreciationByDate, $stockDamageByDate, $journalIncomeByDate, $journalExpenseByDate, $journalCostOfSalesByDate, $inventoryAdjustmentGainByDate, $inventoryAdjustmentLossByDate) {
             $income = (float) ($salesByDate[$date]->total ?? 0)
                 - (float) ($salesReturnsByDate[$date]->total ?? 0)
                 + (float) ($journalIncomeByDate[$date]->total ?? 0);
@@ -4553,11 +4616,14 @@ class ReportController extends Controller
             $opex = (float) ($expensesByDate[$date]->total ?? 0)
                 + (float) ($depreciationByDate[$date]->total ?? 0)
                 + (float) ($stockDamageByDate[$date]->total ?? 0)
+                + (float) ($inventoryAdjustmentLossByDate[$date]->total ?? 0)
                 + (float) ($journalExpenseByDate[$date]->total ?? 0);
+            $otherIncome = (float) ($inventoryAdjustmentGainByDate[$date]->total ?? 0);
 
             return (object) [
                 'report_date' => $date,
                 'income' => $income,
+                'other_income' => $otherIncome,
                 'purchase_expense' => $purchases,
                 'operating_expense' => $opex,
                 'expense' => $purchases + $opex,
@@ -4566,6 +4632,7 @@ class ReportController extends Controller
 
         $totals = (object) [
             'total_income' => (float) $dailyRows->sum('income'),
+            'total_other_income' => (float) $dailyRows->sum('other_income'),
             'total_purchase_expense' => (float) $dailyRows->sum('purchase_expense'),
             'total_operating_expense' => (float) $dailyRows->sum('operating_expense'),
             'total_expense' => (float) $dailyRows->sum('expense'),
