@@ -1,6 +1,6 @@
 @extends('layout.landing_nav')
 
-@section('title', 'SmartProbook Blog')
+@section('title', 'SmartProbook Business Journal')
 @section('body_class', 'blog-public')
 @section('meta_description', 'Practical business insights, product guidance, and SmartProbook updates for growing teams.')
 @section('style')
@@ -8,99 +8,126 @@
 @endsection
 
 @section('content')
-<main class="blog-site blog-index">
-    <header class="blog-hero">
-        <div class="blog-hero-copy">
-            <span class="blog-eyebrow">The SmartProbook Journal</span>
-            <h1>Ideas for your next stage of growth.</h1>
-            <p>Clear advice, practical guides, and product insights to help you run a stronger business.</p>
-            <form class="blog-search" method="GET" action="{{ route('blog.index') }}" role="search">
-                <label class="visually-hidden" for="blog-search">Search articles</label>
-                <input id="blog-search" type="search" name="search" value="{{ request('search') }}" maxlength="100" placeholder="Search business insights">
-                <label class="visually-hidden" for="blog-category">Filter by category</label>
-                <select id="blog-category" name="category">
-                    <option value="">All topics</option>
-                    @foreach($categories as $category)
-                        <option value="{{ $category }}" @selected(request('category') === $category)>{{ $category }}</option>
-                    @endforeach
-                </select>
-                <button type="submit"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
-            </form>
+@php
+    $articlePool = $posts->getCollection()->values();
+    $leadPost = $featuredPost;
+    if (!$leadPost) {
+        $leadPost = $articlePool->shift();
+    }
+    $latestPosts = $articlePool->take(4);
+    $topPosts = $articlePool->slice(4, 4);
+    $morePosts = $articlePool->slice(8);
+    $hasBlogFilters = request()->filled('search') || request()->filled('category');
+@endphp
+
+<main class="blog-site blog-index blog-newspaper">
+    <header class="blog-news-masthead">
+        <div class="blog-news-masthead-note">
+            <span class="blog-news-live-dot" aria-hidden="true"></span>
+            <span>Ideas for growing businesses</span>
         </div>
-        <aside class="blog-hero-aside">
-            <i class="fas fa-lightbulb" aria-hidden="true"></i>
-            <strong>Built for business owners</strong>
-            <span>Fresh thinking on finance, operations, inventory, and the tools that help your team do more.</span>
-        </aside>
+        <a class="blog-news-brand" href="{{ route('blog.index') }}" aria-label="SmartProbook Business Journal home">
+            <img src="{{ asset('assets/img/logos.png') }}" alt="SmartProbook logo">
+            <span><strong>SmartProbook</strong><small>BUSINESS JOURNAL</small></span>
+        </a>
+        <form class="blog-news-search" method="GET" action="{{ route('blog.index') }}" role="search">
+            <label class="visually-hidden" for="blog-search">Search articles</label>
+            <input id="blog-search" type="search" name="search" value="{{ request('search') }}" maxlength="100" placeholder="Search stories">
+            @if(request('category'))<input type="hidden" name="category" value="{{ request('category') }}">@endif
+            <button type="submit" aria-label="Search articles"><i class="fas fa-search" aria-hidden="true"></i></button>
+        </form>
     </header>
 
-    <nav class="blog-categories" aria-label="Article categories">
-        <a class="blog-category-chip {{ request('category') ? '' : 'is-active' }}" href="{{ route('blog.index') }}">All insights</a>
+    <nav class="blog-news-nav" aria-label="Blog topics">
+        <a class="{{ !$hasBlogFilters ? 'is-active' : '' }}" href="{{ route('blog.index') }}">All insights</a>
         @foreach($categories as $category)
-            <a class="blog-category-chip {{ request('category') === $category ? 'is-active' : '' }}" href="{{ route('blog.index', array_filter(['category' => $category, 'search' => request('search')])) }}">
-                {{ $category }}
-            </a>
+            <a class="{{ request('category') === $category ? 'is-active' : '' }}" href="{{ route('blog.index', array_filter(['category' => $category, 'search' => request('search')])) }}">{{ $category }}</a>
         @endforeach
     </nav>
 
-    @if($featuredPost)
-        <section aria-labelledby="featured-article-title">
-            <div class="blog-section-heading">
-                <div>
-                    <span class="blog-section-eyebrow">Editor's pick</span>
-                    <h2 id="featured-article-title">A good place to start</h2>
-                </div>
-            </div>
-            <article class="blog-featured">
-                <a class="blog-featured-media" href="{{ route('blog.show', $featuredPost->slug) }}" aria-label="Read {{ $featuredPost->title }}">
-                    @if($featuredPost->cover_path)
-                        <img src="{{ route('media.public', ['path' => $featuredPost->cover_path]) }}" alt="{{ $featuredPost->title }}" fetchpriority="high">
+    @if($leadPost)
+        <section class="blog-news-layout" aria-label="Latest business stories">
+            <aside class="blog-news-rail blog-news-latest" aria-labelledby="latest-news-title">
+                <h2 class="blog-news-section-title" id="latest-news-title"><span></span>{{ $hasBlogFilters ? 'Search results' : 'Latest news' }}</h2>
+                @forelse($latestPosts as $story)
+                    <article class="blog-news-timeline-item">
+                        <span class="blog-news-time">{{ $story->published_at?->diffForHumans() }}</span>
+                        <h3><a href="{{ route('blog.show', $story->slug) }}">{{ $story->title }}</a></h3>
+                        <a class="blog-news-category" href="{{ route('blog.index', ['category' => $story->category]) }}">{{ $story->category }}</a>
+                    </article>
+                @empty
+                    <p class="blog-news-empty">More stories are coming soon.</p>
+                @endforelse
+            </aside>
+
+            <article class="blog-news-lead">
+                <a class="blog-news-lead-image" href="{{ route('blog.show', $leadPost->slug) }}" aria-label="Read {{ $leadPost->title }}">
+                    @if($leadPost->cover_path)
+                        <img src="{{ route('media.public', ['path' => $leadPost->cover_path]) }}" alt="{{ $leadPost->title }}" fetchpriority="high">
                     @else
-                        <i class="fas fa-book-open" aria-hidden="true"></i>
+                        <span class="blog-news-image-placeholder"><i class="fas fa-book-open" aria-hidden="true"></i></span>
                     @endif
+                    <span class="blog-news-lead-label">Top story</span>
                 </a>
-                <div class="blog-featured-body">
-                    <span class="blog-section-eyebrow">{{ $featuredPost->category }}</span>
-                    <h2><a href="{{ route('blog.show', $featuredPost->slug) }}">{{ $featuredPost->title }}</a></h2>
-                    <p>{{ $featuredPost->summary }}</p>
-                    <div class="blog-meta-row">
-                        <span><i class="far fa-calendar" aria-hidden="true"></i>{{ $featuredPost->published_at->format('d M Y') }}</span>
-                        <span><i class="far fa-clock" aria-hidden="true"></i>{{ $featuredPost->reading_time_minutes }} min read</span>
-                        <span><i class="far fa-user" aria-hidden="true"></i>{{ $featuredPost->author?->name ?: 'SmartProbook Editorial' }}</span>
+                <div class="blog-news-lead-copy">
+                    <a class="blog-news-category" href="{{ route('blog.index', ['category' => $leadPost->category]) }}">{{ $leadPost->category }}</a>
+                    <h1><a href="{{ route('blog.show', $leadPost->slug) }}">{{ $leadPost->title }}</a></h1>
+                    <p>{{ $leadPost->summary }}</p>
+                    <div class="blog-news-lead-meta">
+                        <span>{{ $leadPost->author?->name ?: 'SmartProbook Editorial' }}</span>
+                        <span>{{ $leadPost->published_at?->format('d M Y') }}</span>
+                        <span>{{ $leadPost->reading_time_minutes }} min read</span>
                     </div>
-                    <a class="blog-primary-link" href="{{ route('blog.show', $featuredPost->slug) }}">Read the featured article <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                    <a class="blog-news-read-button" href="{{ route('blog.show', $leadPost->slug) }}">Read the full story <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
                 </div>
             </article>
+
+            <aside class="blog-news-rail blog-news-top" aria-labelledby="top-news-title">
+                <h2 class="blog-news-section-title" id="top-news-title"><span aria-hidden="true"></span>Top stories</h2>
+                @forelse($topPosts as $story)
+                    <article class="blog-news-top-item">
+                        <div>
+                            <h3><a href="{{ route('blog.show', $story->slug) }}">{{ $story->title }}</a></h3>
+                            <a class="blog-news-category" href="{{ route('blog.index', ['category' => $story->category]) }}">{{ $story->category }}</a>
+                        </div>
+                        <a class="blog-news-thumb" href="{{ route('blog.show', $story->slug) }}" tabindex="-1" aria-hidden="true">
+                            @if($story->cover_path)
+                                <img src="{{ route('media.public', ['path' => $story->cover_path]) }}" alt="" loading="lazy">
+                            @else
+                                <i class="fas fa-book-open" aria-hidden="true"></i>
+                            @endif
+                        </a>
+                    </article>
+                @empty
+                    <p class="blog-news-empty">More top stories will appear here.</p>
+                @endforelse
+            </aside>
         </section>
-    @endif
 
-    <section aria-labelledby="latest-articles-title">
-        <div class="blog-section-heading">
-            <div>
-                <span class="blog-section-eyebrow">{{ request('search') || request('category') ? 'Your results' : 'From the journal' }}</span>
-                <h2 id="latest-articles-title">{{ request('search') || request('category') ? 'Articles for you' : 'Latest articles' }}</h2>
-            </div>
-            @if(request('search') || request('category'))
-                <a class="blog-read-link" href="{{ route('blog.index') }}">Clear filters <i class="fas fa-times" aria-hidden="true"></i></a>
-            @else
-                <p>{{ $posts->total() }} {{ \Illuminate\Support\Str::plural('article', $posts->total()) }}</p>
-            @endif
-        </div>
-
-        <div class="blog-grid">
-            @forelse($posts as $post)
-                @include('blog.partials.post-card', ['post' => $post])
-            @empty
-                <div class="blog-empty-state">
-                    <i class="fas fa-search" aria-hidden="true"></i>
-                    <strong>No articles found</strong>
-                    <p class="mb-0">Try a different search or browse all insights.</p>
+        @if($morePosts->isNotEmpty())
+            <section class="blog-news-more" aria-labelledby="more-stories-title">
+                <div class="blog-news-more-heading">
+                    <div><span class="blog-section-eyebrow">From the journal</span><h2 id="more-stories-title">More stories</h2></div>
+                    <span>{{ $posts->total() }} {{ \Illuminate\Support\Str::plural('article', $posts->total()) }}</span>
                 </div>
-            @endforelse
-        </div>
+                <div class="blog-grid">
+                    @foreach($morePosts as $post)
+                        @include('blog.partials.post-card', ['post' => $post])
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         @if($posts->hasPages())
             <div class="blog-pagination">{{ $posts->links('pagination::simple-bootstrap-5') }}</div>
         @endif
-    </section>
+    @else
+        <div class="blog-empty-state">
+            <i class="fas fa-search" aria-hidden="true"></i>
+            <strong>No articles found</strong>
+            <p class="mb-0">Try another search or choose a different topic.</p>
+            <a class="blog-news-read-button" href="{{ route('blog.index') }}">Browse all insights</a>
+        </div>
+    @endif
 </main>
 @endsection
