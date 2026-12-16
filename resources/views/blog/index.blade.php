@@ -105,9 +105,9 @@
         </section>
 
         @if($morePosts->isNotEmpty())
-            <section class="blog-news-more" aria-labelledby="more-stories-title">
+            <section class="blog-news-more blog-news-archive" aria-labelledby="more-stories-title">
                 <div class="blog-news-more-heading">
-                    <div><span class="blog-section-eyebrow">From the journal</span><h2 id="more-stories-title">More stories</h2></div>
+                    <div><span class="blog-section-eyebrow">Explore the archive</span><h2 id="more-stories-title">Previous posts</h2></div>
                     <span>{{ $posts->total() }} {{ \Illuminate\Support\Str::plural('article', $posts->total()) }}</span>
                 </div>
                 <div class="blog-grid">
@@ -118,9 +118,6 @@
             </section>
         @endif
 
-        @if($posts->hasPages())
-            <div class="blog-pagination">{{ $posts->links('pagination::simple-bootstrap-5') }}</div>
-        @endif
     @else
         <div class="blog-empty-state">
             <i class="fas fa-search" aria-hidden="true"></i>
@@ -128,6 +125,35 @@
             <p class="mb-0">Try another search or choose a different topic.</p>
             <a class="blog-news-read-button" href="{{ route('blog.index') }}">Browse all insights</a>
         </div>
+    @endif
+
+    <section class="blog-news-support-grid" aria-label="Explore and advertise">
+        <article class="blog-news-map-card">
+            <div class="blog-news-support-heading">
+                <span class="blog-section-eyebrow">Explore</span>
+                <h2>Business across Nigeria</h2>
+                <p>Explore cities and regions across Nigeria.</p>
+            </div>
+            <iframe
+                title="Map of Nigeria"
+                src="https://www.openstreetmap.org/export/embed.html?bbox=2.6%2C4.2%2C14.8%2C13.9&amp;layer=mapnik"
+                loading="lazy"
+                referrerpolicy="strict-origin-when-cross-origin"></iframe>
+            <a class="blog-news-map-link" href="https://www.openstreetmap.org/#map=6/9.0820/8.6753" target="_blank" rel="noopener noreferrer">Open larger map <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+        </article>
+
+        <aside class="blog-news-ad-card" aria-label="Advertisement space">
+            <span class="blog-news-ad-label">Advertisement</span>
+            <div class="blog-news-ad-mark" aria-hidden="true"><i class="fas fa-bullhorn"></i></div>
+            <span class="blog-section-eyebrow">Reach business owners</span>
+            <h2>Put your brand in the conversation.</h2>
+            <p>Promote a useful product or service to readers building and managing businesses.</p>
+            <a class="blog-news-read-button" href="{{ route('landing.contact') }}">Ask about advertising <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+        </aside>
+    </section>
+
+    @if($posts->hasPages())
+        <div class="blog-pagination">{{ $posts->links('pagination::simple-bootstrap-5') }}</div>
     @endif
 </main>
 @endsection

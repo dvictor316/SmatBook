@@ -30,7 +30,7 @@ class BlogController extends Controller
             ->when(filled($filters['category'] ?? null), fn ($query) => $query->where('category', $filters['category']))
             ->when($featuredPost, fn ($query) => $query->whereKeyNot($featuredPost->id))
             ->orderByDesc('published_at')->orderByDesc('id');
-        $posts = $postsQuery->paginate(9)->withQueryString();
+        $posts = $postsQuery->paginate(15)->withQueryString();
         $categories = BlogPost::published()->whereNotNull('category')->where('category', '!=', '')
             ->select('category')->distinct()->orderBy('category')->pluck('category');
 
