@@ -16,7 +16,10 @@
     }
     $latestPosts = $articlePool->take(4);
     $topPosts = $articlePool->slice(4, 4);
-    $morePosts = $articlePool->slice(8);
+    $previousPosts = $articlePool->slice(8, 5);
+    if ($previousPosts->count() < 5) {
+        $previousPosts = $articlePool->take(5);
+    }
     $hasBlogFilters = request()->filled('search') || request()->filled('category');
 @endphp
 
@@ -104,17 +107,24 @@
             </aside>
         </section>
 
-        @if($morePosts->isNotEmpty())
+        @if($previousPosts->isNotEmpty())
             <section class="blog-news-more blog-news-archive" aria-labelledby="more-stories-title">
                 <div class="blog-news-more-heading">
                     <div><span class="blog-section-eyebrow">Explore the archive</span><h2 id="more-stories-title">Previous posts</h2></div>
                     <span>{{ $posts->total() }} {{ \Illuminate\Support\Str::plural('article', $posts->total()) }}</span>
                 </div>
-                <div class="blog-grid">
-                    @foreach($morePosts as $post)
+                <div class="blog-news-archive-row blog-news-archive-row-three">
+                    @foreach($previousPosts->take(3) as $post)
                         @include('blog.partials.post-card', ['post' => $post])
                     @endforeach
                 </div>
+                @if($previousPosts->count() > 3)
+                    <div class="blog-news-archive-row blog-news-archive-row-two">
+                        @foreach($previousPosts->slice(3, 2) as $post)
+                            @include('blog.partials.post-card', ['post' => $post])
+                        @endforeach
+                    </div>
+                @endif
             </section>
         @endif
 
@@ -125,6 +135,10 @@
             <p class="mb-0">Try another search or choose a different topic.</p>
             <a class="blog-news-read-button" href="{{ route('blog.index') }}">Browse all insights</a>
         </div>
+    @endif
+
+    @if($posts->hasPages())
+        <div class="blog-pagination">{{ $posts->links('pagination::simple-bootstrap-5') }}</div>
     @endif
 
     <section class="blog-news-support-grid" aria-label="Explore and advertise">
@@ -152,8 +166,5 @@
         </aside>
     </section>
 
-    @if($posts->hasPages())
-        <div class="blog-pagination">{{ $posts->links('pagination::simple-bootstrap-5') }}</div>
-    @endif
 </main>
 @endsection
