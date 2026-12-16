@@ -167,7 +167,9 @@ class DatabaseResetController extends Controller
 
             // ── Clear caches ──────────────────────────────────────────────
             Artisan::call('optimize:clear');
-            $log[] = 'Application caches cleared.';
+            Artisan::call('config:cache');
+            Artisan::call('view:cache');
+            $log[] = 'Application data cache cleared and compiled config/views rebuilt.';
 
             // ── Activity log ──────────────────────────────────────────────
             try {

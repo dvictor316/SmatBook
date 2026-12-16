@@ -26,7 +26,7 @@ git pull --ff-only origin main &&
 for f in app/Http/Controllers/ProductController.php app/Http/Controllers/PurchaseController.php app/Http/Controllers/SupplierController.php resources/views/Inventory/Products/index.blade.php resources/views/Purchases/add-purchases.blade.php; do
     runuser -u www-data -- test -r "$f" || { echo "UNREADABLE: $f"; exit 1; }
 done &&
-runuser -u www-data -- php artisan optimize:clear &&
+runuser -u www-data -- php artisan config:cache &&
 runuser -u www-data -- php artisan view:cache
 ```
 

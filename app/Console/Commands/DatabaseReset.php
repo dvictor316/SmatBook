@@ -228,7 +228,9 @@ class DatabaseReset extends Command
         // ── 8. Clear caches ───────────────────────────────────────────────
         $this->line('  Clearing application caches…');
         Artisan::call('optimize:clear');
-        $this->line('  ✓ Caches cleared.');
+        Artisan::call('config:cache');
+        Artisan::call('view:cache');
+        $this->line('  ✓ Data cache cleared; config and Blade caches rebuilt.');
 
         $this->newLine();
         if ($success) {

@@ -7,8 +7,7 @@ After deploying, run:
 ```bash
 cd /var/www/smartprobook.com
 php artisan migrate --force
-php artisan optimize:clear
-php artisan view:cache
+php artisan config:cache && php artisan view:cache
 ```
 
 The migration enables automatic payouts for existing agent profiles. It does not send transfers during migration.

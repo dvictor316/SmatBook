@@ -32,8 +32,7 @@ The server path below follows the deployment path already documented in this rep
 ```bash
 cd /var/www/smartprobook.com
 git pull --ff-only origin main
-php artisan optimize:clear
-php artisan view:cache
+php artisan config:cache && php artisan view:cache
 ```
 
-This update requires no migration, dependency installation, or frontend build. Refresh the POS with Ctrl+Shift+R after deployment. The new POS assets include modification-time version URLs.
+Avoid `optimize:clear` during routine deployments: it flushes the shared application data cache and removes compiled framework caches. Rebuild configuration and Blade caches with the commands above instead. This update requires no migration, dependency installation, or frontend build. Refresh the POS with Ctrl+Shift+R after deployment. The new POS assets include modification-time version URLs.

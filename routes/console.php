@@ -17,14 +17,16 @@ Artisan::command('inspire', function () {
 Artisan::command('smat:fix', function () {
     $this->info('Starting smat-book system refresh...');
 
-    // 1. Clear all caches (Safe: does not delete database rows)
-    $this->call('optimize:clear');
-
-    // 1b. Rebuild package manifests to prevent "Target class [view] does not exist"
+    // Rebuild package manifests to prevent "Target class [view] does not exist"
     // on environments where chmod on temp cache files may fail intermittently.
     @array_map('unlink', glob(base_path('bootstrap/cache/packages.php*')) ?: []);
     @unlink(base_path('bootstrap/cache/services.php'));
     $this->call('package:discover');
+
+    // Restore production config and compiled Blade caches without flushing
+    // the application's data cache used by customers.
+    $this->call('config:cache');
+    $this->call('view:cache');
     
     // 2. Fix Storage Link
     if (!file_exists(public_path('storage'))) {
@@ -33,7 +35,7 @@ Artisan::command('smat:fix', function () {
     }
 
     $this->comment('smat-book system is refreshed and ready!');
-})->purpose('Clear caches and link storage for the smat-book project');
+})->purpose('Rebuild application caches and link storage for the smat-book project');
 
 Artisan::command('hotel:demo-data {--company= : Company ID to seed into} {--branch= : Optional numeric branch ID} {--fresh : Remove previous SmartProbook hotel demo records before seeding} {--cleanup : Delete only SmartProbook hotel demo records}', function () {
     $company = $this->option('company') ? (int) $this->option('company') : null;
