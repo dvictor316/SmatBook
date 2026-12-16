@@ -13,10 +13,13 @@
             <h1>{{ $post->exists ? 'Edit your article' : 'Create an article' }}</h1>
             <p>Shape a useful story, then choose when it should appear on the public blog.</p>
         </div>
-        <div class="blog-admin-actions">
-            <a href="{{ route('super_admin.blog.index') }}" class="btn btn-light"><i class="fas fa-arrow-left me-1" aria-hidden="true"></i> All articles</a>
-            <a href="#manage-blog-posts" class="btn btn-warning">Manage posts</a>
-        </div>
+        <details class="blog-post-actions-menu">
+            <summary class="btn btn-light"><i class="fas fa-ellipsis-h me-1" aria-hidden="true"></i> Post actions</summary>
+            <div class="blog-post-actions-menu-list">
+                <a href="{{ route('super_admin.blog.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> All articles</a>
+                <a href="#manage-blog-posts"><i class="fas fa-list" aria-hidden="true"></i> Manage posts</a>
+            </div>
+        </details>
     </header>
     @if(session('success'))
         <div class="alert alert-success" role="status">{{ session('success') }}</div>
