@@ -28,13 +28,19 @@
                 <td><span class="blog-admin-status {{ $listedPost->status === 'published' ? 'is-published' : 'is-draft' }}">{{ $listedPost->status }}</span></td>
                 <td>{{ $listedPost->published_at?->format('d M Y') ?? '—' }}</td>
                 <td>{{ $listedPost->comments_count }}</td>
-                <td><div class="d-flex flex-wrap gap-2">
-                    <a class="btn btn-sm btn-outline-primary" href="{{ route('super_admin.blog.edit', $listedPost) }}">Edit</a>
-                    @if($listedPost->status === 'published')<a class="btn btn-sm btn-outline-secondary" href="{{ route('blog.show', $listedPost->slug) }}">View</a>@endif
-                    <form method="POST" action="{{ route('super_admin.blog.destroy', $listedPost) }}" onsubmit="return confirm('Delete this post and all its comments?');">
-                        @csrf @method('DELETE') <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
-                    </form>
-                </div></td>
+                <td class="blog-post-table-actions">
+                    <details class="blog-row-actions">
+                        <summary class="btn btn-sm btn-outline-primary"><i class="fas fa-ellipsis-h me-1" aria-hidden="true"></i> Actions</summary>
+                        <div class="blog-row-actions-menu">
+                            <a href="{{ route('super_admin.blog.edit', $listedPost) }}"><i class="fas fa-pen" aria-hidden="true"></i> Edit</a>
+                            @if($listedPost->status === 'published')<a href="{{ route('blog.show', $listedPost->slug) }}" target="_blank" rel="noopener noreferrer"><i class="fas fa-external-link-alt" aria-hidden="true"></i> View</a>@endif
+                            <form method="POST" action="{{ route('super_admin.blog.destroy', $listedPost) }}" onsubmit="return confirm('Delete this post and all its comments?');">
+                                @csrf @method('DELETE')
+                                <button type="submit"><i class="fas fa-trash-alt" aria-hidden="true"></i> Delete</button>
+                            </form>
+                        </div>
+                    </details>
+                </td>
             </tr>
         @empty
             <tr><td colspan="6" class="text-center text-muted py-4">No blog posts match these filters.</td></tr>
