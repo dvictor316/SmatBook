@@ -23,6 +23,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Reuse read-only schema metadata within a request. Initialize the
+        // connection's driver grammar first, as Connection::getSchemaBuilder()
+        // normally does before constructing a schema builder.
+        $this->app->bind('db.schema', function ($app) {
+            $connection = $app['db']->connection();
+            $connection->getSchemaBuilder();
+
+            return new \App\Support\RequestCachedSchemaBuilder($connection);
+        });
+
         // Standard Laravel mail and notifications must use the same saved SMTP
         // configuration as contact messages and system-event emails.
         $this->app->resolving('mail.manager', function () {
