@@ -23,13 +23,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Memoize read-only schema inspection for the duration of each request.
-        // POS and other compatibility paths call Schema::hasColumn repeatedly;
-        // Laravel otherwise sends an information_schema query for each call.
-        $this->app->bind('db.schema', function ($app) {
-            return new \App\Support\RequestCachedSchemaBuilder($app['db']->connection());
-        });
-
         // Standard Laravel mail and notifications must use the same saved SMTP
         // configuration as contact messages and system-event emails.
         $this->app->resolving('mail.manager', function () {
