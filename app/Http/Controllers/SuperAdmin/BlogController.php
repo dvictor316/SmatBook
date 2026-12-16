@@ -61,7 +61,11 @@ class BlogController extends Controller
             throw $exception;
         }
 
-        return redirect()->route('super_admin.blog.edit', $post)->with('success', 'Blog post created.');
+        $message = $post->status === 'published'
+            ? 'Article published online. You can start another article.'
+            : 'Draft saved. You can start another article.';
+
+        return redirect()->route('super_admin.blog.create')->with('success', $message);
     }
 
     public function edit(BlogPost $post)
@@ -95,7 +99,9 @@ class BlogController extends Controller
             $this->deleteCover($oldCover);
         }
 
-        return redirect()->route('super_admin.blog.edit', $post)->with('success', 'Blog post updated.');
+        $message = $post->status === 'published' ? 'Published article updated online.' : 'Draft saved.';
+
+        return redirect()->route('super_admin.blog.edit', $post)->with('success', $message);
     }
 
     public function destroy(BlogPost $post)

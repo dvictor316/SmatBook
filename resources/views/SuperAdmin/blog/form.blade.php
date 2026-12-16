@@ -64,9 +64,10 @@
                 <section class="blog-admin-panel">
                     <header class="blog-admin-panel-header"><h2>Publishing</h2></header>
                     <div class="blog-admin-panel-body">
-                        <div class="mb-3"><label class="form-label" for="status">Status</label><select class="form-select" id="status" name="status"><option value="draft" @selected(old('status', $post->status ?? 'draft') === 'draft')>Save as draft</option><option value="published" @selected(old('status', $post->status) === 'published')>Publish article</option></select></div>
+                        <p class="blog-publishing-hint">Choose how this article should be saved.</p>
                         <div class="blog-editor-actions">
-                            <button class="btn btn-primary" type="submit"><i class="fas fa-save me-1" aria-hidden="true"></i> {{ $post->exists ? 'Save changes' : 'Save article' }}</button>
+                            <button class="btn blog-submit-draft" type="submit" name="status" value="draft"><i class="far fa-file-alt me-1" aria-hidden="true"></i> Save draft</button>
+                            <button class="btn blog-submit-publish" type="submit" name="status" value="published"><i class="fas fa-globe me-1" aria-hidden="true"></i> {{ $post->exists && $post->status === 'published' ? 'Save published changes' : 'Publish article' }}</button>
                             @if($post->exists && $post->status === 'published')
                                 <a class="btn btn-outline-secondary" href="{{ route('blog.show', $post->slug) }}" target="_blank" rel="noopener noreferrer"><i class="fas fa-external-link-alt me-1" aria-hidden="true"></i> View live article</a>
                             @endif

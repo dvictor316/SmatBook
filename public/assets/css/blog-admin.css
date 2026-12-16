@@ -445,6 +445,38 @@
     font-weight: 650;
 }
 
+.blog-publishing-hint {
+    margin: 0 0 12px;
+    color: var(--blog-admin-muted);
+    font-size: .84rem;
+}
+
+.blog-editor-actions .blog-submit-draft {
+    border: 1px solid #e5bd4e;
+    background: #fff4d6;
+    color: #76530b;
+}
+
+.blog-editor-actions .blog-submit-draft:hover,
+.blog-editor-actions .blog-submit-draft:focus-visible {
+    border-color: #d5a92e;
+    background: #f9e7b3;
+    color: #5b3d00;
+}
+
+.blog-editor-actions .blog-submit-publish {
+    border: 1px solid var(--blog-admin-blue);
+    background: var(--blog-admin-blue);
+    color: #fff;
+}
+
+.blog-editor-actions .blog-submit-publish:hover,
+.blog-editor-actions .blog-submit-publish:focus-visible {
+    border-color: var(--blog-admin-deep);
+    background: var(--blog-admin-deep);
+    color: #fff;
+}
+
 .blog-admin-callout {
     padding: 12px 14px;
     border: 1px solid #d6e3f3;
