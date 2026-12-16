@@ -34,41 +34,58 @@
     ];
 @endphp
 <script type="application/ld+json">{!! json_encode($articleStructuredData, JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) !!}</script>
-<main class="blog-site blog-article-page">
-    <article class="blog-article">
-        <a class="blog-breadcrumb" href="{{ route('blog.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> All insights</a>
-        <header class="blog-article-header">
-            <a class="blog-card-category" href="{{ route('blog.index', ['category' => $post->category]) }}">{{ $post->category }}</a>
-            <h1>{{ $post->title }}</h1>
-            <p class="blog-article-summary">{{ $post->summary }}</p>
-            <div class="blog-meta-row">
-                <span><i class="far fa-user" aria-hidden="true"></i>{{ $authorName }}</span>
-                <span><i class="far fa-calendar" aria-hidden="true"></i>{{ $post->published_at->format('d M Y') }}</span>
-                <span><i class="far fa-clock" aria-hidden="true"></i>{{ $post->reading_time_minutes }} min read</span>
-            </div>
-        </header>
-
-        @if($post->cover_path)
-            <img class="blog-article-cover" src="{{ route('media.public', ['path' => $post->cover_path]) }}" alt="{{ $post->title }}" fetchpriority="high">
-        @endif
-
-        <div class="blog-prose {{ $post->content_format === 'html' ? '' : 'blog-content-text' }}">
-            @if($post->content_format === 'html')
-                {!! app(\App\Support\BlogHtml::class)->clean($post->content) !!}
-            @else
-                {{ $post->content }}
-            @endif
-        </div>
-
-        <nav class="blog-share" aria-label="Share this article">
-            <strong>Share this article</strong>
-            <a href="https://www.facebook.com/sharer/sharer.php?u={{ $shareUrl }}" target="_blank" rel="noopener noreferrer"><i class="fab fa-facebook-f" aria-hidden="true"></i> Facebook</a>
-            <a href="https://www.linkedin.com/sharing/share-offsite/?url={{ $shareUrl }}" target="_blank" rel="noopener noreferrer"><i class="fab fa-linkedin-in" aria-hidden="true"></i> LinkedIn</a>
-            <a href="https://twitter.com/intent/tweet?url={{ $shareUrl }}&text={{ $shareTitle }}" target="_blank" rel="noopener noreferrer"><i class="fab fa-x-twitter" aria-hidden="true"></i> X</a>
-            <a href="https://wa.me/?text={{ $shareTitle }}%20{{ $shareUrl }}" target="_blank" rel="noopener noreferrer"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp</a>
-            <a href="mailto:?subject={{ $shareTitle }}&body={{ $shareUrl }}"><i class="far fa-envelope" aria-hidden="true"></i> Email</a>
+<main class="blog-site blog-article-page blog-detail-page">
+    <div class="blog-article-layout">
+        <nav class="blog-share-rail" aria-label="Share this article">
+            <span>Share</span>
+            <a class="share-telegram" href="https://t.me/share/url?url={{ $shareUrl }}&text={{ $shareTitle }}" target="_blank" rel="noopener noreferrer" aria-label="Share on Telegram"><i class="fab fa-telegram-plane" aria-hidden="true"></i></a>
+            <a class="share-x" href="https://twitter.com/intent/tweet?url={{ $shareUrl }}&text={{ $shareTitle }}" target="_blank" rel="noopener noreferrer" aria-label="Share on X"><i class="fab fa-x-twitter" aria-hidden="true"></i></a>
+            <a class="share-facebook" href="https://www.facebook.com/sharer/sharer.php?u={{ $shareUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook"><i class="fab fa-facebook-f" aria-hidden="true"></i></a>
+            <a class="share-whatsapp" href="https://wa.me/?text={{ $shareTitle }}%20{{ $shareUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i></a>
+            <a class="share-linkedin" href="https://www.linkedin.com/sharing/share-offsite/?url={{ $shareUrl }}" target="_blank" rel="noopener noreferrer" aria-label="Share on LinkedIn"><i class="fab fa-linkedin-in" aria-hidden="true"></i></a>
+            <a class="share-email" href="mailto:?subject={{ $shareTitle }}&body={{ $shareUrl }}" aria-label="Share by email"><i class="far fa-envelope" aria-hidden="true"></i></a>
         </nav>
-    </article>
+
+        <article class="blog-article">
+            <a class="blog-breadcrumb" href="{{ route('blog.index') }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> All insights</a>
+            <header class="blog-article-header">
+                <h1>{{ $post->title }}</h1>
+                <div class="blog-detail-heading-meta">
+                    <a class="blog-card-category" href="{{ route('blog.index', ['category' => $post->category]) }}">{{ $post->category }}</a>
+                    <time datetime="{{ $post->published_at?->toIso8601String() }}">{{ $post->published_at?->format('F d, Y g:i a') }}</time>
+                </div>
+                <div class="blog-detail-byline">
+                    <span>By <strong>{{ $authorName }}</strong></span>
+                    <span>{{ $post->reading_time_minutes }} min read</span>
+                </div>
+            </header>
+
+            @if($post->cover_path)
+                <img class="blog-article-cover" src="{{ route('media.public', ['path' => $post->cover_path]) }}" alt="{{ $post->title }}" fetchpriority="high">
+            @endif
+
+            <p class="blog-article-summary">{{ $post->summary }}</p>
+            <div class="blog-prose {{ $post->content_format === 'html' ? '' : 'blog-content-text' }}">
+                @if($post->content_format === 'html')
+                    {!! app(\App\Support\BlogHtml::class)->clean($post->content) !!}
+                @else
+                    {{ $post->content }}
+                @endif
+            </div>
+
+        </article>
+
+        <aside class="blog-detail-sidebar" aria-label="Advertisement space">
+            <section class="blog-detail-ad-card">
+                <span class="blog-news-ad-label">Advertisement</span>
+                <div class="blog-news-ad-mark" aria-hidden="true"><i class="fas fa-bullhorn"></i></div>
+                <span class="blog-section-eyebrow">For business owners</span>
+                <h2>Reach readers who are ready to grow.</h2>
+                <p>Place your product or service alongside practical business stories.</p>
+                <a class="blog-news-read-button" href="{{ route('landing.contact') }}">Advertise with us <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+            </section>
+        </aside>
+    </div>
 
     @if($relatedPosts->isNotEmpty())
         <section class="blog-related" aria-labelledby="related-articles-title">
