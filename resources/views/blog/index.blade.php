@@ -39,6 +39,20 @@
             @if(request('category'))<input type="hidden" name="category" value="{{ request('category') }}">@endif
             <button type="submit" aria-label="Search articles"><i class="fas fa-search" aria-hidden="true"></i></button>
         </form>
+        <section class="blog-news-video-ads" aria-label="Business video highlights">
+            <figure class="blog-news-video-ad">
+                <video autoplay muted loop playsinline controls preload="metadata" poster="{{ asset('assets/video/blog-business-story.jpg') }}" aria-label="A small business owner reviewing the day’s accounts">
+                    <source src="{{ asset('assets/video/blog-business-story.mp4') }}" type="video/mp4">
+                </video>
+                <figcaption><span>Business spotlight</span><span>Small business, big ideas</span></figcaption>
+            </figure>
+            <figure class="blog-news-video-ad">
+                <video autoplay muted loop playsinline controls preload="metadata" poster="{{ asset('assets/video/blog-business-growth.jpg') }}" aria-label="Business owners meeting to plan their next steps">
+                    <source src="{{ asset('assets/video/blog-business-growth.mp4') }}" type="video/mp4">
+                </video>
+                <figcaption><span>Ideas in motion</span><span>Plan your next step</span></figcaption>
+            </figure>
+        </section>
     </header>
 
     <nav class="blog-news-nav" aria-label="Blog topics">
