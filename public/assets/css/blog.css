@@ -948,10 +948,10 @@
     gap: 20px;
     min-height: 112px;
     padding: 14px 22px 20px;
-    border: 1px solid #dfc46f;
+    border: 1px solid #ead9a5;
     border-radius: 18px;
-    background: linear-gradient(120deg, #fff3cf 0%, #f4e2ad 52%, #fff0c5 100%);
-    box-shadow: 0 12px 30px rgba(111, 83, 23, .12);
+    background: linear-gradient(120deg, #fffaf0 0%, #fff4d9 52%, #fff9e9 100%);
+    box-shadow: 0 12px 30px rgba(111, 83, 23, .08);
 }
 
 .blog-news-masthead-note {
