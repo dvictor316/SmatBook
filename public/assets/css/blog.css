@@ -1,9 +1,6 @@
 .blog-public {
-    background-color: #f5e6bb;
-    background-image:
-        radial-gradient(ellipse at 8% 8%, rgba(255, 255, 255, .72), transparent 38%),
-        linear-gradient(135deg, #f0dfb0 0%, #fff7df 47%, #f2e1b5 100%);
-    background-repeat: no-repeat;
+    background-color: #fff;
+    background-image: none;
 }
 
 .blog-public .hamburger {
@@ -951,10 +948,10 @@
     gap: 20px;
     min-height: 112px;
     padding: 14px 22px 20px;
-    border: 1px solid #e8d9ae;
+    border: 1px solid #dfc46f;
     border-radius: 18px;
-    background: rgba(255, 255, 255, .96);
-    box-shadow: 0 12px 30px rgba(111, 83, 23, .1);
+    background: linear-gradient(120deg, #fff3cf 0%, #f4e2ad 52%, #fff0c5 100%);
+    box-shadow: 0 12px 30px rgba(111, 83, 23, .12);
 }
 
 .blog-news-masthead-note {
