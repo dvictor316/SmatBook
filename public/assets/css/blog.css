@@ -956,7 +956,7 @@
     padding: 14px 22px 20px;
     border: 1px solid #ead9a5;
     border-radius: 18px;
-    background: linear-gradient(120deg, #fffaf0 0%, #fff4d9 52%, #fff9e9 100%);
+    background: linear-gradient(120deg, #fff9e8 0%, #f5f9ff 52%, #edf5ff 100%);
     box-shadow: 0 12px 30px rgba(111, 83, 23, .08);
     overflow: hidden;
 }
