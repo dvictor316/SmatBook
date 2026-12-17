@@ -50,29 +50,19 @@
 
     @if($leadPost)
         <section class="blog-news-layout" aria-label="Latest business stories">
-            <aside class="blog-news-rail blog-news-latest" aria-labelledby="latest-news-title">
-                <h2 class="blog-news-section-title" id="latest-news-title"><span></span>{{ $hasBlogFilters ? 'Search results' : 'Latest news' }}</h2>
-                @forelse($latestPosts as $story)
-                    <article class="blog-news-timeline-item">
-                        <span class="blog-news-time">{{ $story->published_at?->diffForHumans() }}</span>
-                        <h3><a href="{{ route('blog.show', $story->slug) }}">{{ $story->title }}</a></h3>
-                        <a class="blog-news-category" href="{{ route('blog.index', ['category' => $story->category]) }}">{{ $story->category }}</a>
-                    </article>
-                @empty
-                    <p class="blog-news-empty">More stories are coming soon.</p>
-                @endforelse
-            </aside>
-
-            <article class="blog-news-lead">
+            <article class="blog-news-feature-visual">
                 <a class="blog-news-lead-image" href="{{ route('blog.show', $leadPost->slug) }}" aria-label="Read {{ $leadPost->title }}">
                     @if($leadPost->cover_path)
                         <img src="{{ route('media.public', ['path' => $leadPost->cover_path]) }}" alt="{{ $leadPost->title }}" fetchpriority="high">
                     @else
                         <span class="blog-news-image-placeholder"><i class="fas fa-book-open" aria-hidden="true"></i></span>
                     @endif
-                    <span class="blog-news-lead-label">Top story</span>
+                    <span class="blog-news-lead-label"><i class="fas fa-star" aria-hidden="true"></i> Editor's pick</span>
                 </a>
-                <div class="blog-news-lead-copy">
+            </article>
+
+            <div class="blog-news-story-stack">
+                <article class="blog-news-lead-copy">
                     <a class="blog-news-category" href="{{ route('blog.index', ['category' => $leadPost->category]) }}">{{ $leadPost->category }}</a>
                     <h1><a href="{{ route('blog.show', $leadPost->slug) }}">{{ $leadPost->title }}</a></h1>
                     <p>{{ $leadPost->summary }}</p>
@@ -82,29 +72,44 @@
                         <span>{{ $leadPost->reading_time_minutes }} min read</span>
                     </div>
                     <a class="blog-news-read-button" href="{{ route('blog.show', $leadPost->slug) }}">Read the full story <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
-                </div>
-            </article>
+                </article>
 
-            <aside class="blog-news-rail blog-news-top" aria-labelledby="top-news-title">
-                <h2 class="blog-news-section-title" id="top-news-title"><span aria-hidden="true"></span>Top stories</h2>
-                @forelse($topPosts as $story)
-                    <article class="blog-news-top-item">
-                        <div>
-                            <h3><a href="{{ route('blog.show', $story->slug) }}">{{ $story->title }}</a></h3>
-                            <a class="blog-news-category" href="{{ route('blog.index', ['category' => $story->category]) }}">{{ $story->category }}</a>
-                        </div>
-                        <a class="blog-news-thumb" href="{{ route('blog.show', $story->slug) }}" tabindex="-1" aria-hidden="true">
-                            @if($story->cover_path)
-                                <img src="{{ route('media.public', ['path' => $story->cover_path]) }}" alt="" loading="lazy">
-                            @else
-                                <i class="fas fa-book-open" aria-hidden="true"></i>
-                            @endif
-                        </a>
-                    </article>
-                @empty
-                    <p class="blog-news-empty">More top stories will appear here.</p>
-                @endforelse
-            </aside>
+                <div class="blog-news-stack-lists">
+                    <aside class="blog-news-rail blog-news-latest" aria-labelledby="latest-news-title">
+                        <h2 class="blog-news-section-title" id="latest-news-title"><span></span>{{ $hasBlogFilters ? 'More results' : 'Latest news' }}</h2>
+                        @forelse($latestPosts as $story)
+                            <article class="blog-news-timeline-item">
+                                <span class="blog-news-time">{{ $story->published_at?->diffForHumans() }}</span>
+                                <h3><a href="{{ route('blog.show', $story->slug) }}">{{ $story->title }}</a></h3>
+                                <a class="blog-news-category" href="{{ route('blog.index', ['category' => $story->category]) }}">{{ $story->category }}</a>
+                            </article>
+                        @empty
+                            <p class="blog-news-empty">More stories are coming soon.</p>
+                        @endforelse
+                    </aside>
+
+                    <aside class="blog-news-rail blog-news-top" aria-labelledby="top-news-title">
+                        <h2 class="blog-news-section-title" id="top-news-title"><span aria-hidden="true"></span>Top stories</h2>
+                        @forelse($topPosts as $story)
+                            <article class="blog-news-top-item">
+                                <div>
+                                    <h3><a href="{{ route('blog.show', $story->slug) }}">{{ $story->title }}</a></h3>
+                                    <a class="blog-news-category" href="{{ route('blog.index', ['category' => $story->category]) }}">{{ $story->category }}</a>
+                                </div>
+                                <a class="blog-news-thumb" href="{{ route('blog.show', $story->slug) }}" tabindex="-1" aria-hidden="true">
+                                    @if($story->cover_path)
+                                        <img src="{{ route('media.public', ['path' => $story->cover_path]) }}" alt="" loading="lazy">
+                                    @else
+                                        <i class="fas fa-book-open" aria-hidden="true"></i>
+                                    @endif
+                                </a>
+                            </article>
+                        @empty
+                            <p class="blog-news-empty">More top stories will appear here.</p>
+                        @endforelse
+                    </aside>
+                </div>
+            </div>
         </section>
 
         @if($previousPosts->isNotEmpty())
