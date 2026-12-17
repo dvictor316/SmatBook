@@ -135,6 +135,14 @@
                         <input id="reply-name-{{ $comment->id }}" name="name" value="{{ (string) old('parent_id') === (string) $comment->id ? old('name') : '' }}" maxlength="100" required>
                         <label for="reply-body-{{ $comment->id }}">Your reply</label>
                         <textarea id="reply-body-{{ $comment->id }}" name="body" rows="3" maxlength="2000" required>{{ (string) old('parent_id') === (string) $comment->id ? old('body') : '' }}</textarea>
+                        <div class="blog-emoji-picker" role="group" aria-label="Add an emoji to your reply">
+                            <span>Add emoji</span>
+                            <button type="button" data-emoji="😊" aria-label="Insert smiling face">😊</button>
+                            <button type="button" data-emoji="👍" aria-label="Insert thumbs up">👍</button>
+                            <button type="button" data-emoji="❤️" aria-label="Insert heart">❤️</button>
+                            <button type="button" data-emoji="🎉" aria-label="Insert celebration">🎉</button>
+                            <button type="button" data-emoji="💡" aria-label="Insert idea">💡</button>
+                        </div>
                         <button type="submit">Post reply</button>
                     </form>
                 </details>
@@ -162,8 +170,37 @@
             <input id="comment-name" name="name" value="{{ old('parent_id') ? '' : old('name') }}" maxlength="100" required>
             <label for="comment-body">Your comment</label>
             <textarea id="comment-body" name="body" rows="5" maxlength="2000" required>{{ old('parent_id') ? '' : old('body') }}</textarea>
+            <div class="blog-emoji-picker" role="group" aria-label="Add an emoji to your comment">
+                <span>Add emoji</span>
+                <button type="button" data-emoji="😊" aria-label="Insert smiling face">😊</button>
+                <button type="button" data-emoji="👍" aria-label="Insert thumbs up">👍</button>
+                <button type="button" data-emoji="❤️" aria-label="Insert heart">❤️</button>
+                <button type="button" data-emoji="🎉" aria-label="Insert celebration">🎉</button>
+                <button type="button" data-emoji="💡" aria-label="Insert idea">💡</button>
+            </div>
             <button type="submit">Post comment</button>
         </form>
     </section>
 </main>
+<script>
+    document.querySelectorAll('.blog-comment-form').forEach(function (form) {
+        const textarea = form.querySelector('textarea[name="body"]');
+        if (!textarea) return;
+
+        form.querySelectorAll('[data-emoji]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const emoji = button.dataset.emoji;
+                const start = textarea.selectionStart;
+                const end = textarea.selectionEnd;
+                const nextValue = textarea.value.slice(0, start) + emoji + textarea.value.slice(end);
+                if (nextValue.length > Number(textarea.maxLength)) return;
+
+                textarea.value = nextValue;
+                textarea.focus();
+                textarea.setSelectionRange(start + emoji.length, start + emoji.length);
+                textarea.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        });
+    });
+</script>
 @endsection

@@ -780,6 +780,41 @@
     box-shadow: 0 0 0 3px rgba(62, 111, 177, .14);
 }
 
+.blog-emoji-picker {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: -3px;
+}
+
+.blog-emoji-picker > span {
+    margin-right: 3px;
+    color: var(--blog-muted);
+    font-size: .78rem;
+}
+
+.blog-comment-form .blog-emoji-picker button {
+    display: grid;
+    width: 34px;
+    min-height: 34px;
+    padding: 0;
+    place-items: center;
+    border: 1px solid #dbe4ef;
+    border-radius: 50%;
+    background: #fff;
+    color: inherit;
+    font-size: 1.05rem;
+    cursor: pointer;
+}
+
+.blog-comment-form .blog-emoji-picker button:hover,
+.blog-comment-form .blog-emoji-picker button:focus-visible {
+    border-color: #d7b45f;
+    background: #fff8e7;
+    outline: none;
+}
+
 .blog-comment-form button {
     justify-self: start;
     min-height: 44px;
