@@ -110,28 +110,52 @@
                     </aside>
                 </div>
             </div>
-        </section>
 
-        @if($previousPosts->isNotEmpty())
-            <section class="blog-news-more blog-news-archive" aria-labelledby="more-stories-title">
-                <div class="blog-news-more-heading">
-                    <div><span class="blog-section-eyebrow">Explore the archive</span><h2 id="more-stories-title">Previous posts</h2></div>
-                    <span>{{ $posts->total() }} {{ \Illuminate\Support\Str::plural('article', $posts->total()) }}</span>
-                </div>
-                <div class="blog-news-archive-row blog-news-archive-row-three">
-                    @foreach($previousPosts->take(3) as $post)
-                        @include('blog.partials.post-card', ['post' => $post])
-                    @endforeach
-                </div>
-                @if($previousPosts->count() > 3)
-                    <div class="blog-news-archive-row blog-news-archive-row-two">
-                        @foreach($previousPosts->slice(3, 2) as $post)
-                            @include('blog.partials.post-card', ['post' => $post])
+            @if($previousPosts->isNotEmpty())
+                <section class="blog-news-under-image" aria-labelledby="more-stories-title">
+                    <div class="blog-news-more-heading">
+                        <div>
+                            <span class="blog-section-eyebrow">Explore the archive</span>
+                            <h2 id="more-stories-title">Previous posts</h2>
+                        </div>
+                        <span>{{ $posts->total() }} {{ \Illuminate\Support\Str::plural('article', $posts->total()) }}</span>
+                    </div>
+
+                    <div class="blog-news-previous-list">
+                        @foreach($previousPosts as $post)
+                            @if($loop->iteration === 3 && $previousPosts->count() > 2)
+                                <aside class="blog-news-inline-ad" aria-label="Advertisement space">
+                                    <span class="blog-news-ad-label">Advertisement</span>
+                                    <div class="blog-news-inline-ad-icon" aria-hidden="true"><i class="fas fa-bullhorn"></i></div>
+                                    <div class="blog-news-inline-ad-copy">
+                                        <span class="blog-section-eyebrow">Reach business owners</span>
+                                        <h3>Put your brand alongside useful business stories.</h3>
+                                        <p>Ask us about advertising in the SmartProbook Business Journal.</p>
+                                    </div>
+                                    <a class="blog-news-read-button" href="{{ route('landing.contact') }}">Enquire about advertising <i class="fas fa-arrow-right" aria-hidden="true"></i></a>
+                                </aside>
+                            @endif
+
+                            <article class="blog-news-previous-card">
+                                <a class="blog-news-previous-image" href="{{ route('blog.show', $post->slug) }}" aria-label="Read {{ $post->title }}">
+                                    @if($post->cover_path)
+                                        <img src="{{ route('media.public', ['path' => $post->cover_path]) }}" alt="{{ $post->title }}" loading="lazy">
+                                    @else
+                                        <i class="fas fa-book-open" aria-hidden="true"></i>
+                                    @endif
+                                </a>
+                                <div class="blog-news-previous-copy">
+                                    <a class="blog-news-category" href="{{ route('blog.index', ['category' => $post->category]) }}">{{ $post->category }}</a>
+                                    <h3><a href="{{ route('blog.show', $post->slug) }}">{{ $post->title }}</a></h3>
+                                    <p>{{ $post->summary }}</p>
+                                    <span class="blog-news-previous-date">{{ $post->published_at?->format('d M Y') }}</span>
+                                </div>
+                            </article>
                         @endforeach
                     </div>
-                @endif
-            </section>
-        @endif
+                </section>
+            @endif
+        </section>
 
     @else
         <div class="blog-empty-state">
