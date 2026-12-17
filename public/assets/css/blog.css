@@ -1564,6 +1564,30 @@
 .blog-share-rail .share-linkedin { color: #0a66c2; }
 .blog-share-rail .share-email { color: #b72731; }
 
+/* Keep article text and post cards visually steady while users read. */
+.blog-site .blog-card {
+    transition: box-shadow .22s ease;
+}
+
+.blog-site .blog-card:hover {
+    transform: none;
+    box-shadow: 0 18px 36px rgba(15, 41, 77, .12);
+}
+
+.blog-detail-page .blog-article-header h1,
+.blog-detail-page .blog-article-summary,
+.blog-detail-page .blog-prose h1,
+.blog-detail-page .blog-prose h2,
+.blog-detail-page .blog-prose h3,
+.blog-detail-page .blog-prose h4,
+.blog-detail-page .blog-prose p,
+.blog-detail-page .blog-prose li,
+.blog-detail-page .blog-prose blockquote {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto !important;
+}
+
 .blog-detail-page .blog-article-header {
     max-width: none;
     margin: 0 0 18px;

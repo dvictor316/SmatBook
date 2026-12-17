@@ -978,6 +978,10 @@ class CustomerController extends Controller
         $this->withSalesBalances($customerQuery);
         $customer = $customerQuery->findOrFail($id);
         $this->applyCustomerListBalance($customer);
+        $customer->setAttribute(
+            'wallet_balance_available',
+            app(\App\Services\CustomerWalletService::class)->balance($customer)
+        );
 
         $outstandingSalesQuery = Sale::query()
             ->withoutGlobalScope('company_id')
@@ -1682,6 +1686,7 @@ class CustomerController extends Controller
         $paymentDate = $this->normalizePaymentTimestamp($request->input('payment_date'));
         $resolvedAccountId = $this->resolveReceivePaymentAccountId($request->input('payment_target'));
         $alreadyRecorded = false;
+        $paymentSummary = null;
 
         try {
             DB::transaction(function () use (
@@ -1692,7 +1697,8 @@ class CustomerController extends Controller
                 $referenceBase,
                 $paymentDate,
                 $resolvedAccountId,
-                &$alreadyRecorded
+                &$alreadyRecorded,
+                &$paymentSummary
             ) {
                 $customer = Customer::query()->lockForUpdate()->findOrFail($customer->id);
 
@@ -1730,6 +1736,8 @@ class CustomerController extends Controller
                 $outstandingSales = $outstandingSalesQuery->lockForUpdate()->get();
 
                 $remainingAmount = $receivedAmount;
+                $invoiceApplied = 0.0;
+                $openingApplied = 0.0;
 
                 foreach ($outstandingSales as $sale) {
                     if ($remainingAmount <= 0) {
@@ -1804,6 +1812,7 @@ class CustomerController extends Controller
                     LedgerService::postSalePayment($sale->fresh(), $payment->fresh(), $payment->reference);
 
                     $remainingAmount -= $amount;
+                    $invoiceApplied = round($invoiceApplied + $amount, 2);
                 }
 
                 $openingOutstanding = round((float) ($customer->balance ?? 0), 2);
@@ -1858,6 +1867,7 @@ class CustomerController extends Controller
                     $customer->update([
                         'balance' => max(0, $openingOutstanding - $openingPaymentAmount),
                     ]);
+                    $openingApplied = round($openingPaymentAmount, 2);
 
                     if ($openingSale) {
                         $openingSale = $this->createOrRefreshOpeningBalanceSale(
@@ -1940,6 +1950,13 @@ class CustomerController extends Controller
 	                    $remainingAmount = 0;
 	                }
 
+                $paymentSummary = [
+                    'received_amount' => $receivedAmount,
+                    'invoice_applied' => round($invoiceApplied, 2),
+                    'opening_balance_applied' => round($openingApplied, 2),
+                    'wallet_credit_added' => round($walletAmount, 2),
+                ];
+
 	            });
         } catch (\Throwable $exception) {
             Log::error('Customer payment could not be saved.', [
@@ -1958,7 +1975,8 @@ class CustomerController extends Controller
 
         return redirect()
             ->route('customers.receive-payment', $customer->id)
-            ->with('success', 'Payment received successfully and outstanding balances updated.');
+            ->with('payment_summary', $paymentSummary)
+            ->with('success', 'Payment received successfully. Review the updated customer balance below.');
     }
 
     private function createOrRefreshOpeningBalanceSale(Customer $customer, float $openingOutstanding, array $activeBranch, string $paymentDate): ?Sale

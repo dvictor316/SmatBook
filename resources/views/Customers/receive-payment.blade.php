@@ -27,7 +27,57 @@
             </div>
         </div>
 
-        @if(session('success'))
+        @if(session('payment_summary'))
+            @php
+                $paymentSummary = session('payment_summary');
+                $balanceDueAfterPayment = round((float) $outstandingInvoicesTotal + (float) $outstandingOpeningBalance, 2);
+            @endphp
+            <section class="card border-success shadow-sm mb-4" role="status" aria-labelledby="payment-summary-title">
+                <div class="card-header bg-success-subtle border-success d-flex align-items-center gap-2">
+                    <i class="fas fa-circle-check text-success" aria-hidden="true"></i>
+                    <h5 class="mb-0 text-success" id="payment-summary-title">Payment posted — customer balance updated</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3 mb-3">
+                        <div class="col-6 col-lg-3">
+                            <small class="text-muted d-block">Amount received</small>
+                            <strong>{{ \App\Support\GeoCurrency::format((float) ($paymentSummary['received_amount'] ?? 0), 'NGN', $currencyCode, $currencyLocale) }}</strong>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <small class="text-muted d-block">Applied to invoices</small>
+                            <strong>{{ \App\Support\GeoCurrency::format((float) ($paymentSummary['invoice_applied'] ?? 0), 'NGN', $currencyCode, $currencyLocale) }}</strong>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <small class="text-muted d-block">Applied to opening balance</small>
+                            <strong>{{ \App\Support\GeoCurrency::format((float) ($paymentSummary['opening_balance_applied'] ?? 0), 'NGN', $currencyCode, $currencyLocale) }}</strong>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <small class="text-muted d-block">Added to wallet</small>
+                            <strong>{{ \App\Support\GeoCurrency::format((float) ($paymentSummary['wallet_credit_added'] ?? 0), 'NGN', $currencyCode, $currencyLocale) }}</strong>
+                        </div>
+                    </div>
+                    <div class="row g-3 border-top pt-3">
+                        <div class="col-6 col-lg-3">
+                            <small class="text-muted d-block">Invoice balance remaining</small>
+                            <strong>{{ \App\Support\GeoCurrency::format((float) $outstandingInvoicesTotal, 'NGN', $currencyCode, $currencyLocale) }}</strong>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <small class="text-muted d-block">Opening balance remaining</small>
+                            <strong>{{ \App\Support\GeoCurrency::format((float) $outstandingOpeningBalance, 'NGN', $currencyCode, $currencyLocale) }}</strong>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <small class="text-muted d-block">Total customer balance due</small>
+                            <strong class="text-primary">{{ \App\Support\GeoCurrency::format($balanceDueAfterPayment, 'NGN', $currencyCode, $currencyLocale) }}</strong>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <small class="text-muted d-block">Wallet credit available</small>
+                            <strong>{{ \App\Support\GeoCurrency::format((float) ($customer->wallet_balance_available ?? 0), 'NGN', $currencyCode, $currencyLocale) }}</strong>
+                        </div>
+                    </div>
+                    <small class="text-muted d-block mt-3">Amount received = invoice allocation + opening balance allocation + wallet credit from this receipt. Wallet credit is separate from the amount owed.</small>
+                </div>
+            </section>
+        @elseif(session('success'))
             <div class="alert alert-success border-0 shadow-sm">{{ session('success') }}</div>
         @endif
 
@@ -85,11 +135,9 @@
                                 Invoices: {{ \App\Support\GeoCurrency::format($outstandingInvoicesTotal, 'NGN', $currencyCode, $currencyLocale) }}
                                 · Opening Balance Due: {{ \App\Support\GeoCurrency::format($outstandingOpeningBalance, 'NGN', $currencyCode, $currencyLocale) }}
                             </small>
-                            @if(\Illuminate\Support\Facades\Schema::hasColumn('customers', 'wallet_balance'))
-                                <div class="mt-2 badge bg-warning text-dark">
-                                    Wallet credit: {{ \App\Support\GeoCurrency::format((float) ($customer->wallet_balance ?? 0), 'NGN', $currencyCode, $currencyLocale) }}
-                                </div>
-                            @endif
+                            <div class="mt-2 badge bg-warning text-dark">
+                                Wallet credit available: {{ \App\Support\GeoCurrency::format((float) ($customer->wallet_balance_available ?? 0), 'NGN', $currencyCode, $currencyLocale) }}
+                            </div>
                         </div>
                     </div>
                 </div>
