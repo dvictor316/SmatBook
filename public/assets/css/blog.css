@@ -1,5 +1,9 @@
 .blog-public {
-    background-color: #fff;
+    background-color: #f5e6bb;
+    background-image:
+        radial-gradient(ellipse at 8% 8%, rgba(255, 255, 255, .72), transparent 38%),
+        linear-gradient(135deg, #f0dfb0 0%, #fff7df 47%, #f2e1b5 100%);
+    background-repeat: no-repeat;
 }
 
 .blog-public .hamburger {
@@ -946,8 +950,11 @@
     align-items: center;
     gap: 20px;
     min-height: 112px;
-    padding: 14px 0 20px;
-    border-bottom: 2px solid #e8edf5;
+    padding: 14px 22px 20px;
+    border: 1px solid #e8d9ae;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, .96);
+    box-shadow: 0 12px 30px rgba(111, 83, 23, .1);
 }
 
 .blog-news-masthead-note {
@@ -1052,9 +1059,10 @@
     overflow-x: auto;
     margin: 14px 0 28px;
     padding: 6px;
-    border: 1px solid #e4eaf3;
+    border: 1px solid #e6d8b2;
     border-radius: 13px;
-    background: #f7f9fc;
+    background: rgba(255, 255, 255, .97);
+    box-shadow: 0 8px 22px rgba(111, 83, 23, .08);
     scrollbar-width: thin;
 }
 
@@ -1269,9 +1277,10 @@
 .blog-news-top {
     min-width: 0;
     padding: 16px 18px 4px;
-    border: 1px solid #e5eaf1;
+    border: 1px solid #e5e8ee;
     border-radius: 14px;
-    background: linear-gradient(145deg, #fbfcfe, #f5f8fc);
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(18, 35, 61, .055);
 }
 
 .blog-news-rail {
@@ -1431,9 +1440,12 @@
 }
 
 .blog-news-lead-copy {
-    padding: 2px 0 18px 17px;
-    border-left: 3px solid var(--blog-accent);
-    border-bottom: 1px solid #e5eaf1;
+    padding: 18px;
+    border: 1px solid #e5e8ee;
+    border-left: 4px solid var(--blog-accent);
+    border-radius: 15px;
+    background: #fff;
+    box-shadow: 0 9px 24px rgba(18, 35, 61, .06);
 }
 
 .blog-news-lead-copy .blog-section-eyebrow,
@@ -1751,6 +1763,11 @@
     grid-area: article;
     max-width: none;
     margin: 0;
+    padding: clamp(20px, 2.4vw, 34px);
+    border: 1px solid #e8dfc9;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 14px 36px rgba(66, 50, 18, .09);
 }
 
 .blog-detail-page .blog-breadcrumb {
@@ -1996,6 +2013,11 @@
         padding-bottom: 10px;
     }
 
+    .blog-detail-page .blog-article {
+        padding: 18px 15px;
+        border-radius: 14px;
+    }
+
     .blog-detail-page .blog-article-header h1 {
         font-size: clamp(1.8rem, 8vw, 2.5rem);
         line-height: 1.13;
@@ -2067,7 +2089,8 @@
         grid-template-columns: 1fr auto;
         gap: 10px;
         min-height: 0;
-        padding: 8px 0 12px;
+        padding: 10px 12px 12px;
+        border-radius: 14px;
     }
 
     .blog-news-masthead-note {
@@ -2151,7 +2174,7 @@
     }
 
     .blog-news-lead-copy {
-        padding: 2px 0 16px 13px;
+        padding: 15px;
     }
 
     .blog-news-lead-copy h1 {
