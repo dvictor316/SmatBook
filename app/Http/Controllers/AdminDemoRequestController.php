@@ -221,7 +221,7 @@ class AdminDemoRequestController extends Controller
         ]);
 
         try {
-            $deleted = $this->provisioner->deleteDemoRequests($data['ids'], Auth::user());
+            $result = $this->provisioner->deleteDemoRequests($data['ids'], Auth::user());
         } catch (\Throwable $e) {
             logger()->error('Bulk demo account deletion failed', [
                 'demo_request_ids' => $data['ids'],
@@ -232,8 +232,18 @@ class AdminDemoRequestController extends Controller
             return back()->withErrors(['error' => 'The selected demo accounts could not be deleted. No selected data was removed. Please review the server log.']);
         }
 
+        if ($result['failed'] !== [] && $result['deleted'] === 0) {
+            return back()->withErrors(['error' => 'The selected demo accounts could not be deleted. No selected data was removed. Please review the server log.']);
+        }
+
+        if ($result['failed'] !== []) {
+            $failedCount = count($result['failed']);
+            return redirect()->route('super_admin.demo_requests.index')
+                ->with('error', "Deleted {$result['deleted']} demo account(s). {$failedCount} failed; select them again after checking the server log.");
+        }
+
         return redirect()->route('super_admin.demo_requests.index')
-            ->with('success', "Deleted {$deleted} demo request(s) and their linked demo workspaces.");
+            ->with('success', "Deleted {$result['deleted']} demo request(s) and their linked demo workspaces.");
     }
 
     private function sendDemoApprovalMail(DemoRequest $demoRequest, string $plainPassword, string $loginUrl, string $loginEmail): void

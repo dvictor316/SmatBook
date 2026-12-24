@@ -258,18 +258,28 @@ class DemoProvisioningService
         });
     }
 
-    public function deleteDemoRequests(array $ids, ?User $actor = null): int
+    public function deleteDemoRequests(array $ids, ?User $actor = null): array
     {
         $ids = array_values(array_unique(array_map('intval', $ids)));
+        $deleted = 0;
+        $failed = [];
 
-        return DB::transaction(function () use ($ids, $actor) {
-            foreach ($ids as $id) {
-                $demoRequest = DemoRequest::query()->lockForUpdate()->findOrFail($id);
+        foreach ($ids as $id) {
+            try {
+                $demoRequest = DemoRequest::query()->findOrFail($id);
                 $this->deleteDemoRequest($demoRequest, $actor);
+                $deleted++;
+            } catch (\Throwable $e) {
+                logger()->error('Individual demo account deletion failed during bulk action', [
+                    'demo_request_id' => $id,
+                    'actor_id' => $actor?->id,
+                    'error' => $e->getMessage(),
+                ]);
+                $failed[] = $id;
             }
+        }
 
-            return count($ids);
-        });
+        return ['deleted' => $deleted, 'failed' => $failed];
     }
 
     private function generateUniqueDemoSlug(string $companyName): string
