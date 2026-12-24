@@ -37,6 +37,28 @@ class AiQuickAgentController extends Controller
                 ]);
             }
 
+            $taskAction = $this->resolveTaskAction($messageInput);
+            if ($taskAction !== null) {
+                $permission = $taskAction === 'add_product'
+                    ? ['inventory.products.create']
+                    : ['sales.pos.create', 'sales.invoices.create'];
+                if (!$this->isAdminUser($request) && !$this->userHasAnyPermission($request, $permission)) {
+                    $label = $taskAction === 'add_product' ? 'add products' : 'record sales';
+                    $answer = "You do not have permission to {$label}. Please ask an administrator to assign the required role permission.";
+                    $this->appendConversation($request, $messageInput, $answer);
+                    return response()->json(['ok' => true, 'restricted' => true, 'answer' => $answer]);
+                }
+
+                $action = $taskAction === 'add_product'
+                    ? ['label' => 'Open Add Product', 'url' => route('add-products')]
+                    : ['label' => 'Open Point of Sale', 'url' => route('sales.showPos')];
+                $answer = $taskAction === 'add_product'
+                    ? 'I opened the product setup workflow. Enter the product details there; SmartProbook will validate them before saving.'
+                    : 'I opened Point of Sale. Select the items, customer, branch, and payment details there, then review and confirm the sale.';
+                $this->appendConversation($request, $messageInput, $answer);
+                return response()->json(['ok' => true, 'answer' => $answer, 'action' => $action]);
+            }
+
             $message = $this->normalizeMessage($messageInput);
             $period = $this->resolvePeriod($message);
             $intent = $this->resolveIntent($message);
@@ -106,6 +128,21 @@ class AiQuickAgentController extends Controller
                 'answer' => 'AI task failed. Please try again.',
             ], 500);
         }
+    }
+
+    private function resolveTaskAction(string $message): ?string
+    {
+        $message = strtolower(trim(preg_replace('/\\s+/', ' ', $message) ?? $message));
+
+        if (preg_match('/\\b(add|create|new|register)\\b.*\\b(product|item)\\b|\\b(product|item)\\b.*\\b(add|create|register)\\b/', $message)) {
+            return 'add_product';
+        }
+
+        if (preg_match('/\\b(record|make|create|process|enter)\\b.*\\b(sale|sales transaction)\\b|\\b(sale|sales transaction)\\b.*\\b(record|make|create|process)\\b/', $message)) {
+            return 'record_sale';
+        }
+
+        return null;
     }
 
     private function normalizeMessage(string $message): string

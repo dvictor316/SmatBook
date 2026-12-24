@@ -225,6 +225,22 @@
             return div;
         }
 
+        function appendAction(action) {
+            if (!action || typeof action.url !== 'string' || typeof action.label !== 'string') return;
+            let target;
+            try { target = new URL(action.url, window.location.origin); } catch (_) { return; }
+            if (target.origin !== window.location.origin) return;
+
+            const wrap = document.getElementById('ai-agent-messages');
+            if (!wrap) return;
+            const link = document.createElement('a');
+            link.className = 'btn btn-sm btn-primary mx-3 mb-3';
+            link.href = target.href;
+            link.textContent = action.label;
+            wrap.appendChild(link);
+            wrap.scrollTop = wrap.scrollHeight;
+        }
+
         async function runQuery() {
             const input = document.getElementById('ai-agent-input');
             const launcher = document.querySelector('.ai-agent-launcher');
@@ -267,6 +283,7 @@
 
                 if (payload?.answer) {
                     appendMessage('bot', payload.answer);
+                    appendAction(payload.action);
                     return;
                 }
 
