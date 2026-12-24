@@ -145,7 +145,7 @@ class DemoProvisioningService
                 ? Company::withoutGlobalScope('tenant')->lockForUpdate()->find($demoRequest->demo_company_id)
                 : null;
 
-            if ($company && !$company->isDemo()) {
+            if ($company && !$this->isRecognizedDemoWorkspace($company)) {
                 throw new \RuntimeException('The linked workspace is not marked as a demo. Nothing was deleted.');
             }
 
@@ -280,6 +280,26 @@ class DemoProvisioningService
         }
 
         return ['deleted' => $deleted, 'failed' => $failed];
+    }
+
+    private function isRecognizedDemoWorkspace(Company $company): bool
+    {
+        if ($company->isDemo()) {
+            return true;
+        }
+
+        $status = strtolower(trim((string) $company->status));
+        $plan = strtolower(trim((string) $company->plan));
+        $domain = strtolower(trim((string) ($company->domain_prefix ?: $company->subdomain ?: $company->domain ?: '')));
+        $names = [
+            strtolower(trim((string) $company->name)),
+            strtolower(trim((string) $company->company_name)),
+        ];
+
+        return in_array($status, ['demo', 'expired'], true)
+            || str_starts_with($domain, 'demo-')
+            || str_contains($plan, 'demo')
+            || collect($names)->contains(fn (string $name) => str_ends_with($name, ' (demo)'));
     }
 
     private function generateUniqueDemoSlug(string $companyName): string
