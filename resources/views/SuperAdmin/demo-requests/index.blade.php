@@ -1,10 +1,35 @@
 @extends('layout.mainlayout')
 
+@section('style')
+<style>
+    .demo-list-page .page-header { margin-bottom: 12px; padding-bottom: 8px; }
+    .demo-list-page .page-title { margin-bottom: 2px; font-size: 1.35rem; }
+    .demo-list-page .breadcrumb { margin-bottom: 0; }
+    .demo-list-page .demo-summary-row { margin-bottom: 8px; }
+    .demo-list-page .demo-summary-row .card { margin-bottom: 8px; }
+    .demo-list-page .demo-summary-row .card-body { padding: 10px 14px; }
+    .demo-list-page .demo-summary-row .db-info h6 { margin-bottom: 2px; font-size: .8rem; }
+    .demo-list-page .demo-summary-row .db-info h3 { margin-bottom: 0; font-size: 1.25rem; }
+    .demo-list-page .demo-summary-row .db-icon { width: 38px; height: 38px; }
+    .demo-list-page .demo-settings-card { margin-bottom: 10px; }
+    .demo-list-page .demo-settings-card > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
+    .demo-list-page .demo-settings-card > summary::-webkit-details-marker { display: none; }
+    .demo-list-page .demo-settings-card > summary::after { content: '+'; color: #1755a1; font-size: 1.25rem; font-weight: 700; }
+    .demo-list-page .demo-settings-card[open] > summary::after { content: '−'; }
+    .demo-list-page .demo-settings-card .card-body { padding-top: 12px; padding-bottom: 12px; }
+    .demo-list-page .demo-settings-card .form-group { margin-bottom: 10px; }
+    @media (max-width: 575px) {
+        .demo-list-page .demo-settings-card > summary { align-items: flex-start; }
+        .demo-list-page .demo-settings-card > summary small { display: none; }
+    }
+</style>
+@endsection
+
 @section('content')
 @php $page = 'demo_requests'; @endphp
 
 <div class="page-wrapper">
-    <div class="content container-fluid">
+    <div class="content container-fluid demo-list-page">
 
         <div class="page-header d-print-none">
             <div class="row align-items-center">
@@ -38,7 +63,7 @@
         @endif
 
         {{-- Summary cards --}}
-        <div class="row">
+        <div class="row demo-summary-row">
             <div class="col-xl-3 col-sm-6 col-12">
                 <div class="card bg-comman w-100">
                     <div class="card-body">
@@ -101,10 +126,13 @@
             </div>
         </div>
 
-        <div class="card">
-            <div class="card-header">
-                <h5 class="card-title mb-0">Demo Mode Controls</h5>
-            </div>
+        <details class="card demo-settings-card">
+            <summary class="card-header">
+                <span>
+                    <strong>Demo Mode Controls</strong>
+                    <small class="d-block text-muted">Expand to change demo access and route restrictions.</small>
+                </span>
+            </summary>
             <div class="card-body">
                 <form method="POST" action="{{ route('super_admin.demo_requests.settings.update') }}">
                     @csrf
@@ -148,7 +176,7 @@
                     </div>
                 </form>
             </div>
-        </div>
+        </details>
 
         {{-- Filter tabs --}}
         <div class="card mb-0">
