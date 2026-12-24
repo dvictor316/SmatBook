@@ -101,12 +101,6 @@
         font-weight: 600;
     }
 
-    @media (min-width: 992px) {
-        .demo-reset-hero-wrap {
-            padding-left: 270px;
-        }
-    }
-
     @media (max-width: 767.98px) {
         .demo-reset-hero {
             position: static;
@@ -131,6 +125,7 @@
     }
 </style>
 
+<div class="page-wrapper">
 <div class="content container-fluid">
 
         <div class="page-header d-print-none">
@@ -358,5 +353,6 @@
             </div>
         </div>
 
+</div>
 </div>
 @endsection
