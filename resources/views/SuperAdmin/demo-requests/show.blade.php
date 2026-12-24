@@ -114,6 +114,14 @@
         padding: 13px 16px !important;
         vertical-align: top;
         line-height: 1.5;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .demo-request-detail .card-body > .table {
+        width: 100% !important;
+        max-width: 100%;
+        table-layout: fixed;
     }
 
     .demo-request-detail .card-body > .table th {
@@ -125,7 +133,7 @@
     }
 
     .demo-request-detail .card-body > .table td {
-        overflow-wrap: anywhere;
+        overflow-wrap: anywhere !important;
         word-break: normal;
     }
 
