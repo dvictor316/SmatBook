@@ -740,6 +740,7 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('superadmin')->name('sup
         Route::post('/{id}/reject', [AdminDemoRequestController::class, 'reject'])->name('reject');
         Route::post('/{id}/reset', [AdminDemoRequestController::class, 'reset'])->name('reset');
         Route::post('/{id}/expire', [AdminDemoRequestController::class, 'expire'])->name('expire');
+        Route::delete('/bulk-delete', [AdminDemoRequestController::class, 'destroyMany'])->name('bulk-destroy');
         Route::delete('/{id}', [AdminDemoRequestController::class, 'destroy'])->name('destroy');
     });
 });

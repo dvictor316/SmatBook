@@ -258,6 +258,20 @@ class DemoProvisioningService
         });
     }
 
+    public function deleteDemoRequests(array $ids, ?User $actor = null): int
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+
+        return DB::transaction(function () use ($ids, $actor) {
+            foreach ($ids as $id) {
+                $demoRequest = DemoRequest::query()->lockForUpdate()->findOrFail($id);
+                $this->deleteDemoRequest($demoRequest, $actor);
+            }
+
+            return count($ids);
+        });
+    }
+
     private function generateUniqueDemoSlug(string $companyName): string
     {
         $base = 'demo-' . Str::slug($companyName);

@@ -213,6 +213,29 @@ class AdminDemoRequestController extends Controller
             ->with('success', 'Demo request and its demo workspace were deleted.');
     }
 
+    public function destroyMany(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:25'],
+            'ids.*' => ['required', 'integer', 'distinct', 'exists:demo_requests,id'],
+        ]);
+
+        try {
+            $deleted = $this->provisioner->deleteDemoRequests($data['ids'], Auth::user());
+        } catch (\Throwable $e) {
+            logger()->error('Bulk demo account deletion failed', [
+                'demo_request_ids' => $data['ids'],
+                'actor_id' => Auth::id(),
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->withErrors(['error' => 'The selected demo accounts could not be deleted. No selected data was removed. Please review the server log.']);
+        }
+
+        return redirect()->route('super_admin.demo_requests.index')
+            ->with('success', "Deleted {$deleted} demo request(s) and their linked demo workspaces.");
+    }
+
     private function sendDemoApprovalMail(DemoRequest $demoRequest, string $plainPassword, string $loginUrl, string $loginEmail): void
     {
         AppMailer::bootCurrentSettings();

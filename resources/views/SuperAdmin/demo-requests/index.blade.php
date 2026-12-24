@@ -153,31 +153,42 @@
         {{-- Filter tabs --}}
         <div class="card mb-0">
             <div class="card-header pt-3 pb-0">
-                <ul class="nav nav-tabs nav-tabs-bottom">
-                    @foreach(['', 'pending', 'approved', 'rejected', 'expired'] as $tab)
-                        @php
-                            $label = $tab === '' ? 'All' : ucfirst($tab);
-                            $active = request('status', '') === $tab;
-                            $url = $tab === '' ? route('super_admin.demo_requests.index') : route('super_admin.demo_requests.index', ['status' => $tab]);
-                        @endphp
-                        <li class="nav-item">
-                            <a class="nav-link {{ $active ? 'active' : '' }}" href="{{ $url }}">
-                                {{ $label }}
-                                @if($tab !== '' && $counts[$tab] > 0)
-                                    <span class="badge badge-pill
-                                        {{ $tab === 'pending' ? 'badge-warning' : ($tab === 'approved' ? 'badge-success' : ($tab === 'rejected' ? 'badge-danger' : 'badge-secondary')) }}
-                                        ml-1">{{ $counts[$tab] }}</span>
-                                @endif
-                            </a>
-                        </li>
-                    @endforeach
-                </ul>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <ul class="nav nav-tabs nav-tabs-bottom">
+                        @foreach(['', 'pending', 'approved', 'rejected', 'expired'] as $tab)
+                            @php
+                                $label = $tab === '' ? 'All' : ucfirst($tab);
+                                $active = request('status', '') === $tab;
+                                $url = $tab === '' ? route('super_admin.demo_requests.index') : route('super_admin.demo_requests.index', ['status' => $tab]);
+                            @endphp
+                            <li class="nav-item">
+                                <a class="nav-link {{ $active ? 'active' : '' }}" href="{{ $url }}">
+                                    {{ $label }}
+                                    @if($tab !== '' && $counts[$tab] > 0)
+                                        <span class="badge badge-pill
+                                            {{ $tab === 'pending' ? 'badge-warning' : ($tab === 'approved' ? 'badge-success' : ($tab === 'rejected' ? 'badge-danger' : 'badge-secondary')) }}
+                                            ml-1">{{ $counts[$tab] }}</span>
+                                    @endif
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                    <form id="demo-bulk-delete-form" method="POST" action="{{ route('super_admin.demo_requests.bulk-destroy') }}" onsubmit="return confirm('Permanently delete all selected demo requests and their linked demo workspace data? This cannot be undone.');">
+                        @csrf
+                        @method('DELETE')
+                        <button id="demo-bulk-delete-button" type="submit" class="btn btn-sm btn-danger" disabled>
+                            <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                            Delete selected (<span id="demo-selected-count">0</span>)
+                        </button>
+                    </form>
+                </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-hover table-center mb-0">
                         <thead>
                             <tr>
+                                <th><input type="checkbox" id="demo-select-all" aria-label="Select up to 25 demo requests on this page"></th>
                                 <th>#</th>
                                 <th>Full Name</th>
                                 <th>Company</th>
@@ -193,6 +204,7 @@
                         <tbody>
                             @forelse ($demoRequests as $req)
                                 <tr>
+                                    <td><input type="checkbox" class="demo-request-checkbox" form="demo-bulk-delete-form" name="ids[]" value="{{ $req->id }}" aria-label="Select demo request for {{ $req->full_name }}"></td>
                                     <td>{{ $loop->iteration }}</td>
                                     <td>{{ $req->full_name }}</td>
                                     <td>{{ $req->company_name }}</td>
@@ -227,7 +239,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="10" class="text-center text-muted py-4">No demo requests found.</td>
+                                    <td colspan="11" class="text-center text-muted py-4">No demo requests found.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -241,4 +253,29 @@
 
     </div>
 </div>
+<script>
+    (function () {
+        const selectAll = document.getElementById('demo-select-all');
+        const rows = Array.from(document.querySelectorAll('.demo-request-checkbox'));
+        const button = document.getElementById('demo-bulk-delete-button');
+        const count = document.getElementById('demo-selected-count');
+        if (!selectAll || !button || !count) return;
+
+        function updateSelection() {
+            const selected = rows.filter((checkbox) => checkbox.checked).length;
+            count.textContent = String(selected);
+            button.disabled = selected === 0 || selected > 25;
+            button.title = selected > 25 ? 'Select no more than 25 demo requests at a time.' : '';
+            selectAll.checked = rows.length > 0 && selected === rows.length;
+            selectAll.indeterminate = selected > 0 && selected < rows.length;
+        }
+
+        selectAll.addEventListener('change', function () {
+            rows.forEach((checkbox, index) => { checkbox.checked = selectAll.checked && index < 25; });
+            updateSelection();
+        });
+        rows.forEach((checkbox) => checkbox.addEventListener('change', updateSelection));
+        updateSelection();
+    })();
+</script>
 @endsection
