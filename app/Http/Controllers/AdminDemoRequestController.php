@@ -54,8 +54,11 @@ class AdminDemoRequestController extends Controller
     {
         $demoRequest = DemoRequest::with(['approver', 'demoCompany', 'demoUser'])->findOrFail($id);
         $demoConfig = $this->demoSettings->asArray();
+        $canResetDemo = $demoRequest->status === 'approved'
+            && $demoRequest->demoCompany
+            && $this->provisioner->isRecognizedDemoWorkspace($demoRequest->demoCompany);
 
-        return view('SuperAdmin.demo-requests.show', compact('demoRequest', 'demoConfig'));
+        return view('SuperAdmin.demo-requests.show', compact('demoRequest', 'demoConfig', 'canResetDemo'));
     }
 
     /**
@@ -169,8 +172,8 @@ class AdminDemoRequestController extends Controller
         $demoRequest = DemoRequest::with('demoCompany')->findOrFail($id);
         $company = $demoRequest->demoCompany;
 
-        if ($demoRequest->status !== 'approved' || ! $company || ! $company->isDemo()) {
-            return back()->withErrors(['error' => 'No provisioned demo workspace was found for this request.']);
+        if ($demoRequest->status !== 'approved' || ! $company || ! $this->provisioner->isRecognizedDemoWorkspace($company)) {
+            return back()->withErrors(['error' => 'Reset is available only for an active, provisioned demo workspace. This request has no recognized active demo workspace.']);
         }
 
         $this->provisioner->resetDemoWorkspace($company, Auth::user());

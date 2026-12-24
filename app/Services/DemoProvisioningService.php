@@ -96,7 +96,7 @@ class DemoProvisioningService
 
     public function resetDemoWorkspace(Company $company, ?User $actor = null): void
     {
-        if (! $company->isDemo() || strtolower((string) $company->status) === 'expired') {
+        if (! $this->isRecognizedDemoWorkspace($company) || strtolower((string) $company->status) === 'expired') {
             return;
         }
 
@@ -282,7 +282,7 @@ class DemoProvisioningService
         return ['deleted' => $deleted, 'failed' => $failed];
     }
 
-    private function isRecognizedDemoWorkspace(Company $company): bool
+    public function isRecognizedDemoWorkspace(Company $company): bool
     {
         if ($company->isDemo()) {
             return true;

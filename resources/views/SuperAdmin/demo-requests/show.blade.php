@@ -204,7 +204,7 @@
             <div class="alert alert-danger alert-dismissible fade show"><span>{{ session('error') }}</span><button type="button" class="close" data-dismiss="alert">&times;</button></div>
         @endif
 
-        @if($demoRequest->demo_company_id && in_array($demoRequest->status, ['approved', 'expired']))
+        @if($canResetDemo ?? false)
             <div class="demo-reset-hero-wrap mb-4">
                 <div class="card demo-reset-hero">
                     <div class="demo-reset-hero__body">
