@@ -133,6 +133,7 @@
     }
 
     .demo-request-detail .card-body > .table td {
+        white-space: normal !important;
         overflow-wrap: anywhere !important;
         word-break: normal;
     }
