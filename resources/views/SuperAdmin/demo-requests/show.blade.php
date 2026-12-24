@@ -117,11 +117,16 @@
     }
 
     .demo-request-detail .card-body > .table th {
+        width: 35% !important;
+        min-width: 170px;
         white-space: normal;
+        overflow-wrap: normal !important;
+        word-break: normal !important;
     }
 
     .demo-request-detail .card-body > .table td {
         overflow-wrap: anywhere;
+        word-break: normal;
     }
 
     @media (max-width: 767.98px) {
