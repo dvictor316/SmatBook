@@ -137,6 +137,127 @@ class DemoProvisioningService
         $this->deactivateExpiredDemo($demoRequest);
     }
 
+    public function deleteDemoRequest(DemoRequest $demoRequest, ?User $actor = null): void
+    {
+        DB::transaction(function () use ($demoRequest, $actor) {
+            $demoRequest = DemoRequest::query()->lockForUpdate()->findOrFail($demoRequest->id);
+            $company = $demoRequest->demo_company_id
+                ? Company::withoutGlobalScope('tenant')->lockForUpdate()->find($demoRequest->demo_company_id)
+                : null;
+
+            if ($company && !$company->isDemo()) {
+                throw new \RuntimeException('The linked workspace is not marked as a demo. Nothing was deleted.');
+            }
+
+            $companyId = $company ? (int) $company->id : null;
+            $userIds = $companyId && Schema::hasTable('users') && Schema::hasColumn('users', 'company_id')
+                ? User::withTrashed()->where('company_id', $companyId)->pluck('id')->map(fn ($id) => (int) $id)->all()
+                : [];
+
+            if ($demoRequest->demo_user_id && !in_array((int) $demoRequest->demo_user_id, $userIds, true)) {
+                $demoUser = User::withTrashed()->find($demoRequest->demo_user_id);
+                if ($demoUser && $demoRequest->demo_company_id
+                    && (int) $demoUser->company_id === (int) $demoRequest->demo_company_id) {
+                    $userIds[] = (int) $demoUser->id;
+                }
+            }
+
+            $email = (string) $demoRequest->email;
+            $requestId = (int) $demoRequest->id;
+
+            if (Schema::hasTable('demo_requests')) {
+                if ($companyId && Schema::hasColumn('demo_requests', 'demo_company_id')) {
+                    DB::table('demo_requests')->where('id', '<>', $requestId)
+                        ->where('demo_company_id', $companyId)->update(['demo_company_id' => null]);
+                }
+                if ($userIds !== [] && Schema::hasColumn('demo_requests', 'demo_user_id')) {
+                    DB::table('demo_requests')->where('id', '<>', $requestId)
+                        ->whereIn('demo_user_id', $userIds)->update(['demo_user_id' => null]);
+                }
+            }
+
+            $demoRequest->delete();
+
+            if ($companyId) {
+                $this->purgeDemoTenantData($companyId);
+                $this->purgeCompanyScopedSettings($companyId);
+
+                foreach (['subscriptions', 'branches'] as $table) {
+                    if (Schema::hasTable($table) && Schema::hasColumn($table, 'company_id')) {
+                        DB::table($table)->where('company_id', $companyId)->delete();
+                    }
+                }
+            }
+
+            $disableForeignKeys = DB::getDriverName() === 'mysql';
+            if ($disableForeignKeys) {
+                DB::statement('SET FOREIGN_KEY_CHECKS=0');
+            }
+
+            try {
+                if ($company) {
+                    $company->delete();
+                }
+
+                if ($userIds !== []) {
+                    foreach (['model_has_roles', 'model_has_permissions'] as $table) {
+                        if (!Schema::hasTable($table)
+                            || !Schema::hasColumn($table, 'model_id')
+                            || !Schema::hasColumn($table, 'model_type')) {
+                            continue;
+                        }
+
+                        DB::table($table)->whereIn('model_id', $userIds)
+                            ->where('model_type', (new User())->getMorphClass())->delete();
+                    }
+
+                    if (Schema::hasTable('password_reset_tokens') && Schema::hasColumn('password_reset_tokens', 'email')) {
+                        $userEmails = User::withTrashed()->whereIn('id', $userIds)->pluck('email')->filter()->all();
+                        if ($userEmails !== []) {
+                            DB::table('password_reset_tokens')->whereIn('email', $userEmails)->delete();
+                        }
+                    }
+
+                    if (Schema::hasTable('notifications') && Schema::hasColumn('notifications', 'notifiable_id')) {
+                        $notifications = DB::table('notifications')->whereIn('notifiable_id', $userIds);
+                        if (Schema::hasColumn('notifications', 'notifiable_type')) {
+                            $notifications->where('notifiable_type', (new User())->getMorphClass());
+                        }
+                        $notifications->delete();
+                    }
+
+                    if (Schema::hasTable('personal_access_tokens') && Schema::hasColumn('personal_access_tokens', 'tokenable_id')) {
+                        $tokens = DB::table('personal_access_tokens')->whereIn('tokenable_id', $userIds);
+                        if (Schema::hasColumn('personal_access_tokens', 'tokenable_type')) {
+                            $tokens->where('tokenable_type', (new User())->getMorphClass());
+                        }
+                        $tokens->delete();
+                    }
+
+                    foreach (Schema::getTableListing() as $table) {
+                        if (in_array($table, ['users', 'companies', 'demo_requests', 'personal_access_tokens'], true)
+                            || !Schema::hasColumn($table, 'user_id')) {
+                            continue;
+                        }
+
+                        DB::table($table)->whereIn('user_id', $userIds)->delete();
+                    }
+
+                    User::withTrashed()->whereIn('id', $userIds)->forceDelete();
+                }
+            } finally {
+                if ($disableForeignKeys) {
+                    DB::statement('SET FOREIGN_KEY_CHECKS=1');
+                }
+            }
+
+            ActivityLog::record('Demo', 'deleted', "Demo account and request deleted for {$email}", [
+                'user_id' => $actor?->id,
+                'properties' => ['demo_request_id' => $requestId, 'demo_company_id' => $companyId],
+            ]);
+        });
+    }
+
     private function generateUniqueDemoSlug(string $companyName): string
     {
         $base = 'demo-' . Str::slug($companyName);

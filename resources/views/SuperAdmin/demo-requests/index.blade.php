@@ -31,6 +31,11 @@
                 <button type="button" class="close" data-dismiss="alert"><span>&times;</span></button>
             </div>
         @endif
+        @if ($errors->any())
+            <div class="alert alert-danger" role="alert">
+                {{ $errors->first() }}
+            </div>
+        @endif
 
         {{-- Summary cards --}}
         <div class="row">
@@ -211,6 +216,13 @@
                                         <a href="{{ route('super_admin.demo_requests.show', $req->id) }}" class="btn btn-sm btn-info">
                                             <i class="fas fa-eye"></i> View
                                         </a>
+                                        <form method="POST" action="{{ route('super_admin.demo_requests.destroy', $req->id) }}" class="d-inline" onsubmit="return confirm('Permanently delete this demo request and its demo workspace data? This cannot be undone.');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                <i class="fas fa-trash-alt" aria-hidden="true"></i> Delete
+                                            </button>
+                                        </form>
                                     </td>
                                 </tr>
                             @empty

@@ -509,6 +509,7 @@ Route::middleware(['auth', 'role:agent,state_manager,super_admin'])
         Route::get('/leads', [AgentPortalController::class, 'leads'])->name('leads');
         Route::get('/find-nearby', [AgentPortalController::class, 'findNearby'])->name('find-nearby');
         Route::get('/nearby-businesses', [AgentPortalController::class, 'findNearby'])->name('nearby-businesses');
+        Route::get('/nearby-search', [MapController::class, 'agentNearbySearch'])->middleware('throttle:20,1')->name('nearby.search');
         Route::get('/register-business', [DeploymentManagerController::class, 'create'])->name('registration.create');
         Route::post('/register-business', [DeploymentManagerController::class, 'store'])->name('registration.store');
         Route::get('/add-business-users', [DeploymentManagerController::class, 'addUsersToBusiness'])->name('business-users.add');
@@ -739,6 +740,7 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('superadmin')->name('sup
         Route::post('/{id}/reject', [AdminDemoRequestController::class, 'reject'])->name('reject');
         Route::post('/{id}/reset', [AdminDemoRequestController::class, 'reset'])->name('reset');
         Route::post('/{id}/expire', [AdminDemoRequestController::class, 'expire'])->name('expire');
+        Route::delete('/{id}', [AdminDemoRequestController::class, 'destroy'])->name('destroy');
     });
 });
 

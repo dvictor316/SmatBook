@@ -44,7 +44,10 @@ class AiQuickAgentController extends Controller
             $modelRouting = $this->resolveWithModel($messageInput);
 
             if (!empty($modelRouting['intent'])) {
-                $intent = $this->intentFromType((string) $modelRouting['intent']) ?? $intent;
+                $modelIntent = strtolower((string) $modelRouting['intent']);
+                $intent = $modelIntent === 'unknown'
+                    ? null
+                    : ($this->intentFromType($modelIntent) ?? $intent);
             }
             if (!empty($modelRouting['period'])) {
                 $period = $this->resolvePeriod((string) $modelRouting['period']);
@@ -828,6 +831,7 @@ class AiQuickAgentController extends Controller
         $baseUrl = rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/');
 
         $instruction = "Return only JSON with keys: intent, period. ".
+            "Set intent to unknown for general knowledge or conceptual questions, even if they mention business terms; use a data intent only when the user asks about their workspace figures or records. ".
             "intent must be one of: sales,purchases,profit_loss,tax,expenses,invoices_due,general_ledger,trial_balance,balance_sheet,customers_count,vendors_count,products_count,payments,online_users,assistant_intro,assistant_help,reputation_management,lead_management,appointment_scheduling,contract_esignature,proposals,ai_anomaly_detection,project_management_ai,resource_capacity_planning,change_order_control,unknown. ".
             "period must be one of: today,yesterday,this week,last week,this month,last month,this year,this quarter,last quarter,last 7 days,last 30 days,all time. ".
             "If uncertain, set intent to unknown and period to today.";
@@ -887,7 +891,7 @@ class AiQuickAgentController extends Controller
             return $this->answerWithoutModel($message, $request);
         }
 
-        $model = (string) config('services.openai.model', 'gpt-5-mini');
+        $model = (string) config('services.openai.chat_model', 'gpt-6.2-sol');
         $baseUrl = rtrim((string) config('services.openai.base_url', 'https://api.openai.com/v1'), '/');
         $history = $this->conversationHistory($request);
         $plan = $this->getCurrentPlan($request);
@@ -902,6 +906,7 @@ class AiQuickAgentController extends Controller
                     "When the user asks a business, accounting, workflow, reporting, or operations question, answer like a capable finance-savvy product specialist. ".
                     "When a question is ambiguous, make the most reasonable interpretation and briefly state it. ".
                     "If you are unsure, say so clearly instead of inventing facts. ".
+                    "Answer general knowledge and conceptual questions directly instead of forcing them into a SmartProbook report. For time-sensitive facts, state when your information may be out of date. ".
                     "Current user plan: {$plan}. ".
                     "If the user asks for privileged accounting reports or advanced modules beyond plan, explain that the feature requires an upgrade and state the required plan plainly. ".
                     "If the user asks how to do something in SmartProbook, provide practical step-by-step guidance. ".
@@ -923,7 +928,7 @@ class AiQuickAgentController extends Controller
                 ->post($baseUrl . '/responses', [
                     'model' => $model,
                     'input' => $input,
-                    'max_output_tokens' => 420,
+                    'max_output_tokens' => 650,
                 ]);
 
             if (!$response->ok()) {

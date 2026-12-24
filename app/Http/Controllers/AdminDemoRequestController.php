@@ -193,6 +193,26 @@ class AdminDemoRequestController extends Controller
             ->with('success', 'Demo access expired successfully.');
     }
 
+    public function destroy(int $id)
+    {
+        $demoRequest = DemoRequest::findOrFail($id);
+
+        try {
+            $this->provisioner->deleteDemoRequest($demoRequest, Auth::user());
+        } catch (\Throwable $e) {
+            logger()->error('Demo account deletion failed', [
+                'demo_request_id' => $demoRequest->id,
+                'actor_id' => Auth::id(),
+                'error' => $e->getMessage(),
+            ]);
+
+            return back()->withErrors(['error' => 'The demo account could not be deleted. No data was removed. Please review the server log.']);
+        }
+
+        return redirect()->route('super_admin.demo_requests.index')
+            ->with('success', 'Demo request and its demo workspace were deleted.');
+    }
+
     private function sendDemoApprovalMail(DemoRequest $demoRequest, string $plainPassword, string $loginUrl, string $loginEmail): void
     {
         AppMailer::bootCurrentSettings();

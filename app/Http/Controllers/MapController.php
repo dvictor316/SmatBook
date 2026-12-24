@@ -66,10 +66,10 @@ class MapController extends Controller
             }
 
             if ($center) {
-                [$nearbyResults, $lookupError] = $this->fetchNearbyPlaces($center['lat'], $center['lng'], $category, $radius, $searchTerm);
+                [$nearbyResults, $lookupError] = $this->fetchNearbyPlaces($center['lat'], $center['lng'], $category, $radius);
 
                 if (empty($nearbyResults) && $radius < 10000) {
-                    [$nearbyResults, $lookupError] = $this->fetchNearbyPlaces($center['lat'], $center['lng'], $category, 10000, $searchTerm);
+                    [$nearbyResults, $lookupError] = $this->fetchNearbyPlaces($center['lat'], $center['lng'], $category, 10000);
                 }
 
                 if (empty($nearbyResults)) {
@@ -95,6 +95,72 @@ class MapController extends Controller
             'state' => $state,
             'localCouncil' => $localCouncil,
             'countryOptions' => PartnerLocationRepository::countryOptions(),
+        ]);
+    }
+
+    public function agentNearbySearch(Request $request)
+    {
+        $data = $request->validate([
+            'category' => ['required', 'string', 'max:100'],
+            'country' => ['required', 'string', 'max:100'],
+            'state' => ['required', 'string', 'max:100'],
+            'local_council' => ['nullable', 'string', 'max:100'],
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'lon' => ['nullable', 'numeric', 'between:-180,180'],
+        ]);
+
+        if (array_key_exists('lat', $data) !== array_key_exists('lon', $data)) {
+            return response()->json(['ok' => false, 'message' => 'Provide both latitude and longitude, or search by area.'], 422);
+        }
+
+        $center = isset($data['lat'], $data['lon'])
+            ? ['lat' => (float) $data['lat'], 'lng' => (float) $data['lon']]
+            : $this->geocodeFreeformLocation(
+                trim($data['country']),
+                trim($data['state']),
+                trim((string) ($data['local_council'] ?? ''))
+            );
+
+        if (!$center) {
+            return response()->json(['ok' => false, 'message' => 'Could not locate that area. Choose a more specific state or local council and try again.'], 422);
+        }
+
+        $category = $this->agentCategorySlug($data['category']);
+        [$places, $error] = $this->fetchNearbyPlaces($center['lat'], $center['lng'], $category, 5000);
+
+        if (!$places && !$error) {
+            [$places, $error] = $this->fetchNearbyPlaces($center['lat'], $center['lng'], $category, 10000);
+        }
+
+        if ($error) {
+            return response()->json(['ok' => false, 'message' => $error], 503);
+        }
+
+        $results = collect($places)
+            ->filter(fn (array $place) => ($place['name'] ?? '') !== 'Unnamed place')
+            ->unique(fn (array $place) => strtolower(trim((string) $place['name'])) . '|'
+                . round((float) $place['lat'], 5) . '|' . round((float) $place['lng'], 5))
+            ->map(fn (array $place) => [
+                'place_id' => $place['id'],
+                'name' => $place['name'],
+                'display_name' => $place['address'],
+                'lat' => (string) $place['lat'],
+                'lon' => (string) $place['lng'],
+                'distance_km' => $place['distance'],
+                'extratags' => [
+                    'phone' => $place['phone'],
+                    'website' => $place['website'],
+                ],
+            ])
+            ->values();
+
+        return response()->json([
+            'ok' => true,
+            'results' => $results,
+            'center' => ['lat' => $center['lat'], 'lon' => $center['lng']],
+            'message' => $results->isEmpty()
+                ? 'No named businesses in this category were found nearby. Try another category or a larger local council.'
+                : null,
         ]);
     }
 
@@ -283,17 +349,18 @@ class MapController extends Controller
         }
     }
 
-    private function fetchNearbyPlaces(float $lat, float $lng, string $category, int $radius, string $businessType = ''): array
+    private function fetchNearbyPlaces(float $lat, float $lng, string $category, int $radius): array
     {
         $filters = $this->overpassFilters($category);
         $queryParts = [];
 
         foreach ($filters as [$key, $value]) {
-            $queryParts[] = sprintf('node[%s=%s](around:%d,%F,%F);', json_encode($key), json_encode($value), $radius, $lat, $lng);
-            $queryParts[] = sprintf('way[%s=%s](around:%d,%F,%F);', json_encode($key), json_encode($value), $radius, $lat, $lng);
+            foreach (['node', 'way', 'relation'] as $elementType) {
+                $queryParts[] = sprintf('%s[%s=%s](around:%d,%F,%F);', $elementType, json_encode($key), json_encode($value), $radius, $lat, $lng);
+            }
         }
 
-        $query = '[out:json][timeout:18];(' . implode('', $queryParts) . ');out center tags 50;';
+        $query = '[out:json][timeout:18];(' . implode('', $queryParts) . ');out center tags 100;';
 
         try {
             $response = Http::timeout(24)->asForm()->post('https://overpass-api.de/api/interpreter', [
@@ -316,20 +383,6 @@ class MapController extends Controller
 
                     $tags = $element['tags'] ?? [];
                     $name = $tags['name'] ?? $tags['brand'] ?? 'Unnamed place';
-
-                    if ($businessType !== '' && $name !== 'Unnamed place') {
-                        $haystack = strtolower($name . ' ' . implode(' ', array_filter([
-                            $tags['shop'] ?? null,
-                            $tags['amenity'] ?? null,
-                            $tags['office'] ?? null,
-                            $tags['tourism'] ?? null,
-                            $tags['description'] ?? null,
-                        ])));
-                        $needle = strtolower($businessType);
-                        if (!str_contains($haystack, $needle) && !str_contains($needle, strtolower((string) ($tags['shop'] ?? $tags['amenity'] ?? $tags['office'] ?? '')))) {
-                            // Keep broad category results useful, but prioritize exact text matches elsewhere.
-                        }
-                    }
 
                     return [
                         'id' => ($element['type'] ?? 'node') . '-' . ($element['id'] ?? Str::uuid()),
@@ -446,6 +499,27 @@ class MapController extends Controller
         return array_key_exists($category, $this->categoryOptions()) ? $category : 'business';
     }
 
+    private function agentCategorySlug(string $category): string
+    {
+        return match (strtolower(trim($category))) {
+            'store', 'stores' => 'store',
+            'supermarket', 'supermarkets' => 'supermarket',
+            'pharmacy', 'pharmacies' => 'pharmacy',
+            'hospital', 'hospitals' => 'hospital',
+            'restaurant', 'restaurants' => 'restaurant',
+            'bank', 'banks' => 'bank',
+            'fuel', 'fuel station', 'fuel stations' => 'fuel',
+            'school', 'schools', 'education' => 'school',
+            'hotel', 'hotels' => 'hotel',
+            'salon' => 'salon',
+            'electronics' => 'electronics',
+            'fashion' => 'fashion',
+            'automotive' => 'automotive',
+            'real estate' => 'real_estate',
+            default => 'business',
+        };
+    }
+
     private function searchTermForCategory(string $category, string $businessType): string
     {
         $typed = strtolower(trim($businessType));
@@ -485,6 +559,11 @@ class MapController extends Controller
             'fuel' => [['amenity', 'fuel']],
             'school' => [['amenity', 'school'], ['amenity', 'college'], ['amenity', 'university']],
             'hotel' => [['tourism', 'hotel'], ['tourism', 'guest_house']],
+            'salon' => [['shop', 'hairdresser'], ['shop', 'beauty'], ['amenity', 'beauty']],
+            'electronics' => [['shop', 'electronics'], ['shop', 'computer'], ['shop', 'mobile_phone']],
+            'fashion' => [['shop', 'clothes'], ['shop', 'shoes'], ['shop', 'bag']],
+            'automotive' => [['shop', 'car'], ['shop', 'car_repair'], ['amenity', 'car_repair']],
+            'real_estate' => [['office', 'estate_agent']],
             default => [['shop', 'supermarket'], ['shop', 'convenience'], ['office', 'company'], ['amenity', 'bank'], ['amenity', 'restaurant']],
         };
     }
@@ -495,7 +574,9 @@ class MapController extends Controller
             $tags['addr:housenumber'] ?? null,
             $tags['addr:street'] ?? null,
             $tags['addr:suburb'] ?? null,
-            $tags['addr:city'] ?? null,
+            $tags['addr:district'] ?? null,
+            $tags['addr:city'] ?? $tags['addr:place'] ?? null,
+            $tags['addr:state'] ?? null,
         ]);
 
         return $parts === [] ? 'No address listed' : implode(', ', $parts);

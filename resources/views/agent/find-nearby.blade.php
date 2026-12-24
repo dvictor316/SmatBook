@@ -151,6 +151,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const countryOptions = @json($countryOptions ?? []);
     const statesUrl = @json(route('locations.states'));
     const councilsUrl = @json(route('locations.councils'));
+    const nearbySearchUrl = @json(route('agent.nearby.search'));
     const country = document.getElementById('agentCountry');
     const region = document.getElementById('agentRegion');
     const council = document.getElementById('agentCouncil');
@@ -228,7 +229,7 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('agentFindBusinesses').addEventListener('click', searchNearby);
 
     async function searchNearby() {
-        const query = normalizeSearchTerm(keyword.value.trim() || 'business');
+        const query = keyword.value.trim() || 'Businesses';
         const typedCoordinates = parseCoordinates(coordinateInput.value);
         if (coordinateInput.value.trim() && !typedCoordinates) {
             state.textContent = 'Enter coordinates as latitude, longitude. Example: 9.0765, 7.3986.';
@@ -244,42 +245,34 @@ document.addEventListener('DOMContentLoaded', function () {
         count.textContent = '0 results';
 
         try {
-            let data = [];
+            const params = new URLSearchParams({
+                category: query,
+                country: country.value,
+                state: region.value,
+                local_council: council.value,
+            });
             if (coords) {
-                const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=24&extratags=1&addressdetails=1&q=${encodeURIComponent(query)}&viewbox=${coords.lon - 0.12},${coords.lat + 0.12},${coords.lon + 0.12},${coords.lat - 0.12}&bounded=1`;
-                const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
-                data = await response.json();
-            } else {
-                const queries = [
-                    [query, council.value, region.value, country.value].filter(Boolean).join(' '),
-                    [query, region.value, country.value].filter(Boolean).join(' '),
-                    ['shop', council.value, region.value, country.value].filter(Boolean).join(' '),
-                    ['business', region.value, country.value].filter(Boolean).join(' ')
-                ];
-
-                for (const text of [...new Set(queries.filter(Boolean))]) {
-                    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=24&extratags=1&addressdetails=1&q=${encodeURIComponent(text)}`;
-                    const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
-                    const rows = await response.json();
-                    data = data.concat(rows || []);
-                    if (data.length >= 8) break;
-                }
+                params.set('lat', coords.lat);
+                params.set('lon', coords.lon);
             }
 
-            const seen = new Set();
-            const cleaned = data.filter((item) => {
-                const key = item.place_id || `${item.lat},${item.lon}`;
-                if (seen.has(key)) return false;
-                seen.add(key);
-                return item.lat && item.lon;
-            }).map((item) => ({
-                ...item,
-                distanceKm: coords ? distanceInKm(coords.lat, coords.lon, Number(item.lat), Number(item.lon)) : null,
-            })).sort((first, second) => (first.distanceKm ?? 0) - (second.distanceKm ?? 0)).slice(0, 24);
+            const response = await fetch(`${nearbySearchUrl}?${params.toString()}`, {
+                headers: { 'Accept': 'application/json' },
+            });
+            const payload = await response.json();
+            if (!response.ok || !payload.ok) {
+                throw new Error(payload.message || 'Nearby search is temporarily unavailable. Please try again.');
+            }
+
+            const cleaned = Array.isArray(payload.results) ? payload.results.slice(0, 24) : [];
+            if (!coords && payload.center && nearbyMap) {
+                nearbyMap.setView([Number(payload.center.lat), Number(payload.center.lon)], 12);
+            }
             renderMapMarkers(cleaned);
             renderResults(cleaned, query);
+            if (payload.message && !cleaned.length) state.textContent = payload.message;
         } catch (error) {
-            state.textContent = 'Search failed. Please try again.';
+            state.textContent = error.message || 'Search failed. Please try again.';
             mapStatus.textContent = 'Search failed';
         }
     }
@@ -311,6 +304,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     </div>
                 </div>
                 <div class="nearby-contact-row"><i class="fa-solid fa-phone"></i> ${escapeHtml(phone)}</div>
+                ${Number.isFinite(Number(item.distance_km)) ? `<div class="nearby-contact-row"><i class="fa-solid fa-location-dot"></i> ${Number(item.distance_km).toFixed(2)} km away</div>` : ''}
                 ${website ? `<div class="nearby-contact-row"><i class="fa-solid fa-globe"></i> <a href="${escapeAttr(website)}" target="_blank" rel="noopener">Visit website</a></div>` : ''}
                 <div class="nearby-card-actions">
                     <button type="button" class="nearby-mini-action primary save-nearby" data-name="${escapeAttr(name)}" data-category="${escapeAttr(category)}" data-address="${escapeAttr(address)}" data-phone="${escapeAttr(phone === 'Public number not listed' ? '' : phone)}" data-lat="${escapeAttr(lat)}" data-lon="${escapeAttr(lon)}"><i class="fa-solid fa-plus"></i> Save</button>
@@ -355,13 +349,6 @@ document.addEventListener('DOMContentLoaded', function () {
         return Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
             ? { lat, lon }
             : null;
-    }
-    function distanceInKm(lat1, lon1, lat2, lon2) {
-        const radians = (value) => value * Math.PI / 180;
-        const latDistance = radians(lat2 - lat1);
-        const lonDistance = radians(lon2 - lon1);
-        const a = Math.sin(latDistance / 2) ** 2 + Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(lonDistance / 2) ** 2;
-        return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
     function escapeAttr(value) {
         return escapeHtml(value).replace(/`/g, '&#096;');
@@ -453,28 +440,6 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(() => {
                 council.innerHTML = '<option value="">Unable to load local councils</option>';
             });
-    }
-    function normalizeSearchTerm(value) {
-        const map = {
-            'Businesses': 'business',
-            'Stores': 'shop',
-            'Supermarkets': 'supermarket',
-            'Pharmacies': 'pharmacy',
-            'Hospitals': 'hospital clinic',
-            'Restaurants': 'restaurant',
-            'Banks': 'bank',
-            'Fuel Stations': 'fuel station',
-            'Schools': 'school',
-            'Hotels': 'hotel',
-            'Salon': 'salon',
-            'Electronics': 'electronics shop',
-            'Fashion': 'fashion shop',
-            'Education': 'school',
-            'Automotive': 'car service',
-            'Real Estate': 'real estate'
-        };
-
-        return map[value] || value || 'business';
     }
 });
 </script>
